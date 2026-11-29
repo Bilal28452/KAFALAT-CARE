@@ -2,6 +2,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('ai/sponsor-matching/', views.sponsor_matching_dashboard, name='sponsor_matching_dashboard'),
+    path('ai/sponsor-matching/<int:pk>/generate/', views.sponsorship_match_generate, name='sponsorship_match_generate'),
     path('', views.sponsorship_list, name='sponsorship_list'),
     path('messages/', views.sponsorship_message_inbox, name='sponsorship_message_inbox'),
     path('messages/<int:conversation_id>/', views.sponsorship_message_thread, name='sponsorship_message_thread'),
@@ -15,4 +17,5 @@ urlpatterns = [
     path('<int:pk>/delete/', views.sponsorship_delete, name='sponsorship_delete'),
     path('<int:pk>/approve/', views.sponsorship_approve, name='sponsorship_approve'),
     path('<int:pk>/reject/', views.sponsorship_reject, name='sponsorship_reject'),
+    path('<int:pk>/child-needs/request/', views.child_needs_contribution_request, name='child_needs_contribution_request'),
 ]

@@ -6,15 +6,17 @@ from django.db.models import Q
 from django.utils import timezone
 
 from donations.models import Donation
-from sponsorships.models import Sponsorship
+from sponsorships.models import ChildNeedsContribution, Sponsorship
 
 
 class Payment(models.Model):
     PURPOSE_DONATION = 'donation'
     PURPOSE_SPONSORSHIP = 'sponsorship'
+    PURPOSE_CHILD_NEEDS = 'child_needs'
     PURPOSE_CHOICES = [
         (PURPOSE_DONATION, 'Donation'),
         (PURPOSE_SPONSORSHIP, 'Sponsorship'),
+        (PURPOSE_CHILD_NEEDS, 'Child needs contribution'),
     ]
 
     STATUS_PENDING = 'pending'
@@ -48,6 +50,13 @@ class Payment(models.Model):
         blank=True,
         related_name='payment_transactions',
     )
+    child_contribution = models.ForeignKey(
+        ChildNeedsContribution,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='payment_transactions',
+    )
     purpose = models.CharField(max_length=20, choices=PURPOSE_CHOICES)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default='PKR')
@@ -66,11 +75,19 @@ class Payment(models.Model):
                         purpose='donation',
                         donation__isnull=False,
                         sponsorship__isnull=True,
+                        child_contribution__isnull=True,
                     )
                     | Q(
                         purpose='sponsorship',
                         donation__isnull=True,
                         sponsorship__isnull=False,
+                        child_contribution__isnull=True,
+                    )
+                    | Q(
+                        purpose='child_needs',
+                        donation__isnull=True,
+                        sponsorship__isnull=True,
+                        child_contribution__isnull=False,
                     )
                 ),
                 name='payment_has_one_matching_target',
@@ -88,6 +105,11 @@ class Payment(models.Model):
                 fields=('sponsorship',),
                 condition=Q(sponsorship__isnull=False, status='pending'),
                 name='one_pending_payment_per_sponsorship',
+            ),
+            models.UniqueConstraint(
+                fields=('child_contribution',),
+                condition=Q(child_contribution__isnull=False, status='pending'),
+                name='one_pending_payment_per_child_contribution',
             ),
         ]
 

@@ -102,7 +102,7 @@ def get_dashboard_nav_items(request=None):
                     'url': reverse('admin_donation_payment_history'),
                 },
                 {
-                    'label': 'Sponsorships',
+                    'label': 'Sponsorships & Child Needs',
                     'icon': 'bi bi-heart',
                     'url': reverse('admin_sponsorship_payment_history'),
                 },

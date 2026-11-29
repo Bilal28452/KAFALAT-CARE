@@ -100,6 +100,7 @@ def caretaker_dashboard(request):
 
     today = timezone.localdate()
     assigned_children = Child.objects.filter(caretakers=staff_member)
+    assigned_children_list = list(assigned_children.order_by('full_name'))
     todays_records = MealRecord.objects.filter(
         child__caretakers=staff_member,
         date=today,
@@ -112,9 +113,67 @@ def caretaker_dashboard(request):
         ),
     ).order_by('full_name')
 
+    # Keep meal follow-up prompts internal to care staff. They are review cues,
+    # not diagnoses and do not notify sponsors automatically.
+    follow_up_start = today - timedelta(days=7)
+    schedules_by_weekday = {}
+    for schedule in MealSchedule.objects.filter(is_active=True):
+        schedules_by_weekday.setdefault(schedule.day, set()).add(schedule.meal_type)
+
+    recent_meal_rows = list(MealRecord.objects.filter(
+        child__caretakers=staff_member,
+        date__gte=follow_up_start,
+        date__lt=today,
+    ).values('child_id', 'date', 'meal_type', 'status'))
+    logged_meal_keys = {
+        (row['child_id'], row['date'], row['meal_type'])
+        for row in recent_meal_rows
+    }
+    refusal_counts = {}
+    latest_refusal_dates = {}
+    for row in recent_meal_rows:
+        if row['status'] == 'refused':
+            refusal_counts[row['child_id']] = refusal_counts.get(row['child_id'], 0) + 1
+            latest_refusal_dates[row['child_id']] = max(
+                latest_refusal_dates.get(row['child_id'], row['date']),
+                row['date'],
+            )
+
+    meal_follow_ups = []
+    for child in assigned_children_list:
+        missing_count = 0
+        first_missing_date = None
+        for day_offset in range(7):
+            log_date = follow_up_start + timedelta(days=day_offset)
+            scheduled_types = schedules_by_weekday.get(log_date.strftime('%A').lower(), set())
+            missing_types = [
+                meal_type for meal_type in scheduled_types
+                if (child.pk, log_date, meal_type) not in logged_meal_keys
+            ]
+            if missing_types:
+                missing_count += len(missing_types)
+                first_missing_date = first_missing_date or log_date
+
+        refused_count = refusal_counts.get(child.pk, 0)
+        if refused_count >= 2 or missing_count:
+            review_date = (
+                first_missing_date
+                or latest_refusal_dates.get(child.pk)
+                or today
+            )
+            meal_follow_ups.append({
+                'child': child,
+                'refused_count': refused_count,
+                'missing_count': missing_count,
+                'review_url': f"{reverse('caretaker_meal_log', args=[child.pk])}?date={review_date.isoformat()}",
+            })
+
     context = caretaker_shell_context(request, staff_member, 'caretaker_dashboard')
     context.update({
         'children': children,
+        'meal_follow_ups': meal_follow_ups,
+        'meal_follow_up_start': follow_up_start,
+        'meal_follow_up_end': today - timedelta(days=1),
         'child_count': assigned_children.distinct().count(),
         'meal_record_count': todays_records.count(),
         'refused_meal_count': todays_records.filter(status='refused').count(),

@@ -5,12 +5,20 @@ from .models import Child, HealthRecord, EducationRecord, Course, EducationResul
 
 class ChildForm(forms.ModelForm):
     """Form for creating and updating Child records"""
+
+    support_needs = forms.MultipleChoiceField(
+        choices=Child.SUPPORT_NEED_CHOICES,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label='Support need categories',
+    )
     
     class Meta:
         model = Child
         fields = [
             'child_id', 'full_name', 'photo', 'date_of_birth', 'gender',
-            'health_status', 'education_level', 'sponsor_status',
+            'health_status', 'priority_level', 'support_needs', 'needs_summary',
+            'monthly_support_need', 'education_level', 'sponsor_status',
             'emergency_contact', 'admission_date', 'doctors', 'caretakers',
         ]
         widgets = {
@@ -35,6 +43,18 @@ class ChildForm(forms.ModelForm):
             }),
             'health_status': forms.Select(attrs={
                 'class': 'form-select'
+            }),
+            'priority_level': forms.Select(attrs={'class': 'form-select'}),
+            'needs_summary': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Describe the current support need in non-identifying terms.',
+            }),
+            'monthly_support_need': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '0',
+                'step': '0.01',
+                'placeholder': 'Optional monthly estimate in PKR',
             }),
             'education_level': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -66,6 +86,9 @@ class ChildForm(forms.ModelForm):
             'date_of_birth': 'Date of Birth',
             'gender': 'Gender',
             'health_status': 'Health Status',
+            'priority_level': 'Support Priority',
+            'needs_summary': 'Support Needs Summary',
+            'monthly_support_need': 'Estimated Monthly Support (PKR)',
             'education_level': 'Education Level',
             'sponsor_status': 'Sponsorship Status',
             'emergency_contact': 'Emergency Contact',

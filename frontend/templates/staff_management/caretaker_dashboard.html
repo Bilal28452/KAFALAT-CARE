@@ -60,6 +60,32 @@
   </a>
 </div>
 
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header">
+    <h3 class="dashboard-card-title"><i class="bi bi-clipboard2-pulse"></i> Meal follow-up to review</h3>
+    <p class="dashboard-card-subtitle">Past scheduled logs and repeated refusals from {{ meal_follow_up_start|date:"M d" }} to {{ meal_follow_up_end|date:"M d, Y" }}. Review these cues with the care team; this does not send refusal or missing-log alerts to sponsors.</p>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Child</th><th>Review cue</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for item in meal_follow_ups %}
+        <tr>
+          <td>{{ item.child.full_name }} <span class="text-muted small">({{ item.child.child_id }})</span></td>
+          <td>
+            {% if item.refused_count >= 2 %}<span class="badge bg-warning text-dark me-1">{{ item.refused_count }} refused meals</span>{% endif %}
+            {% if item.missing_count %}<span class="badge bg-info text-dark">{{ item.missing_count }} scheduled logs not recorded</span>{% endif %}
+          </td>
+          <td><a href="{{ item.review_url }}" class="btn btn-outline-success btn-sm">Review meal log</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="text-center text-muted py-4">No meal follow-ups are waiting for review.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header">
     <h3 class="dashboard-card-title"><i class="bi bi-people"></i> Assigned Children</h3>

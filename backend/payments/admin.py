@@ -21,6 +21,8 @@ class PaymentAdmin(admin.ModelAdmin):
         'tracker_token',
         'donation__donor_name',
         'sponsorship__sponsor_name',
+        'child_contribution__title',
+        'child_contribution__sponsorship__sponsor_name',
     )
     readonly_fields = tuple(field.name for field in Payment._meta.fields)
 

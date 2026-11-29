@@ -85,18 +85,99 @@
   </div>
 </section>
 {% else %}
-<section class="card border-0 shadow-sm">
-  <div class="card-header bg-transparent"><h2 class="h5 mb-0">Meal History</h2></div>
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3">
+    <div>
+      <h2 class="h5 mb-1">{{ meal_period_label }} meal activity</h2>
+      <p class="text-muted small mb-0">{{ meal_period_start|date:"M d, Y" }} to {{ meal_period_end|date:"M d, Y" }}. Today's log stays in progress until the day is over.</p>
+    </div>
+    <form method="get" class="d-flex align-items-end gap-2">
+      <div>
+        <label for="meal-period" class="form-label small mb-1">Time period</label>
+        <select id="meal-period" name="period" class="form-select form-select-sm">
+          <option value="week" {% if meal_period == 'week' %}selected{% endif %}>This week</option>
+          <option value="30d" {% if meal_period == '30d' %}selected{% endif %}>Last 30 days</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm btn-success">Apply</button>
+    </form>
+  </div>
+</section>
+
+{% if not has_active_meal_schedule %}
+<div class="alert alert-info" role="status">There is no active weekly meal schedule at the moment, so missing meal logs cannot be calculated.</div>
+{% endif %}
+
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-4">
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Scheduled meals logged</div>{% if has_meal_coverage %}<div class="fs-4 fw-bold">{{ meal_stats.recorded_expected }} / {{ meal_stats.expected }}</div><div class="small text-muted">{{ meal_stats.coverage_percent }}% of completed days</div>{% else %}<div class="fs-4 fw-bold">-</div><div class="small text-muted">No completed scheduled days</div>{% endif %}</div></div></div>
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Not recorded</div><div class="fs-4 fw-bold">{{ meal_stats.missing }}</div><div class="small text-muted">Past scheduled meals</div></div></div></div>
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Ate fully</div><div class="fs-4 fw-bold text-success">{{ meal_stats.ate_fully }}</div><div class="small text-muted">Recorded meals</div></div></div></div>
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Partially ate</div><div class="fs-4 fw-bold text-warning">{{ meal_stats.partially_ate }}</div><div class="small text-muted">Recorded meals</div></div></div></div>
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Refused</div><div class="fs-4 fw-bold text-danger">{{ meal_stats.refused }}</div><div class="small text-muted">Recorded meals</div></div></div></div>
+  <div class="col"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Absent / sick</div><div class="fs-4 fw-bold">{{ meal_stats.absent }}</div><div class="small text-muted">Recorded meals</div></div></div></div>
+</div>
+
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-transparent"><h2 class="h5 mb-1">Meal trend</h2><p class="text-muted small mb-0">Each bar shows completed scheduled meals. The unfilled part represents logs that are not recorded.</p></div>
+  <div class="card-body">
+    {% for bucket in meal_trend %}
+    <div class="row align-items-center g-2 mb-3">
+      <div class="col-4 col-md-3 small fw-semibold">{{ bucket.label }}</div>
+      <div class="col-6 col-md-7"><div class="progress border" role="img" aria-label="{{ bucket.label }}: {{ bucket.recorded }} of {{ bucket.expected }} scheduled meals recorded" style="height: 1.25rem;">
+        {% for segment in bucket.segments %}{% if segment.percent %}<div class="progress-bar {{ segment.class }}" style="width: {{ segment.percent }}%" title="{{ segment.label }}: {{ segment.count }}" aria-hidden="true"></div>{% endif %}{% endfor %}
+      </div></div>
+      <div class="col-2 small text-muted text-end">{{ bucket.recorded }}/{{ bucket.expected }}</div>
+    </div>
+    {% empty %}<p class="text-muted mb-0">A meal trend will appear after a day with a scheduled meal has finished.</p>{% endfor %}
+    {% if meal_trend %}
+    <div class="d-flex flex-wrap gap-3 small text-muted border-top pt-3 mt-3">
+      <span><i class="bi bi-square-fill text-success me-1"></i>Ate fully</span>
+      <span><i class="bi bi-square-fill text-warning me-1"></i>Partially ate</span>
+      <span><i class="bi bi-square-fill text-danger me-1"></i>Refused</span>
+      <span><i class="bi bi-square-fill text-secondary me-1"></i>Absent / sick</span>
+      <span><i class="bi bi-square me-1"></i>Not recorded</span>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <div><h2 class="h5 mb-1">Daily meal records</h2><p class="text-muted small mb-0">Records are entered by the care team. Missing logs are shown separately from absence or refusal.</p></div>
+  <a class="btn btn-outline-success btn-sm" href="{% url 'sponsor_child_detail' child.pk %}#message-care-team"><i class="bi bi-chat-dots me-1"></i>Message the care team</a>
+</div>
+
+{% for day in meal_days %}
+<section class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-transparent d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <h3 class="h6 mb-0">{% if day.is_today %}Today{% else %}{{ day.date|date:"l, M d, Y" }}{% endif %}</h3>
+    {% if day.is_today %}<span class="badge bg-info text-dark">In progress</span>{% elif day.has_schedule %}<span class="small {% if day.missing %}text-warning-emphasis{% else %}text-success{% endif %}">{{ day.recorded }} / {{ day.expected }} scheduled meal{{ day.expected|pluralize }} recorded{% if day.missing %} - {{ day.missing }} not recorded{% endif %}</span>{% else %}<span class="small text-muted">No active schedule for this day</span>{% endif %}
+  </div>
+  {% if day.is_today %}<div class="px-3 pt-3"><div class="alert alert-info py-2 mb-0 small">Today's meal log is still in progress. Meals not entered yet are not counted as missing.</div></div>{% endif %}
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Date</th><th>Meal</th><th>Food</th><th>Status</th><th>Notes</th></tr></thead>
+      <thead><tr><th>Meal</th><th>Food served</th><th>Outcome</th><th>Care team note</th><th>Last updated</th></tr></thead>
       <tbody>
-        {% for meal in meals %}
-        <tr><td>{{ meal.date }}</td><td>{{ meal.get_meal_type_display }}</td><td>{{ meal.scheduled_food|default:"-" }}</td><td>{{ meal.get_status_display }}</td><td>{{ meal.activity_notes|default:"-" }}</td></tr>
-        {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No meal records are available.</td></tr>{% endfor %}
+        {% for meal in day.rows %}
+        <tr>
+          <td class="fw-semibold">{{ meal.label }}</td>
+          <td>{{ meal.food|default:"-" }}</td>
+          <td>
+            {% if meal.status_code == 'ate_fully' %}<span class="badge bg-success">{{ meal.status }}</span>
+            {% elif meal.status_code == 'partially_ate' %}<span class="badge bg-warning text-dark">{{ meal.status }}</span>
+            {% elif meal.status_code == 'refused' %}<span class="badge bg-danger">{{ meal.status }}</span>
+            {% elif meal.status_code == 'absent' %}<span class="badge bg-secondary">{{ meal.status }}</span>
+            {% else %}<span class="badge bg-light text-dark border">Not recorded</span>{% endif %}
+          </td>
+          <td>{% if meal.notes %}{{ meal.notes }}{% elif meal.is_missing %}<span class="text-muted">Waiting for care team log</span>{% else %}<span class="text-muted">No note provided</span>{% endif %}</td>
+          <td class="small text-muted">{% if meal.updated_at %}{{ meal.updated_at|date:"M d, Y, g:i a" }}{% else %}-{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No meals have been recorded for today yet.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
 </section>
+{% empty %}
+<section class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5"><i class="bi bi-egg-fried fs-3 d-block mb-2"></i>No meal activity is available for this period.</div></section>
+{% endfor %}
 {% endif %}
 {% endblock %}

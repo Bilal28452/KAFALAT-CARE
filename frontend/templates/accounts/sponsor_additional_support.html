@@ -1,0 +1,81 @@
+{% extends "core/base.html" %}
+{% block title %}Additional Support - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sponsor_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_sponsor_topbar.html" %}{% endblock %}
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Payments</div>
+    <h1 class="dashboard-title">Additional Support</h1>
+    <p class="dashboard-subtitle">One-time support for your sponsored child, separate from the monthly sponsorship payment.</p>
+  </div>
+  <a class="btn btn-outline-success" href="{% url 'sponsor_dashboard' %}?section=monthly_payments"><i class="bi bi-calendar-check me-1"></i> Monthly Payments</a>
+</section>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Extra Support Paid</div><div class="fs-3 fw-bold">PKR {{ stats.extra_contributions_total|floatformat:2 }}</div><div class="small text-muted">{{ stats.extra_contributions_paid }} paid contribution{{ stats.extra_contributions_paid|pluralize }}</div></div></div></div>
+  <div class="col-sm-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Awaiting Payment</div><div class="fs-3 fw-bold">{{ stats.extra_contributions_waiting }}</div><div class="small text-muted">Requested or processing contribution{{ stats.extra_contributions_waiting|pluralize }}</div></div></div></div>
+</div>
+
+{% if can_make_extra_contribution %}
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-transparent">
+    <h2 class="h5 mb-1">Make a one-time contribution</h2>
+    <p class="text-muted small mb-0">Supporting {{ active_sponsorship.child.full_name }}. You can also pay a request from the KafalatCare team below.</p>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{% url 'sponsor_child_needs_contribution_create' active_sponsorship.pk %}" class="row g-3">
+      {% csrf_token %}
+      <div class="col-md-6"><label class="form-label" for="extra-purpose">What would you like to support?</label><input id="extra-purpose" name="title" maxlength="120" class="form-control" placeholder="For example, school books" required></div>
+      <div class="col-md-6"><label class="form-label" for="extra-amount">One-time amount (PKR)</label><input id="extra-amount" name="amount" type="number" min="100" step="0.01" class="form-control" placeholder="Minimum PKR 100" required><div class="form-text">One-time payment; it will not change your monthly commitment.</div></div>
+      <div class="col-12"><label class="form-label" for="extra-details">Details</label><textarea id="extra-details" name="details" maxlength="1000" rows="3" class="form-control" placeholder="Briefly describe the child’s need this will support" required></textarea></div>
+      <div class="col-12"><button class="btn btn-outline-success" type="submit"><i class="bi bi-heart me-1"></i> Continue to secure checkout</button></div>
+    </form>
+  </div>
+</section>
+{% elif active_sponsorship %}
+<div class="alert alert-info" role="status">Additional contributions become available after the first monthly sponsorship payment is confirmed and a child is matched to your account.</div>
+{% else %}
+<div class="alert alert-info" role="status">You can make additional child-support contributions after you have an active sponsorship with a confirmed first payment.</div>
+{% endif %}
+
+<section class="card border-0 shadow-sm">
+  <div class="card-header bg-transparent"><h2 class="h5 mb-0">Additional support history and requests</h2></div>
+  <div class="card-body">
+    {% for contribution in child_needs_contributions %}
+    <article class="border rounded p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+          <h3 class="h6 mb-1">{{ contribution.title }}</h3>
+          <p class="text-muted small mb-2">{{ contribution.details }}</p>
+          <div class="small text-muted">{{ contribution.sponsorship.child.full_name|default:"Child" }} · {% if contribution.source == 'admin_request' %}Requested by the KafalatCare team{% else %}Your contribution{% endif %} · {{ contribution.created_at|date:"M d, Y" }}</div>
+          {% for payment in contribution.payment_transactions.all %}
+          <div class="small text-muted mt-1">Checkout {{ payment.get_status_display }}{% if payment.tracker_token %} · Safepay reference: {{ payment.tracker_token }}{% endif %}</div>
+          {% endfor %}
+        </div>
+        <div class="text-end">
+          <div class="fw-semibold text-nowrap">PKR {{ contribution.amount|floatformat:2 }}</div>
+          <span class="badge {% if contribution.status == 'paid' %}bg-success{% elif contribution.status == 'failed' %}bg-danger{% elif contribution.status == 'pending' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">{{ contribution.get_status_display }}</span>
+        </div>
+      </div>
+      {% if contribution.sponsorship.status == 'active' %}
+        {% if contribution.status == 'requested' or contribution.status == 'failed' %}
+        <form method="post" action="{% url 'sponsor_child_needs_contribution_checkout' contribution.pk %}" class="mt-3">
+          {% csrf_token %}<button class="btn btn-sm btn-success" type="submit"><i class="bi bi-lock me-1"></i>{% if contribution.status == 'failed' %}Try contribution again{% else %}Pay this one-time request{% endif %}</button>
+        </form>
+        {% elif contribution.status == 'pending' %}
+        <p class="small text-warning-emphasis mb-2 mt-3">Payment is being confirmed. Continuing opens the same checkout.</p>
+        <form method="post" action="{% url 'sponsor_child_needs_contribution_checkout' contribution.pk %}" class="mt-2">{% csrf_token %}<button class="btn btn-sm btn-outline-success" type="submit">Continue same checkout</button></form>
+        {% elif contribution.status == 'paid' %}
+        <p class="small text-success mb-0 mt-2">Payment confirmed{% if contribution.paid_at %} on {{ contribution.paid_at|date:"M d, Y" }}{% endif %}.</p>
+        {% endif %}
+      {% elif contribution.status != 'paid' %}
+      <p class="small text-muted mb-0 mt-2">This sponsorship has ended, so online checkout is no longer available for this request. Contact the KafalatCare team for help.</p>
+      {% endif %}
+    </article>
+    {% empty %}
+    <div class="text-center text-muted py-5"><i class="bi bi-heart fs-3 d-block mb-2"></i>No additional support contributions or requests yet.</div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

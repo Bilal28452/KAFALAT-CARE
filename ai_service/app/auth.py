@@ -10,10 +10,11 @@ def require_api_key(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         expected = current_app.config.get("AI_SERVICE_API_KEY", "")
-        if expected:  # enforce the key when one is configured
-            given = request.headers.get("X-API-Key", "")
-            if not hmac.compare_digest(given, expected):
-                return jsonify(error="unauthorized", message="Invalid API key"), 401
+        if not expected:
+            return jsonify(error="service_misconfigured", message="The AI service API key is not configured"), 503
+        given = request.headers.get("X-API-Key", "")
+        if not hmac.compare_digest(given, expected):
+            return jsonify(error="unauthorized", message="Invalid API key"), 401
         return fn(*args, **kwargs)
 
     return wrapper

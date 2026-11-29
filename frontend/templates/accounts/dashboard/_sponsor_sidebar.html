@@ -3,7 +3,26 @@
   <div class="sidebar-brand"><img src="{% static 'images/KC.png' %}" alt="KafalatCare"><div class="sidebar-brand-text">Kafalat<span>Care</span></div></div>
   <ul class="sidebar-nav">
     {% for item in nav_items %}
-    <li><a href="{{ item.url }}" class="sidebar-link d-block p-2 {% if active_section == item.id %}active{% endif %}"><i class="{{ item.icon }}"></i> {{ item.label }}</a></li>
+    <li>
+      {% if item.subitems %}
+      <button type="button" class="sidebar-toggle d-flex justify-content-between align-items-center w-100 p-2 {% if item.is_active %}active{% endif %}"
+           data-bs-toggle="collapse"
+           data-bs-target="#sponsor-sidebar-submenu-{{ item.id }}"
+           aria-expanded="{% if item.is_active %}true{% else %}false{% endif %}">
+        <span><i class="{{ item.icon }}"></i> {{ item.label }}</span>
+        <i class="bi bi-chevron-down"></i>
+      </button>
+      <div class="collapse {% if item.is_active %}show{% endif %}" id="sponsor-sidebar-submenu-{{ item.id }}">
+        <ul class="submenu list-unstyled ps-3 mb-0">
+          {% for subitem in item.subitems %}
+          <li><a href="{{ subitem.url }}" class="d-block py-2 submenu-link {% if subitem.active %}active-submenu{% endif %}"><i class="{{ subitem.icon }} me-2"></i>{{ subitem.label }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <a href="{{ item.url }}" class="sidebar-link d-block p-2 {% if active_section == item.id %}active{% endif %}"><i class="{{ item.icon }}"></i> {{ item.label }}</a>
+      {% endif %}
+    </li>
     {% endfor %}
     {% if child_progress %}
     <li class="sponsor-sidebar-section-label px-2 pt-3 pb-1 small text-uppercase">Student Tracking</li>

@@ -23,13 +23,31 @@ class Sponsorship(models.Model):
     phone = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)
     child = models.ForeignKey(Child, on_delete=models.SET_NULL, null=True, blank=True, related_name='sponsorships')
+    support_interests = models.JSONField(default=list, blank=True)
+    support_notes = models.TextField(blank=True)
     monthly_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    assigned_staff = models.ForeignKey(
+        'staff_management.StaffMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sponsorship_contact_assignments',
+    )
     start_date = models.DateField(default=timezone.localdate)
     payment_method = models.CharField(max_length=60, blank=True)
     last_payment_date = models.DateField(null=True, blank=True)
     next_payment_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     ai_match_score = models.PositiveSmallIntegerField(default=0)
+    match_recommendations = models.JSONField(default=list, blank=True)
+    matching_model = models.CharField(max_length=150, blank=True)
+    match_generated_at = models.DateTimeField(null=True, blank=True)
+    match_decision_source = models.CharField(
+        max_length=20,
+        choices=[('ai_recommended', 'AI recommended'), ('admin_override', 'Admin override')],
+        blank=True,
+    )
+    match_decision_reason = models.TextField(blank=True)
     admin_notes = models.TextField(blank=True)
     agreement_accepted_at = models.DateTimeField(null=True, blank=True)
     agreement_version = models.CharField(max_length=30, blank=True)
@@ -52,6 +70,63 @@ class Sponsorship(models.Model):
 
     def __str__(self):
         return f'{self.sponsor_name} -> {self.child or "Unassigned"}'
+
+
+class ChildNeedsContribution(models.Model):
+    SOURCE_SPONSOR = 'sponsor'
+    SOURCE_ADMIN_REQUEST = 'admin_request'
+    SOURCE_CHOICES = [
+        (SOURCE_SPONSOR, 'Sponsor contribution'),
+        (SOURCE_ADMIN_REQUEST, 'Admin request'),
+    ]
+
+    STATUS_REQUESTED = 'requested'
+    STATUS_PENDING = 'pending'
+    STATUS_PAID = 'paid'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_REQUESTED, 'Awaiting sponsor payment'),
+        (STATUS_PENDING, 'Payment processing'),
+        (STATUS_PAID, 'Paid'),
+        (STATUS_FAILED, 'Payment failed'),
+    ]
+
+    sponsorship = models.ForeignKey(
+        Sponsorship,
+        on_delete=models.PROTECT,
+        related_name='child_needs_contributions',
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_child_needs_contributions',
+    )
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES)
+    title = models.CharField(max_length=120)
+    details = models.TextField(max_length=1000)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_REQUESTED,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name='child_needs_contribution_amount_positive',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.title} - {self.amount} PKR ({self.get_status_display()})'
 
 
 class SponsorshipConversation(models.Model):

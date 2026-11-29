@@ -15,12 +15,20 @@
   <div class="card-body p-4">
     <div class="text-muted small">Monthly sponsorship amount</div>
     <div class="fs-3 fw-bold mb-3">PKR {{ active_sponsorship.monthly_amount|floatformat:2 }}</div>
-    <p class="text-muted">This is a one-time checkout for the current sponsorship installment. Future installments are not charged automatically.</p>
+    <p class="text-muted">This is a one-time checkout for the first sponsorship installment. Future installments are not charged automatically and will not be due until the next payment date.</p>
+    {% if pending_initial_payment %}
+    <div class="alert alert-warning" role="status"><strong>Payment is being confirmed.</strong> This uses the same Safepay checkout, so you won’t create a second payment.</div>
+    <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}" class="d-flex flex-wrap gap-2">
+      {% csrf_token %}<button class="btn btn-success" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Continue same checkout</button>
+      <a class="btn btn-outline-secondary" href="{% url 'sponsor_dashboard' %}?section=monthly_payments">View monthly payments</a>
+    </form>
+    {% else %}
     <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}">
       {% csrf_token %}
-      <button class="btn btn-success" type="submit"><i class="bi bi-lock me-1"></i>Pay securely with Safepay</button>
+      <button class="btn btn-success" type="submit"><i class="bi bi-lock me-1"></i>Pay first installment securely</button>
       <a class="btn btn-outline-secondary ms-2" href="{% url 'sponsor_dashboard' %}?section=my_sponsorships">Back to sponsorships</a>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

@@ -17,8 +17,20 @@ from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
 from staff_management.access import is_caretaker
 from staff_management.models import StaffMember
-from .forms import SponsorMessageForm, SponsorshipForm
-from .models import Notification, Sponsorship, SponsorshipConversation, SponsorshipMessage
+from .forms import ChildNeedsContributionForm, SponsorMessageForm, SponsorshipForm
+from .matching import eligible_children_for_sponsorship, request_sponsor_recommendations, SponsorMatchingError
+from .staff_assignment import (
+    attach_sponsor_contact_to_child,
+    select_sponsor_contact,
+    StaffAssignmentError,
+)
+from .models import (
+    ChildNeedsContribution,
+    Notification,
+    Sponsorship,
+    SponsorshipConversation,
+    SponsorshipMessage,
+)
 from .notifications import notify_users
 from children.models import Child
 
@@ -100,7 +112,10 @@ def sponsorship_detail(request, pk):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    sponsorship = get_object_or_404(Sponsorship.objects.select_related('child'), pk=pk)
+    sponsorship = get_object_or_404(
+        Sponsorship.objects.select_related('child', 'assigned_staff__user'),
+        pk=pk,
+    )
 
     record_audit_log(
         request, 'VIEW', 'Sponsorships',
@@ -110,9 +125,63 @@ def sponsorship_detail(request, pk):
 
     context = {
         'sponsorship': sponsorship,
-        'payment_transactions': sponsorship.payment_transactions.all(),
+        'payment_transactions': Payment.objects.filter(
+            Q(sponsorship=sponsorship)
+            | Q(child_contribution__sponsorship=sponsorship)
+        ).select_related('child_contribution'),
+        'child_needs_contributions': sponsorship.child_needs_contributions.select_related('requested_by'),
+        'child_needs_contribution_form': ChildNeedsContributionForm(),
+        'has_verified_sponsorship_payment': has_verified_sponsorship_payment(sponsorship),
     }
     return render(request, 'sponsorships/sponsorship_detail.html', context)
+
+
+@login_required(login_url='admin_login')
+@require_POST
+def child_needs_contribution_request(request, pk):
+    if not is_admin_user(request.user):
+        return HttpResponseForbidden('Only administrators can request a contribution.')
+
+    sponsorship = get_object_or_404(
+        Sponsorship.objects.select_related('sponsor', 'child'),
+        pk=pk,
+    )
+    if (
+        sponsorship.status != 'active'
+        or not sponsorship.sponsor_id
+        or not sponsorship.child_id
+        or not has_verified_sponsorship_payment(sponsorship)
+    ):
+        messages.error(request, 'A verified, active sponsorship with a matched child is required.')
+        return redirect('sponsorship_detail', pk=sponsorship.pk)
+
+    form = ChildNeedsContributionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Enter a purpose, details, and a one-time amount of at least PKR 100.')
+        return redirect('sponsorship_detail', pk=sponsorship.pk)
+
+    contribution = form.save(commit=False)
+    contribution.sponsorship = sponsorship
+    contribution.requested_by = request.user
+    contribution.source = ChildNeedsContribution.SOURCE_ADMIN_REQUEST
+    contribution.status = ChildNeedsContribution.STATUS_REQUESTED
+    contribution.save()
+
+    notify_users(
+        [sponsorship.sponsor],
+        'A child-needs contribution was requested',
+        'An administrator added a one-time request for your sponsored child. Review it in your sponsor workspace.',
+        f"{reverse('sponsor_dashboard')}?section=additional_support",
+    )
+    record_audit_log(
+        request,
+        'CREATE',
+        'Child Needs Contributions',
+        record_id=sponsorship.sponsor_code,
+        details=f'Requested a one-time child-needs contribution of PKR {contribution.amount:.2f}',
+    )
+    messages.success(request, 'One-time contribution request sent to the sponsor.')
+    return redirect('sponsorship_detail', pk=sponsorship.pk)
 
 
 @login_required(login_url='admin_login')
@@ -125,12 +194,27 @@ def sponsorship_update(request, pk):
     sponsorship = get_object_or_404(Sponsorship, pk=pk)
     old_child = sponsorship.child
     old_status = sponsorship.status
+    old_status_display = sponsorship.get_status_display()
 
     if request.method == 'POST':
         form = SponsorshipForm(request.POST, instance=sponsorship)
         if form.is_valid():
+            new_status = form.cleaned_data['status']
+            status_changed = old_status != new_status
+            status_change_reason = form.cleaned_data.get('status_change_reason', '').strip()
             with transaction.atomic():
-                sponsorship = form.save()
+                sponsorship = form.save(commit=False)
+                if status_changed:
+                    new_status_display = sponsorship.get_status_display()
+                    status_note = (
+                        f'[{timezone.localdate():%Y-%m-%d}] Status changed from '
+                        f'{old_status_display} to {new_status_display}: {status_change_reason}'
+                    )
+                    sponsorship.admin_notes = '\n'.join(
+                        note for note in (sponsorship.admin_notes.strip(), status_note) if note
+                    )
+                    sponsorship.ended_at = timezone.localdate() if new_status == 'ended' else None
+                sponsorship.save()
 
                 if old_child != sponsorship.child:
                     if old_child and not Sponsorship.objects.filter(
@@ -160,8 +244,20 @@ def sponsorship_update(request, pk):
             record_audit_log(
                 request, 'UPDATE', 'Sponsorships',
                 record_id=sponsorship.sponsor_code,
-                details=f'Updated sponsorship: {sponsorship.sponsor_name}'
+                details=(
+                    f'Status changed from {old_status_display} to {sponsorship.get_status_display()}. '
+                    f'Reason: {status_change_reason}'
+                    if status_changed else f'Updated sponsorship: {sponsorship.sponsor_name}'
+                ),
             )
+            if status_changed and sponsorship.sponsor_id:
+                notify_users(
+                    [sponsorship.sponsor],
+                    f'Sponsorship status changed to {sponsorship.get_status_display()}',
+                    f'Your sponsorship status changed from {old_status_display} to '
+                    f'{sponsorship.get_status_display()}. Reason: {status_change_reason}',
+                    reverse('sponsor_dashboard'),
+                )
             messages.success(request, f'Sponsorship for {sponsorship.sponsor_name} updated successfully.')
             return redirect(resolve_redirect(request, reverse('sponsorship_detail', kwargs={'pk': sponsorship.pk})))
         else:
@@ -219,63 +315,196 @@ def sponsorship_delete(request, pk):
     return render(request, 'sponsorships/sponsorship_confirm_delete.html', context)
 
 
-def calculate_sponsorship_match(child):
-    score = 50
-    if child.health_status in ('under_care', 'medical_care', 'observation'):
-        score += 18
-    elif child.health_status == 'healthy':
-        score += 10
-    if hasattr(child, 'education_record'):
-        score += 12
-    if getattr(child, 'education_level', ''):
-        score += 8
-    if child.photo:
-        score += 4
-    if child.date_of_birth:
-        score += 4
-    return min(score, 98)
+@login_required(login_url='admin_login')
+def sponsor_matching_dashboard(request):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Access denied.')
+        return redirect('index')
+
+    pending_requests = list(
+        Sponsorship.objects.filter(status='pending')
+        .select_related('sponsor', 'assigned_staff__user')
+        .order_by('created_at')
+    )
+    available_children = Child.objects.filter(sponsor_status='available')
+    missing_profile_count = available_children.filter(needs_summary='').count()
+
+    for sponsorship in pending_requests:
+        eligible = eligible_children_for_sponsorship(sponsorship)
+        eligible_by_id = {child.pk: child for child in eligible}
+        sponsorship.match_options = eligible
+        sponsorship.ai_recommendation_rows = [
+            {
+                'child': eligible_by_id[recommendation['child_id']],
+                'rank': recommendation.get('rank', index),
+                'similarity': recommendation.get('semantic_similarity'),
+                'priority_level': eligible_by_id[recommendation['child_id']].priority_level,
+                'needs_summary': eligible_by_id[recommendation['child_id']].needs_summary,
+            }
+            for index, recommendation in enumerate(sponsorship.match_recommendations or [], start=1)
+            if recommendation.get('child_id') in eligible_by_id
+        ]
+        sponsorship.stale_recommendation_count = len(sponsorship.match_recommendations or []) - len(
+            sponsorship.ai_recommendation_rows
+        )
+
+    context = {
+        'pending_requests': pending_requests,
+        'missing_profile_count': missing_profile_count,
+        'selected_request_id': request.GET.get('request', ''),
+        'active_section': 'ai',
+        'page_title': 'AI Sponsor Matching',
+        'ai_matching_active': True,
+    }
+    return render(request, 'sponsorships/ai_sponsor_matching.html', context)
 
 
 @login_required(login_url='admin_login')
+@require_POST
+def sponsorship_match_generate(request, pk):
+    if not is_admin_user(request.user):
+        return HttpResponseForbidden('Only administrators can generate sponsor matching recommendations.')
+
+    sponsorship = get_object_or_404(Sponsorship, pk=pk, status='pending')
+    children = eligible_children_for_sponsorship(sponsorship)
+    try:
+        model_name, recommendations = request_sponsor_recommendations(sponsorship, children)
+    except SponsorMatchingError as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+
+    sponsorship.match_recommendations = recommendations
+    sponsorship.matching_model = model_name
+    sponsorship.match_generated_at = timezone.now()
+    sponsorship.save(update_fields=[
+        'match_recommendations', 'matching_model', 'match_generated_at',
+    ])
+    record_audit_log(
+        request,
+        'VIEW',
+        'AI Sponsor Matching',
+        record_id=sponsorship.sponsor_code,
+        details=f'Generated {len(recommendations)} recommendations using {model_name}.',
+    )
+    messages.success(request, 'AI recommendations generated. Review the evidence and choose a match.')
+    return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+
+
+@login_required(login_url='admin_login')
+@require_POST
 def sponsorship_approve(request, pk):
     if not is_admin_user(request.user):
         return redirect('index')
     sponsorship = get_object_or_404(Sponsorship, pk=pk)
     if request.method == 'POST' and sponsorship.status == 'pending':
+        selection_mode = request.POST.get('selection_mode')
+        review_url = f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}"
+        error_url = review_url if selection_mode in {'ai_recommended', 'admin_override'} else reverse(
+            'sponsorship_detail', kwargs={'pk': sponsorship.pk}
+        )
+        reason = request.POST.get('admin_notes', '').strip()
+        if not 5 <= len(reason) <= 150:
+            messages.error(request, 'Enter a reason between 5 and 150 characters before approving this sponsorship.')
+            return redirect(error_url)
         if sponsorship.sponsor_id and Sponsorship.objects.filter(
             sponsor_id=sponsorship.sponsor_id,
             status__in=['pending', 'active', 'paused'],
         ).exclude(pk=sponsorship.pk).exists():
             messages.error(request, 'This sponsor account already has a pending or current sponsorship.')
-            return redirect('sponsorship_detail', pk=sponsorship.pk)
+            return redirect(error_url)
 
-        available = Child.objects.filter(sponsor_status='available')
-        ranked = sorted(available, key=lambda child: calculate_sponsorship_match(child), reverse=True)
-        if not ranked:
-            messages.error(request, 'No available child is available for matching.')
-            return redirect('sponsorship_detail', pk=sponsorship.pk)
-        child = ranked[0]
+        child_id = request.POST.get('child_id', '').strip()
+        if not child_id.isdigit():
+            messages.error(request, 'Select an AI recommendation or an available child before approval.')
+            return redirect(error_url)
+
+        child = get_object_or_404(Child, pk=int(child_id), sponsor_status='available')
+        if not child.needs_summary.strip():
+            messages.error(request, 'This child needs a staff-reviewed support summary before a match can be approved.')
+            return redirect(error_url)
+        if child.monthly_support_need is not None and child.monthly_support_need > sponsorship.monthly_amount:
+            messages.error(request, 'This child\'s estimated monthly support need is above the sponsor\'s budget.')
+            return redirect(error_url)
+
+        recommendation = next(
+            (item for item in sponsorship.match_recommendations if item.get('child_id') == child.pk),
+            None,
+        )
+        decision_source = (
+            'ai_recommended'
+            if recommendation and selection_mode == 'ai_recommended'
+            else 'admin_override'
+        )
+        try:
+            selected_staff, staff_assignment = select_sponsor_contact(sponsorship, child)
+        except StaffAssignmentError as exc:
+            messages.error(request, str(exc))
+            return redirect(error_url)
+
+        similarity = recommendation.get('semantic_similarity') if recommendation else None
+        stored_score = (
+            int(round(max(0.0, min(1.0, float(similarity))) * 100))
+            if similarity is not None else 0
+        )
         try:
             with transaction.atomic():
+                sponsorship = Sponsorship.objects.select_for_update().get(pk=sponsorship.pk)
+                child = Child.objects.select_for_update().get(pk=child.pk)
+                try:
+                    selected_staff = StaffMember.objects.select_for_update().get(
+                        pk=selected_staff.pk,
+                        employment_status='active',
+                    )
+                except StaffMember.DoesNotExist:
+                    messages.error(request, 'The assigned care contact is no longer active. Try approving again.')
+                    return redirect(error_url)
+                if child.sponsor_status != 'available' or sponsorship.status != 'pending':
+                    messages.error(request, 'The sponsorship or child changed while this match was being approved. Refresh and try again.')
+                    return redirect(error_url)
+                if sponsorship.sponsor_id and Sponsorship.objects.filter(
+                    sponsor_id=sponsorship.sponsor_id,
+                    status__in=['pending', 'active', 'paused'],
+                ).exclude(pk=sponsorship.pk).exists():
+                    messages.error(request, 'This sponsor account already has a pending or current sponsorship.')
+                    return redirect(error_url)
+
+                attach_sponsor_contact_to_child(child, selected_staff)
                 sponsorship.child = child
                 sponsorship.status = 'active'
-                sponsorship.ai_match_score = calculate_sponsorship_match(child)
-                sponsorship.admin_notes = request.POST.get('admin_notes', '').strip()
-                sponsorship.save()
+                sponsorship.ai_match_score = stored_score
+                sponsorship.assigned_staff = selected_staff
+                sponsorship.match_decision_source = decision_source
+                sponsorship.match_decision_reason = reason
+                sponsorship.admin_notes = reason
+                sponsorship.save(update_fields=[
+                    'child', 'status', 'ai_match_score', 'assigned_staff',
+                    'match_decision_source', 'match_decision_reason', 'admin_notes',
+                ])
                 child.sponsor_status = 'sponsored'
                 child.save(update_fields=['sponsor_status'])
         except IntegrityError:
             messages.error(request, 'This sponsor account already has a pending or current sponsorship.')
-            return redirect('sponsorship_detail', pk=sponsorship.pk)
-        record_audit_log(request, 'UPDATE', 'Sponsorships', record_id=sponsorship.sponsor_code, details=f'AI matched and approved {child.full_name}')
+            return redirect(error_url)
+        record_audit_log(
+            request,
+            'UPDATE',
+            'Sponsorships',
+            record_id=sponsorship.sponsor_code,
+            details=(
+                f"{'AI recommendation' if decision_source == 'ai_recommended' else 'Admin override'} "
+                f"matched {child.full_name} with staff {selected_staff.staff_id}. "
+                f"Staff assignment basis: {staff_assignment['selection_basis']}. Reason: {reason}"
+            ),
+        )
         if sponsorship.sponsor_id:
             notify_users(
                 [sponsorship.sponsor],
                 'Sponsorship approved and matched',
-                'Your sponsorship request was approved. Complete your first Safepay payment to unlock the child profile and progress tracking.',
+                f'Matched child: {child.full_name}. Your assigned care contact is '
+                f"{selected_staff.user.get_full_name() or selected_staff.user.username}. Reason: {reason}",
                 reverse('sponsor_child_detail', kwargs={'pk': child.pk}),
             )
-        messages.success(request, f'Request approved. AI matched {child.full_name} to this sponsor.')
+        messages.success(request, f'Request approved. {child.full_name} was matched and a care contact was assigned.')
     return redirect('sponsorship_detail', pk=sponsorship.pk)
 
 
@@ -285,15 +514,26 @@ def sponsorship_reject(request, pk):
         return redirect('index')
     sponsorship = get_object_or_404(Sponsorship, pk=pk)
     if request.method == 'POST' and sponsorship.status == 'pending':
+        reason = request.POST.get('admin_notes', '').strip()
+        if not 5 <= len(reason) <= 150:
+            messages.error(request, 'Enter a reason between 5 and 150 characters before rejecting this sponsorship.')
+            return redirect('sponsorship_detail', pk=sponsorship.pk)
         sponsorship.status = 'rejected'
-        sponsorship.admin_notes = request.POST.get('admin_notes', '').strip()
+        sponsorship.admin_notes = reason
         sponsorship.save(update_fields=['status', 'admin_notes'])
-        record_audit_log(request, 'UPDATE', 'Sponsorships', record_id=sponsorship.sponsor_code, details='Rejected sponsor request')
+        record_audit_log(
+            request,
+            'UPDATE',
+            'Sponsorships',
+            record_id=sponsorship.sponsor_code,
+            details=f'Rejected sponsor request. Reason: {reason}',
+        )
         if sponsorship.sponsor_id:
             notify_users(
                 [sponsorship.sponsor],
                 'Sponsorship request update',
-                'Your sponsorship request was not approved. Sign in to view the update or contact the organization.',
+                f'Your sponsorship request was not approved. Reason: {reason} '
+                'Sign in to view the update or contact the organization.',
                 reverse('sponsor_dashboard'),
             )
         messages.success(request, 'Sponsorship request rejected.')
@@ -313,6 +553,13 @@ def sponsor_cancel_sponsorship(request, pk):
         sponsor=request.user,
         status='active',
     )
+    reason = request.POST.get('reason', '').strip()
+    if not 5 <= len(reason) <= 150:
+        messages.error(request, 'Please explain why you are ending the sponsorship in 5 to 150 characters.')
+        if sponsorship.child_id:
+            return redirect('sponsor_child_detail', pk=sponsorship.child_id)
+        return redirect('sponsor_dashboard')
+
     today = timezone.localdate()
     if not sponsorship.minimum_commitment_end_date:
         messages.error(request, 'Please contact an administrator to confirm the agreement term before ending this sponsorship.')
@@ -332,7 +579,7 @@ def sponsor_cancel_sponsorship(request, pk):
         sponsorship.save(update_fields=['status', 'ended_at'])
         if sponsorship.child_id and not Sponsorship.objects.filter(
             child_id=sponsorship.child_id,
-            status='active',
+            status__in=['active', 'paused'],
         ).exclude(pk=sponsorship.pk).exists():
             sponsorship.child.sponsor_status = 'available'
             sponsorship.child.save(update_fields=['sponsor_status'])
@@ -342,12 +589,12 @@ def sponsor_cancel_sponsorship(request, pk):
         'UPDATE',
         'Sponsorships',
         record_id=sponsorship.sponsor_code,
-        details='Sponsor ended the sponsorship after the minimum commitment period',
+        details=f'Sponsor ended the sponsorship after the minimum commitment period. Reason: {reason}',
     )
     notify_users(
         [request.user],
         'Sponsorship ended',
-        'Your sponsorship has ended. Thank you for supporting a child through KafalatCare.',
+        f'Your sponsorship has ended. Reason: {reason} Thank you for supporting a child through KafalatCare.',
         reverse('sponsor_dashboard'),
     )
     staff_users = [
@@ -358,14 +605,14 @@ def sponsor_cancel_sponsorship(request, pk):
     notify_users(
         staff_users,
         'Sponsorship ended',
-        'A sponsorship conversation you participated in is now closed.',
+        f'A sponsorship conversation you participated in is now closed. Reason: {reason}',
         reverse('sponsorship_message_inbox'),
     )
     admins = request.user.__class__.objects.filter(account_profile__role=AccountProfile.ROLE_ADMIN)
     notify_users(
         admins,
         'Sponsorship ended',
-        'A sponsor ended a sponsorship after the minimum commitment period.',
+        f'A sponsor ended a sponsorship after the minimum commitment period. Reason: {reason}',
         reverse('sponsorship_detail', kwargs={'pk': sponsorship.pk}),
     )
     messages.success(request, 'Your sponsorship has ended.')
@@ -470,7 +717,7 @@ def sponsor_message_send(request, child_id):
     )
     if not has_verified_sponsorship_payment(sponsorship):
         return HttpResponseForbidden('A verified first sponsorship payment is required to contact staff.')
-    form = SponsorMessageForm(request.POST)
+    form = SponsorMessageForm(request.POST, assigned_staff=sponsorship.assigned_staff)
     if not form.is_valid():
         messages.error(request, 'Select an active staff member and enter a message.')
         return redirect('sponsor_child_detail', pk=child_id)

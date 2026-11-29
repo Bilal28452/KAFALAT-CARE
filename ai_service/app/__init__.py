@@ -11,9 +11,13 @@ def create_app(test_config=None):
 
     from .routes.system import bp as system_bp
     from .routes.health_pattern import bp as health_pattern_bp
+    from .sponsor_matching import bp as sponsor_matching_bp
+    from .staff import bp as staff_assignment_bp
 
     app.register_blueprint(system_bp)
     app.register_blueprint(health_pattern_bp)
+    app.register_blueprint(sponsor_matching_bp)
+    app.register_blueprint(staff_assignment_bp)
 
     @app.errorhandler(404)
     def not_found(_e):

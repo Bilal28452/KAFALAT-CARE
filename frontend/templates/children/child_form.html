@@ -120,6 +120,32 @@
                 {{ form.sponsor_status }}
               </div>
             </div>
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label for="{{ form.priority_level.id_for_label }}" class="form-label">{{ form.priority_level.label }}</label>
+                {{ form.priority_level }}
+                <div class="form-text">Set this priority after staff review of the child's current needs.</div>
+                {% if form.priority_level.errors %}<div class="invalid-feedback d-block">{{ form.priority_level.errors.0 }}</div>{% endif %}
+              </div>
+              <div class="col-md-6 mb-3">
+                <label for="{{ form.monthly_support_need.id_for_label }}" class="form-label">{{ form.monthly_support_need.label }}</label>
+                {{ form.monthly_support_need }}
+                {% if form.monthly_support_need.errors %}<div class="invalid-feedback d-block">{{ form.monthly_support_need.errors.0 }}</div>{% endif %}
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">{{ form.support_needs.label }}</label>
+              <div class="d-flex flex-wrap gap-3">
+                {% for choice in form.support_needs %}<div class="form-check">{{ choice.tag }}<label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></div>{% endfor %}
+              </div>
+              {% if form.support_needs.errors %}<div class="text-danger small">{{ form.support_needs.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="mb-3">
+              <label for="{{ form.needs_summary.id_for_label }}" class="form-label">{{ form.needs_summary.label }}</label>
+              {{ form.needs_summary }}
+              <div class="form-text">This staff-reviewed summary is used for sponsor matching. Do not include names, diagnoses, or other identifying details.</div>
+              {% if form.needs_summary.errors %}<div class="invalid-feedback d-block">{{ form.needs_summary.errors.0 }}</div>{% endif %}
+            </div>
             <div class="mb-3">
               <label for="{{ form.doctors.id_for_label }}" class="form-label">{{ form.doctors.label }}</label>
               {{ form.doctors }}

@@ -19,14 +19,10 @@
   </div>
   <div class="d-flex gap-2 flex-wrap">
     {% if sponsorship.status == 'pending' %}
-    <form method="post" action="{% url 'sponsorship_approve' sponsorship.pk %}" class="d-flex gap-2 align-items-center">
-      {% csrf_token %}
-      <input type="text" name="admin_notes" class="form-control form-control-sm" placeholder="Optional approval note">
-      <button type="submit" class="btn btn-success d-inline-flex align-items-center gap-2"><i class="bi bi-stars"></i> AI Match &amp; Approve</button>
-    </form>
+    <a href="{% url 'sponsor_matching_dashboard' %}?request={{ sponsorship.pk }}" class="btn btn-success d-inline-flex align-items-center gap-2"><i class="bi bi-stars"></i> Review AI Matches</a>
     <form method="post" action="{% url 'sponsorship_reject' sponsorship.pk %}" class="d-flex gap-2 align-items-center">
       {% csrf_token %}
-      <input type="text" name="admin_notes" class="form-control form-control-sm" placeholder="Optional rejection reason">
+      <input type="text" name="admin_notes" class="form-control form-control-sm" minlength="5" maxlength="150" placeholder="Reason for rejection" aria-label="Reason for rejection" required>
       <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Reject</button>
     </form>
     {% endif %}
@@ -68,27 +64,85 @@
               <p><strong>Sponsored Child:</strong> {{ sponsorship.child|default:"None" }}</p>
               <p><strong>Monthly Amount:</strong> PKR {{ sponsorship.monthly_amount|floatformat:2 }}</p>
               <p><strong>Start Date:</strong> {{ sponsorship.start_date|date:"M d, Y" }}</p>
+              <p><strong>Assigned Care Contact:</strong> {% if sponsorship.assigned_staff %}{{ sponsorship.assigned_staff.user.get_full_name|default:sponsorship.assigned_staff.user.username }}{% else %}Not assigned{% endif %}</p>
             </div>
             <div class="col-md-6">
               <p><strong>Payment Method:</strong> {{ sponsorship.payment_method }}</p>
               <p><strong>Last Payment:</strong> {{ sponsorship.last_payment_date|date:"M d, Y"|default:"N/A" }}</p>
               <p><strong>Next Payment:</strong> {{ sponsorship.next_payment_date|date:"M d, Y"|default:"N/A" }}</p>
             </div>
+            {% if sponsorship.support_interests or sponsorship.support_notes %}
+            <div class="col-12 border-top pt-3">
+              {% if sponsorship.support_interests %}<p><strong>Sponsor support interests:</strong> {{ sponsorship.support_interests|join:", " }}</p>{% endif %}
+              {% if sponsorship.support_notes %}<p class="mb-0"><strong>Additional preferences:</strong> {{ sponsorship.support_notes }}</p>{% endif %}
+            </div>
+            {% endif %}
+            {% if sponsorship.match_decision_source %}
+            <div class="col-12 border-top pt-3">
+              <p class="mb-1"><strong>Match decision:</strong> {{ sponsorship.get_match_decision_source_display }}{% if sponsorship.matching_model %} using {{ sponsorship.matching_model }}{% endif %}</p>
+              <p class="mb-0"><strong>Decision reason:</strong> {{ sponsorship.match_decision_reason }}</p>
+            </div>
+            {% endif %}
           </div>
         </div>
         <div class="card shadow-sm mt-3">
-          <div class="card-header bg-light"><h5 class="mb-0">Verified Payment History</h5></div>
+          <div class="card-header bg-light"><h5 class="mb-0">Payment History</h5></div>
           <div class="table-responsive">
             <table class="table align-middle mb-0">
-              <thead><tr><th>Date</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
+              <thead><tr><th>Date</th><th>Purpose</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
               <tbody>
                 {% for payment in payment_transactions %}
-                <tr><td>{{ payment.created_at }}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
+                <tr><td>{{ payment.created_at }}</td><td>{% if payment.child_contribution_id %}{{ payment.child_contribution.title }}{% else %}Monthly sponsorship{% endif %}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
                 {% empty %}
-                <tr><td colspan="4" class="text-center text-muted py-3">No online payments have been recorded.</td></tr>
+                <tr><td colspan="5" class="text-center text-muted py-3">No online payments have been recorded.</td></tr>
                 {% endfor %}
               </tbody>
             </table>
+          </div>
+        </div>
+        <div class="card shadow-sm mt-3">
+          <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0">One-time Child Needs Contributions</h5>
+            <span class="small text-muted">Requests are optional and never recurring.</span>
+          </div>
+          <div class="card-body">
+            {% if child_needs_contributions %}
+            <div class="table-responsive mb-4">
+              <table class="table align-middle mb-0">
+                <thead><tr><th>Purpose</th><th>Details</th><th>Amount</th><th>Requested</th><th>Status</th></tr></thead>
+                <tbody>
+                  {% for contribution in child_needs_contributions %}
+                  <tr>
+                    <td>{{ contribution.title }}</td>
+                    <td>{{ contribution.details }}</td>
+                    <td class="text-nowrap">PKR {{ contribution.amount|floatformat:2 }}</td>
+                    <td>{{ contribution.created_at|date:"M d, Y" }}</td>
+                    <td><span class="badge {% if contribution.status == 'paid' %}bg-success{% elif contribution.status == 'failed' %}bg-danger{% elif contribution.status == 'pending' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">{{ contribution.get_status_display }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% else %}
+            <p class="text-muted">No additional child-needs contributions have been requested or made.</p>
+            {% endif %}
+
+            {% if sponsorship.status == 'active' and sponsorship.sponsor_id and sponsorship.child_id and has_verified_sponsorship_payment %}
+            <form method="post" action="{% url 'child_needs_contribution_request' sponsorship.pk %}" class="row g-3 border-top pt-3">
+              {% csrf_token %}
+              {% for field in child_needs_contribution_form %}
+              <div class="col-md-{% if field.name == 'details' %}12{% else %}6{% endif %}">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+              </div>
+              {% endfor %}
+              <div class="col-12"><button class="btn btn-success" type="submit"><i class="bi bi-send me-1"></i> Send one-time request</button></div>
+            </form>
+            {% else %}
+            <div class="alert alert-light border mb-0">A matched, active sponsorship with its first verified payment is required before requesting extra funds.</div>
+            {% endif %}
           </div>
         </div>
       </div>

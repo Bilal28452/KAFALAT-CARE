@@ -16,6 +16,7 @@
     <link href="{% static 'css/board.css' %}" rel="stylesheet">
     <link href="{% static 'css/chat.css' %}" rel="stylesheet">
     <link href="{% static 'css/style.css' %}?v=2" rel="stylesheet">
+    <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
 </head>
 
 <body>
@@ -219,6 +220,7 @@
     <script src="{% static 'js/chat.js' %}"></script>
     <script src="{% static 'js/board.js' %}"></script>
     <script src="{% static 'js/script.js' %}"></script>
+    <script src="{% static 'js/password-visibility.js' %}"></script>
 
     <script>
         // User type card selection
@@ -230,18 +232,6 @@
             $(this).find('input[type="radio"]').prop('checked', true);
         });
 
-        // Password toggle
-        $('#signupPasswordToggle').click(function () {
-            const input = $('#signupPassword');
-            const icon = $(this).find('i');
-            if (input.attr('type') === 'password') {
-                input.attr('type', 'text');
-                icon.removeClass('bi-eye').addClass('bi-eye-slash');
-            } else {
-                input.attr('type', 'password');
-                icon.removeClass('bi-eye-slash').addClass('bi-eye');
-            }
-        });
     </script>
 </body>
 

@@ -1,0 +1,112 @@
+{% extends "core/base.html" %}
+
+{% block title %}Sponsorships - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Management</div>
+    <h1 class="dashboard-title">Sponsorships</h1>
+    <p class="dashboard-subtitle">Review sponsor requests, matched children, and ongoing commitments.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'dashboard' %}?section=sponsorships" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+      <i class="bi bi-arrow-left"></i> Dashboard
+    </a>
+    <a href="{% url 'sponsorship_create' %}" class="btn btn-success d-inline-flex align-items-center gap-2">
+      <i class="bi bi-plus-circle"></i> Add Sponsorship
+    </a>
+  </div>
+</section>
+
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-12 col-lg-6">
+        <label for="sponsorship-search" class="form-label">Search sponsorships</label>
+        <input id="sponsorship-search" type="search" name="search" value="{{ search_query }}" class="form-control" placeholder="Sponsor, child, code, CNIC">
+      </div>
+      <div class="col-12 col-md-6 col-lg-3">
+        <label for="sponsorship-status" class="form-label">Status</label>
+        <select id="sponsorship-status" name="status" class="form-select">
+          <option value="">All statuses</option>
+          <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending approval</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+          <option value="paused" {% if status_filter == 'paused' %}selected{% endif %}>Paused</option>
+          <option value="ended" {% if status_filter == 'ended' %}selected{% endif %}>Ended</option>
+          <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-1 d-grid">
+        <button type="submit" class="btn btn-success"><i class="bi bi-search"></i><span class="visually-hidden">Search</span></button>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2 d-grid">
+        <a href="{% url 'sponsorship_list' %}" class="btn btn-outline-secondary">Clear filters</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card border-0 shadow-sm">
+  <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+    <h2 class="h5 mb-0">All Sponsorships</h2>
+    <span class="text-muted small">{{ sponsorships|length }} record{{ sponsorships|length|pluralize }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th scope="col">Sponsor</th>
+          <th scope="col">Child</th>
+          <th scope="col">Code</th>
+          <th scope="col">Monthly amount</th>
+          <th scope="col">Start date</th>
+          <th scope="col">Next payment</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sponsorship in sponsorships %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ sponsorship.sponsor_name }}</div>
+            <div class="small text-muted">{{ sponsorship.email|default:"No email" }}</div>
+          </td>
+          <td>{% if sponsorship.child %}{{ sponsorship.child.full_name }}{% else %}<span class="text-muted">Not assigned</span>{% endif %}</td>
+          <td class="text-nowrap">{{ sponsorship.sponsor_code }}</td>
+          <td class="text-nowrap">PKR {{ sponsorship.monthly_amount|floatformat:2 }}</td>
+          <td class="text-nowrap">{{ sponsorship.start_date|date:"M d, Y" }}</td>
+          <td class="text-nowrap">{{ sponsorship.next_payment_date|date:"M d, Y"|default:"-" }}</td>
+          <td>
+            <span class="badge {% if sponsorship.status == 'active' %}bg-success{% elif sponsorship.status == 'pending' %}bg-warning text-dark{% elif sponsorship.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">
+              {{ sponsorship.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'sponsorship_detail' sponsorship.pk %}" class="btn btn-outline-success btn-sm" title="View sponsorship" aria-label="View sponsorship {{ sponsorship.sponsor_code }}"><i class="bi bi-eye"></i></a>
+            <a href="{% url 'sponsorship_update' sponsorship.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit sponsorship" aria-label="Edit sponsorship {{ sponsorship.sponsor_code }}"><i class="bi bi-pencil"></i></a>
+            <a href="{% url 'sponsorship_delete' sponsorship.pk %}" class="btn btn-outline-danger btn-sm" title="Delete sponsorship" aria-label="Delete sponsorship {{ sponsorship.sponsor_code }}"><i class="bi bi-trash"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="8" class="text-center text-muted py-5">
+            <i class="bi bi-heart fs-3 d-block mb-2"></i>
+            No sponsorships match these filters.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

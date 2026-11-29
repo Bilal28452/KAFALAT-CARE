@@ -12,4 +12,6 @@ urlpatterns = [
     path('history/sponsorships/', views.admin_sponsorship_payment_history, name='admin_sponsorship_payment_history'),
     path('donations/<int:donation_id>/checkout/', views.donation_checkout, name='donation_checkout'),
     path('sponsorships/<int:sponsorship_id>/checkout/', views.sponsorship_checkout, name='sponsorship_checkout'),
+    path('child-needs/sponsorships/<int:sponsorship_id>/create/', views.sponsor_child_needs_contribution_create, name='sponsor_child_needs_contribution_create'),
+    path('child-needs/contributions/<int:contribution_id>/checkout/', views.sponsor_child_needs_contribution_checkout, name='sponsor_child_needs_contribution_checkout'),
 ]

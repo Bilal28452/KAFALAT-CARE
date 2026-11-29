@@ -84,6 +84,9 @@
             <a href="{% url 'donation_detail' payment.donation_id %}">Donation #{{ payment.donation_id }}</a>
             {% elif payment.sponsorship_id %}
             <a href="{% url 'sponsorship_detail' payment.sponsorship_id %}">{{ payment.sponsorship.sponsor_code }}</a>
+            {% elif payment.child_contribution_id %}
+            <a href="{% url 'sponsorship_detail' payment.child_contribution.sponsorship_id %}">{{ payment.child_contribution.sponsorship.sponsor_code }}</a>
+            <div class="small text-muted">{{ payment.child_contribution.title }} · {{ payment.get_purpose_display }}</div>
             {% else %}
             -
             {% endif %}

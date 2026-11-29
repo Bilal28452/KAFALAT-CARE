@@ -4,10 +4,12 @@ import json
 import logging
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
+from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
@@ -34,9 +36,18 @@ from .gateway import (
 )
 from .models import Payment, PaymentWebhookEvent
 from .services import get_or_create_donation_payment, get_or_create_sponsorship_payment
+from .services import (
+    get_or_create_child_needs_payment,
+    has_verified_sponsorship_payment,
+    sponsorship_next_payment_due_date,
+)
+from sponsorships.forms import ChildNeedsContributionForm
+from sponsorships.models import ChildNeedsContribution
 
 
 logger = logging.getLogger(__name__)
+PAYMENT_RETURN_SALT = 'payments.signed_return'
+PAYMENT_RETURN_MAX_AGE = 60 * 60 * 24
 
 
 def _admin_payment_history(request, purpose):
@@ -44,10 +55,18 @@ def _admin_payment_history(request, purpose):
         messages.error(request, 'Only admin accounts can access payment history.')
         return redirect('index')
 
-    payments = Payment.objects.filter(purpose=purpose).select_related(
+    if purpose == Payment.PURPOSE_SPONSORSHIP:
+        payments = Payment.objects.filter(
+            Q(purpose=purpose)
+            | Q(purpose=Payment.PURPOSE_CHILD_NEEDS)
+        )
+    else:
+        payments = Payment.objects.filter(purpose=purpose)
+    payments = payments.select_related(
         'initiated_by',
         'donation',
         'sponsorship',
+        'child_contribution__sponsorship',
     )
 
     search_query = request.GET.get('q', '').strip()
@@ -60,6 +79,9 @@ def _admin_payment_history(request, purpose):
             | Q(donation__transaction_id__icontains=search_query)
             | Q(sponsorship__sponsor_name__icontains=search_query)
             | Q(sponsorship__sponsor_code__icontains=search_query)
+            | Q(child_contribution__title__icontains=search_query)
+            | Q(child_contribution__sponsorship__sponsor_name__icontains=search_query)
+            | Q(child_contribution__sponsorship__sponsor_code__icontains=search_query)
         )
         try:
             search_filter |= Q(reference=UUID(search_query))
@@ -76,8 +98,8 @@ def _admin_payment_history(request, purpose):
 
     payments = payments.order_by('-created_at', '-pk')
     page_obj = Paginator(payments, 25).get_page(request.GET.get('page'))
-    payment_history_label = 'Donations' if purpose == Payment.PURPOSE_DONATION else 'Sponsorships'
-    payment_history_noun = 'donation' if purpose == Payment.PURPOSE_DONATION else 'sponsorship'
+    payment_history_label = 'Donations' if purpose == Payment.PURPOSE_DONATION else 'Sponsorships and Child Needs'
+    payment_history_noun = 'donation' if purpose == Payment.PURPOSE_DONATION else 'sponsorship or child-needs contribution'
     history_url_name = (
         'admin_donation_payment_history'
         if purpose == Payment.PURPOSE_DONATION
@@ -123,8 +145,17 @@ def admin_sponsorship_payment_history(request):
 
 
 def checkout_redirect(request, payment, fallback_url):
-    success_url = f'{settings.SITE_URL}{reverse("payment_return")}?reference={payment.reference}'
-    cancel_url = f'{settings.SITE_URL}{reverse("payment_cancel")}?reference={payment.reference}'
+    return_token = signing.dumps({
+        'reference': str(payment.reference),
+        'initiated_by_id': payment.initiated_by_id,
+    }, salt=PAYMENT_RETURN_SALT)
+    base_url = _checkout_return_origin(request)
+    query = urlencode({
+        'reference': str(payment.reference),
+        'return_token': return_token,
+    })
+    success_url = f'{base_url}{reverse("payment_return")}?{query}'
+    cancel_url = f'{base_url}{reverse("payment_cancel")}?{query}'
     try:
         checkout_url = create_checkout_url(payment, success_url, cancel_url)
     except (SafepayConfigurationError, SafepayError):
@@ -135,6 +166,17 @@ def checkout_redirect(request, payment, fallback_url):
         )
         return redirect(fallback_url)
     return redirect(checkout_url)
+
+
+def _checkout_return_origin(request):
+    host = request.get_host()
+    configured_origin = urlsplit(settings.SITE_URL)
+    if configured_origin.netloc.lower() == host.lower() and configured_origin.scheme in {'http', 'https'}:
+        scheme = configured_origin.scheme
+    else:
+        forwarded_scheme = request.headers.get('X-Forwarded-Proto', '').split(',')[0].strip().lower()
+        scheme = forwarded_scheme if forwarded_scheme in {'http', 'https'} else request.scheme
+    return f'{scheme}://{host}'
 
 
 @login_required(login_url='donor_login')
@@ -171,13 +213,74 @@ def sponsorship_checkout(request, sponsorship_id):
         payment = get_or_create_sponsorship_payment(sponsorship)
     except ValueError as error:
         messages.error(request, str(error))
-        return redirect('sponsor_dashboard')
-    fallback_url = (
-        reverse('sponsor_child_detail', kwargs={'pk': sponsorship.child_id})
-        if sponsorship.child_id
-        else reverse('sponsor_dashboard')
-    )
+        return redirect(f"{reverse('sponsor_dashboard')}?section=monthly_payments")
+    fallback_url = f"{reverse('sponsor_dashboard')}?section=monthly_payments"
     return checkout_redirect(request, payment, fallback_url)
+
+
+@login_required(login_url='sponsor_login')
+@require_POST
+def sponsor_child_needs_contribution_create(request, sponsorship_id):
+    profile = getattr(request.user, 'account_profile', None)
+    if not profile or profile.role != AccountProfile.ROLE_SPONSOR:
+        return HttpResponse('Only sponsors can contribute to a child’s needs.', status=403)
+    sponsorship = get_object_or_404(
+        Sponsorship.objects.select_related('child'),
+        pk=sponsorship_id,
+        sponsor=request.user,
+    )
+    if sponsorship.status != 'active' or not has_verified_sponsorship_payment(sponsorship):
+        messages.error(request, 'A verified active sponsorship is required before making an extra contribution.')
+        return redirect(f"{reverse('sponsor_dashboard')}?section=additional_support")
+
+    form = ChildNeedsContributionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Please enter a purpose, details, and an amount of at least PKR 100.')
+        return redirect(f"{reverse('sponsor_dashboard')}?section=additional_support")
+
+    contribution = form.save(commit=False)
+    contribution.sponsorship = sponsorship
+    contribution.requested_by = request.user
+    contribution.source = ChildNeedsContribution.SOURCE_SPONSOR
+    contribution.status = ChildNeedsContribution.STATUS_REQUESTED
+    contribution.save()
+    try:
+        payment = get_or_create_child_needs_payment(contribution)
+    except ValueError as error:
+        contribution.delete()
+        messages.error(request, str(error))
+        return redirect(f"{reverse('sponsor_dashboard')}?section=additional_support")
+    return checkout_redirect(
+        request,
+        payment,
+        f"{reverse('sponsor_dashboard')}?section=additional_support",
+    )
+
+
+@login_required(login_url='sponsor_login')
+@require_POST
+def sponsor_child_needs_contribution_checkout(request, contribution_id):
+    profile = getattr(request.user, 'account_profile', None)
+    if not profile or profile.role != AccountProfile.ROLE_SPONSOR:
+        return HttpResponse('Only sponsors can pay child-needs contributions.', status=403)
+    contribution = get_object_or_404(
+        ChildNeedsContribution.objects.select_related('sponsorship__child'),
+        pk=contribution_id,
+        sponsorship__sponsor=request.user,
+    )
+    if contribution.status == ChildNeedsContribution.STATUS_PAID:
+        messages.info(request, 'This child-needs contribution is already paid.')
+        return redirect(f"{reverse('sponsor_dashboard')}?section=additional_support")
+    try:
+        payment = get_or_create_child_needs_payment(contribution)
+    except ValueError as error:
+        messages.error(request, str(error))
+        return redirect(f"{reverse('sponsor_dashboard')}?section=additional_support")
+    return checkout_redirect(
+        request,
+        payment,
+        f"{reverse('sponsor_dashboard')}?section=additional_support",
+    )
 
 
 def _payment_for_return(request):
@@ -190,32 +293,53 @@ def _payment_for_return(request):
             payment_reference = UUID(reference)
         except (TypeError, ValueError, AttributeError):
             payment_reference = None
-        if payment_reference:
+        if payment_reference and request.user.is_authenticated:
             payment = Payment.objects.filter(
                 reference=payment_reference,
                 initiated_by=request.user,
-            ).select_related('donation', 'sponsorship').first()
+            ).select_related('donation', 'sponsorship', 'child_contribution__sponsorship').first()
             if payment is not None:
                 return payment
+
+        return_token = request.GET.get('return_token', '').strip()
+        if payment_reference and return_token:
+            try:
+                signed_data = signing.loads(
+                    return_token,
+                    salt=PAYMENT_RETURN_SALT,
+                    max_age=PAYMENT_RETURN_MAX_AGE,
+                )
+            except signing.BadSignature:
+                signed_data = None
+            if (
+                isinstance(signed_data, dict)
+                and signed_data.get('reference') == str(payment_reference)
+            ):
+                payment = Payment.objects.filter(
+                    reference=payment_reference,
+                    initiated_by_id=signed_data.get('initiated_by_id'),
+                ).select_related('donation', 'sponsorship', 'child_contribution__sponsorship').first()
+                if payment is not None:
+                    return payment
 
     tracker_token = (
         request.GET.get('tracker', '').strip()
         or request.GET.get('tracker_token', '').strip()
     )
-    if tracker_token:
+    if tracker_token and request.user.is_authenticated:
         payment = Payment.objects.filter(
             tracker_token=tracker_token,
             initiated_by=request.user,
-        ).select_related('donation', 'sponsorship').first()
+        ).select_related('donation', 'sponsorship', 'child_contribution__sponsorship').first()
         if payment is not None:
             return payment
-    elif not reference:
+    elif not reference and request.user.is_authenticated:
         pending_payments = list(Payment.objects.filter(
             initiated_by=request.user,
             status=Payment.STATUS_PENDING,
         ).exclude(
             tracker_token__isnull=True,
-        ).select_related('donation', 'sponsorship')[:2])
+        ).select_related('donation', 'sponsorship', 'child_contribution__sponsorship')[:2])
         if len(pending_payments) == 1:
             return pending_payments[0]
     return None
@@ -225,15 +349,11 @@ def _payment_destination(payment, user):
     profile = getattr(user, 'account_profile', None)
 
     if payment.sponsorship_id:
-        sponsorship = payment.sponsorship
         if profile and profile.role == AccountProfile.ROLE_SPONSOR:
-            if (
-                sponsorship.sponsor_id == user.pk
-                and sponsorship.status == 'active'
-                and sponsorship.child_id
-            ):
-                return reverse('sponsor_child_detail', kwargs={'pk': sponsorship.child_id})
-            return f'{reverse("sponsor_dashboard")}?section=payments'
+            return f"{reverse('sponsor_dashboard')}?section=monthly_payments"
+
+    if payment.child_contribution_id and profile and profile.role == AccountProfile.ROLE_SPONSOR:
+        return f"{reverse('sponsor_dashboard')}?section=additional_support"
 
     if payment.donation_id and profile and profile.role == AccountProfile.ROLE_DONOR:
         return reverse('donor_donation_detail', kwargs={'pk': payment.donation_id})
@@ -241,53 +361,150 @@ def _payment_destination(payment, user):
     return reverse('index')
 
 
-@login_required(login_url='login')
+def _payment_return_token(payment):
+    return signing.dumps({
+        'reference': str(payment.reference),
+        'initiated_by_id': payment.initiated_by_id,
+    }, salt=PAYMENT_RETURN_SALT)
+
+
+def _payment_return_path(payment, return_token=None):
+    query = urlencode({
+        'reference': str(payment.reference),
+        'return_token': return_token or _payment_return_token(payment),
+    })
+    return f'{reverse("payment_return")}?{query}'
+
+
+def _payment_result_context(request, payment, payment_returned, status_url=None):
+    context = {
+        'payment': payment,
+        'payment_returned': payment_returned,
+        'status_url': status_url,
+    }
+    profile = getattr(request.user, 'account_profile', None)
+    payment_sponsor_id = None
+    if payment and payment.sponsorship_id:
+        payment_sponsor_id = payment.sponsorship.sponsor_id
+    elif payment and payment.child_contribution_id:
+        payment_sponsor_id = payment.child_contribution.sponsorship.sponsor_id
+    if (
+        request.user.is_authenticated
+        and profile
+        and profile.role == AccountProfile.ROLE_SPONSOR
+        and (payment is None or payment_sponsor_id == request.user.pk)
+    ):
+        from accounts.views.sponsor_views import sponsor_dashboard_context
+
+        context.update(sponsor_dashboard_context(request))
+        context['is_sponsor_payment_result'] = True
+        context['page_title'] = 'Payment Status'
+        context['active_section'] = (
+            'additional_support' if payment and payment.child_contribution_id else 'monthly_payments'
+        )
+        for nav_item in context['nav_items']:
+            if nav_item.get('subitems'):
+                nav_item['is_active'] = True
+                for subitem in nav_item['subitems']:
+                    subitem['active'] = subitem['id'] == context['active_section']
+    return context
+
+
+def _paid_payment_response(request, payment):
+    profile = getattr(request.user, 'account_profile', None)
+    sponsor_id = None
+    if payment.sponsorship_id:
+        sponsor_id = payment.sponsorship.sponsor_id
+    elif payment.child_contribution_id:
+        sponsor_id = payment.child_contribution.sponsorship.sponsor_id
+
+    if (
+        request.user.is_authenticated
+        and sponsor_id == request.user.pk
+        and profile
+        and profile.role == AccountProfile.ROLE_SPONSOR
+    ):
+        if payment.sponsorship_id:
+            due_date = sponsorship_next_payment_due_date(payment.sponsorship)
+            due_message = (
+                f' Your next monthly installment is due {due_date:%B %d, %Y}.'
+                if due_date else ''
+            )
+            messages.success(
+                request,
+                f'Payment confirmed: PKR {payment.amount:,.2f}. Your sponsorship is up to date.{due_message}',
+            )
+        else:
+            messages.success(
+                request,
+                f'Your PKR {payment.amount:,.2f} contribution was confirmed and added to your payment history.',
+            )
+        section = 'monthly_payments' if payment.sponsorship_id else 'additional_support'
+        return redirect(f"{reverse('sponsor_dashboard')}?section={section}")
+
+    if request.user.is_authenticated and payment.donation_id:
+        return redirect(_payment_destination(payment, request.user))
+    return render(request, 'payments/payment_result.html', _payment_result_context(
+        request,
+        payment,
+        payment_returned=True,
+    ))
+
+
 def payment_return(request):
     payment = _payment_for_return(request)
     if payment is None:
-        return render(request, 'payments/payment_result.html', {
-            'payment': None,
-            'payment_returned': True,
-        }, status=404)
+        return render(
+            request,
+            'payments/payment_result.html',
+            _payment_result_context(request, None, payment_returned=True),
+            status=404,
+        )
     payment = _reconcile_payment_from_safepay(payment)
     if payment.status == Payment.STATUS_PAID:
-        return redirect(_payment_destination(payment, request.user))
-    return render(request, 'payments/payment_result.html', {
-        'payment': payment,
-        'payment_returned': True,
-        'status_url': f'{reverse("payment_status")}?reference={payment.reference}',
-    })
+        return _paid_payment_response(request, payment)
+    return_token = request.GET.get('return_token', '').strip() or _payment_return_token(payment)
+    status_url = f'{reverse("payment_status")}?{urlencode({"reference": payment.reference, "return_token": return_token})}'
+    return render(
+        request,
+        'payments/payment_result.html',
+        _payment_result_context(request, payment, payment_returned=True, status_url=status_url),
+    )
 
 
-@login_required(login_url='login')
 def payment_cancel(request):
     payment = _payment_for_return(request)
     if payment is None:
-        return render(request, 'payments/payment_result.html', {
-            'payment': None,
-            'payment_returned': False,
-        }, status=404)
+        return render(
+            request,
+            'payments/payment_result.html',
+            _payment_result_context(request, None, payment_returned=False),
+            status=404,
+        )
     payment = _reconcile_payment_from_safepay(payment)
     if payment.status == Payment.STATUS_PAID:
-        return redirect(_payment_destination(payment, request.user))
-    return render(request, 'payments/payment_result.html', {
-        'payment': payment,
-        'payment_returned': False,
-    })
+        return _paid_payment_response(request, payment)
+    return render(
+        request,
+        'payments/payment_result.html',
+        _payment_result_context(request, payment, payment_returned=False),
+    )
 
 
-@login_required(login_url='login')
 @require_GET
 @never_cache
 def payment_status(request):
-    """Return the current server-verified status for the signed-in payer."""
+    """Return the current server-verified status for the signed return token or payer."""
     payment = _payment_for_return(request)
     if payment is None:
         return JsonResponse({'error': 'Payment not found.'}, status=404)
 
     response = {'status': payment.status}
     if payment.status == Payment.STATUS_PAID:
-        response['redirect_url'] = _payment_destination(payment, request.user)
+        response['redirect_url'] = _payment_return_path(
+            payment,
+            request.GET.get('return_token', '').strip() or None,
+        )
     return JsonResponse(response)
 
 
@@ -321,16 +538,24 @@ def _mark_payment_paid(payment):
             'donated_at',
         ])
     else:
-        sponsorship = Sponsorship.objects.select_for_update().get(pk=payment.sponsorship_id)
-        sponsorship.last_payment_date = timezone.localdate()
-        sponsorship.payment_method = 'Safepay'
-        update_fields = ['last_payment_date', 'payment_method']
-        if sponsorship.status == 'active':
-            from accounts.views.sponsor_views import add_calendar_month
+        if payment.sponsorship_id:
+            sponsorship = Sponsorship.objects.select_for_update().get(pk=payment.sponsorship_id)
+            sponsorship.last_payment_date = timezone.localdate()
+            sponsorship.payment_method = 'Safepay'
+            update_fields = ['last_payment_date', 'payment_method']
+            if sponsorship.status == 'active':
+                from accounts.views.sponsor_views import add_calendar_month
 
-            sponsorship.next_payment_date = add_calendar_month(timezone.localdate())
-            update_fields.append('next_payment_date')
-        sponsorship.save(update_fields=update_fields)
+                sponsorship.next_payment_date = add_calendar_month(timezone.localdate())
+                update_fields.append('next_payment_date')
+            sponsorship.save(update_fields=update_fields)
+        else:
+            contribution = ChildNeedsContribution.objects.select_for_update().get(
+                pk=payment.child_contribution_id,
+            )
+            contribution.status = ChildNeedsContribution.STATUS_PAID
+            contribution.paid_at = timezone.now()
+            contribution.save(update_fields=['status', 'paid_at', 'updated_at'])
 
 
 def _reconcile_payment_from_safepay(payment):
@@ -421,6 +646,12 @@ def _apply_webhook_event(event_type, event_data):
             status=Payment.STATUS_PAID,
         ).exists():
             Donation.objects.filter(pk=payment.donation_id).update(status='failed')
+        if payment.child_contribution_id:
+            ChildNeedsContribution.objects.filter(
+                pk=payment.child_contribution_id,
+            ).exclude(status=ChildNeedsContribution.STATUS_PAID).update(
+                status=ChildNeedsContribution.STATUS_FAILED,
+            )
 
 
 @csrf_exempt

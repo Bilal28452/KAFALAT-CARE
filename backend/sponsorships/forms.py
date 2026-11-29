@@ -2,19 +2,37 @@ from django import forms
 from accounts.models import AccountProfile
 from staff_management.models import StaffMember
 
-from .models import Sponsorship
+from .models import ChildNeedsContribution, Sponsorship
 from children.models import Child
 
 
 class SponsorshipForm(forms.ModelForm):
     """Form for creating and updating Sponsorship records"""
+
+    support_interests = forms.MultipleChoiceField(
+        choices=Child.SUPPORT_NEED_CHOICES,
+        required=False,
+        label='Sponsor support interests',
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    status_change_reason = forms.CharField(
+        required=False,
+        max_length=150,
+        label='Reason for status change',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Explain why the sponsorship status is changing. The sponsor will be notified.',
+        }),
+    )
     
     class Meta:
         model = Sponsorship
         fields = [
             'sponsor_code', 'sponsor_name', 'cnic', 'phone', 'email',
-            'child', 'monthly_amount', 'start_date', 'payment_method',
-            'last_payment_date', 'next_payment_date', 'status', 'ai_match_score'
+            'child', 'support_interests', 'support_notes', 'monthly_amount', 'start_date', 'payment_method',
+            'last_payment_date', 'next_payment_date', 'status', 'status_change_reason'
         ]
         widgets = {
             'sponsor_code': forms.TextInput(attrs={
@@ -65,12 +83,6 @@ class SponsorshipForm(forms.ModelForm):
             'status': forms.Select(attrs={
                 'class': 'form-select'
             }),
-            'ai_match_score': forms.NumberInput(attrs={
-                'class': 'form-control',
-                'placeholder': 'AI Match Score (0-100)',
-                'min': '0',
-                'max': '100'
-            }),
         }
         labels = {
             'sponsor_code': 'Sponsor Code',
@@ -85,7 +97,9 @@ class SponsorshipForm(forms.ModelForm):
             'last_payment_date': 'Last Payment Date',
             'next_payment_date': 'Next Payment Date',
             'status': 'Status',
-            'ai_match_score': 'AI Match Score',
+        }
+        help_texts = {
+            'support_notes': 'Optional. Describe support preferences only; do not include private or identifying information.',
         }
 
     def __init__(self, *args, **kwargs):
@@ -133,10 +147,21 @@ class SponsorshipForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
         active_statuses = ['pending', 'active', 'paused']
+        new_status = cleaned_data.get('status')
+        reason = cleaned_data.get('status_change_reason', '').strip()
+        if (
+            self.instance.pk
+            and new_status
+            and new_status != self.instance.status
+            and 'status_change_reason' in cleaned_data
+            and len(reason) < 5
+        ):
+            self.add_error('status_change_reason', 'Enter a reason of at least 5 characters so the sponsor understands this change.')
+
         if (
             self.instance.pk
             and self.instance.sponsor_id
-            and cleaned_data.get('status') in active_statuses
+            and new_status in active_statuses
             and Sponsorship.objects.filter(
                 sponsor_id=self.instance.sponsor_id,
                 status__in=active_statuses,
@@ -158,16 +183,72 @@ class SponsorMessageForm(forms.Form):
         widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, assigned_staff=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['staff'].queryset = StaffMember.objects.filter(
             employment_status='active',
             user__isnull=False,
             user__account_profile__role=AccountProfile.ROLE_STAFF,
         ).select_related('user').order_by('staff_id')
+        if assigned_staff and assigned_staff.employment_status == 'active' and assigned_staff.user_id:
+            self.fields['staff'].queryset = self.fields['staff'].queryset.filter(pk=assigned_staff.pk)
+            self.fields['staff'].initial = assigned_staff.pk
+            self.fields['staff'].label = 'Your assigned care contact'
+            self.fields['staff'].disabled = True
 
     def clean_body(self):
         body = self.cleaned_data['body'].strip()
         if not body:
             raise forms.ValidationError('Enter a message.')
         return body
+
+
+class ChildNeedsContributionForm(forms.ModelForm):
+    class Meta:
+        model = ChildNeedsContribution
+        fields = ['title', 'details', 'amount']
+        widgets = {
+            'title': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'For example, school books or winter clothing',
+                'maxlength': '120',
+            }),
+            'details': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Describe what this contribution will support',
+                'maxlength': '1000',
+            }),
+            'amount': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '100',
+                'step': '0.01',
+                'placeholder': 'Amount in PKR',
+            }),
+        }
+        labels = {
+            'title': 'Purpose',
+            'details': 'Details',
+            'amount': 'One-time amount (PKR)',
+        }
+        help_texts = {
+            'amount': 'Minimum online contribution: PKR 100. This is a one-time payment.',
+        }
+
+    def clean_title(self):
+        title = self.cleaned_data['title'].strip()
+        if not title:
+            raise forms.ValidationError('Enter what the contribution will support.')
+        return title
+
+    def clean_details(self):
+        details = self.cleaned_data['details'].strip()
+        if not details:
+            raise forms.ValidationError('Add a short explanation for this contribution.')
+        return details
+
+    def clean_amount(self):
+        amount = self.cleaned_data['amount']
+        if amount < 100:
+            raise forms.ValidationError('The minimum online contribution is PKR 100.')
+        return amount

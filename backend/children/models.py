@@ -1,5 +1,6 @@
 from django.db import models
 from django.utils import timezone
+from django.core.validators import MinValueValidator
 
 
 class Child(models.Model):
@@ -14,6 +15,20 @@ class Child(models.Model):
         ('medical_care', 'Medical Care'),
         ('observation', 'Under Observation'),
     ]
+    PRIORITY_CHOICES = [
+        ('routine', 'Routine'),
+        ('standard', 'Standard'),
+        ('high', 'High'),
+        ('urgent', 'Urgent'),
+    ]
+    SUPPORT_NEED_CHOICES = [
+        ('education', 'Education'),
+        ('nutrition', 'Nutrition'),
+        ('health_support', 'Health support'),
+        ('clothing', 'Clothing and essentials'),
+        ('daily_living', 'Daily living needs'),
+        ('other', 'Other'),
+    ]
     SPONSOR_STATUS_CHOICES = [
         ('available', 'Available'),
         ('sponsored', 'Sponsored'),
@@ -26,6 +41,17 @@ class Child(models.Model):
     gender = models.CharField(max_length=12, choices=GENDER_CHOICES, blank=True)
     health_status = models.CharField(max_length=20, choices=HEALTH_CHOICES, default='healthy')
     education_level = models.CharField(max_length=80, blank=True)
+    priority_level = models.CharField(max_length=12, choices=PRIORITY_CHOICES, default='standard')
+    support_needs = models.JSONField(default=list, blank=True)
+    needs_summary = models.TextField(blank=True, help_text='Staff-reviewed summary of current support needs. Do not include diagnosis or identifying details.')
+    monthly_support_need = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        help_text='Optional estimated monthly support amount in PKR.',
+    )
     sponsor_status = models.CharField(max_length=20, choices=SPONSOR_STATUS_CHOICES, default='available')
     emergency_contact = models.CharField(max_length=40, blank=True)
     admission_date = models.DateField(default=timezone.localdate)
