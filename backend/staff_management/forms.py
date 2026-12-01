@@ -160,6 +160,43 @@ class TeacherEducationResultForm(forms.ModelForm):
 
 class StaffMemberForm(forms.ModelForm):
     """Form for creating and updating Staff Member records"""
+
+    POSITION_CHOICES = [
+        ('Doctor', 'Doctor'),
+        ('Teacher', 'Teacher'),
+        ('Caretaker', 'Caretaker'),
+    ]
+    ROLE_DETAILS = {
+        'Doctor': {
+            'title': 'Medical Details',
+            'subtitle': "Enter the doctor's medical qualification and clinical experience.",
+            'qualification_label': 'Medical Qualification',
+            'qualification_placeholder': 'e.g., MBBS, FCPS, nursing qualification',
+            'experience_label': 'Clinical Experience',
+            'experience_placeholder': 'e.g., 5 years in child health',
+        },
+        'Teacher': {
+            'title': 'Teaching Details',
+            'subtitle': 'Enter the teacher’s education qualification and teaching experience.',
+            'qualification_label': 'Teaching Qualification',
+            'qualification_placeholder': 'e.g., B.Ed, M.Ed, subject qualification',
+            'experience_label': 'Teaching Experience',
+            'experience_placeholder': 'e.g., 4 years teaching primary classes',
+        },
+        'Caretaker': {
+            'title': 'Care Details',
+            'subtitle': 'Enter child-care training and relevant care experience.',
+            'qualification_label': 'Care Training / Qualification',
+            'qualification_placeholder': 'e.g., First aid or early-childhood training',
+            'experience_label': 'Child-care Experience',
+            'experience_placeholder': 'e.g., 3 years caring for children',
+        },
+    }
+
+    position = forms.ChoiceField(
+        choices=[('', 'Select a position'), *POSITION_CHOICES],
+        widget=forms.Select(attrs={'class': 'form-select', 'data-staff-position': 'true'}),
+    )
     
     class Meta:
         model = StaffMember
@@ -172,10 +209,6 @@ class StaffMemberForm(forms.ModelForm):
             'staff_id': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'e.g., ST001'
-            }),
-            'position': forms.TextInput(attrs={
-                'class': 'form-control',
-                'placeholder': 'e.g., Caregiver, Teacher, Manager'
             }),
             'department': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -217,13 +250,44 @@ class StaffMemberForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        existing_staff_users = StaffMember.objects.filter(user__isnull=False).values_list('user_id', flat=True)
+        existing_staff_users = StaffMember.objects.filter(user__isnull=False)
+        if self.instance.pk:
+            existing_staff_users = existing_staff_users.exclude(pk=self.instance.pk)
         self.fields['user'].queryset = User.objects.filter(
             is_active=True,
             account_profile__role='staff'
-        ).exclude(id__in=existing_staff_users)
+        ).exclude(id__in=existing_staff_users.values_list('user_id', flat=True))
         self.fields['user'].empty_label = "Select a staff user..."
         self.fields['user'].label = "Select Staff User (Only users with Staff role)"
+
+        submitted_position = (
+            self.data.get(self.add_prefix('position'))
+            if self.is_bound
+            else self.instance.position or self.initial.get('position', '')
+        )
+        selected_role = self._normalize_position(submitted_position)
+        if not self.is_bound and selected_role:
+            self.initial['position'] = selected_role
+
+        self.selected_role = selected_role
+        role_details = self.ROLE_DETAILS.get(selected_role, {})
+        self.role_details_title = role_details.get('title', '')
+        self.role_details_subtitle = role_details.get('subtitle', '')
+        if role_details:
+            for field_name in ('qualification', 'experience'):
+                self.fields[field_name].label = role_details[f'{field_name}_label']
+                self.fields[field_name].widget.attrs['placeholder'] = role_details[f'{field_name}_placeholder']
+
+    @staticmethod
+    def _normalize_position(position):
+        value = ' '.join(str(position or '').strip().casefold().replace('_', ' ').replace('-', ' ').split())
+        if 'doctor' in value or 'medical' in value or 'physician' in value:
+            return 'Doctor'
+        if 'teacher' in value or 'educator' in value:
+            return 'Teacher'
+        if 'caretaker' in value or 'care taker' in value or 'caregiver' in value or 'care giver' in value:
+            return 'Caretaker'
+        return ''
 
     def clean_staff_id(self):
         staff_id = self.cleaned_data.get('staff_id')

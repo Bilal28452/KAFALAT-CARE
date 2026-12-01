@@ -15,7 +15,7 @@ from payments.models import Payment
 from payments.services import has_verified_sponsorship_payment
 from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
-from staff_management.access import is_caretaker
+from staff_management.access import is_caretaker, is_doctor, is_teacher
 from staff_management.models import StaffMember
 from .forms import ChildNeedsContributionForm, SponsorMessageForm, SponsorshipForm
 from .matching import eligible_children_for_sponsorship, request_sponsor_recommendations, SponsorMatchingError
@@ -653,14 +653,71 @@ def _active_sponsorship_conversation_for_user(request, conversation_id):
 
 
 def _communication_page_context(request, page_title):
-    context = {'page_title': page_title}
     profile = getattr(request.user, 'account_profile', None)
+    context = {
+        'page_title': page_title,
+        'communication_role': profile.role if profile else '',
+    }
     if profile and profile.role == AccountProfile.ROLE_SPONSOR:
         from accounts.views.sponsor_views import sponsor_dashboard_context
 
         context.update(sponsor_dashboard_context(request))
         context['page_title'] = page_title
         context['active_section'] = 'communications'
+    elif profile and profile.role == AccountProfile.ROLE_DONOR:
+        from accounts.views.donor_views import donor_dashboard_context
+
+        context.update(donor_dashboard_context(request))
+        context['page_title'] = page_title
+        context['active_section'] = 'communications'
+        context['nav_items'] = [
+            *context['nav_items'],
+            {
+                'id': 'communications',
+                'label': 'Notifications',
+                'icon': 'bi bi-bell',
+                'url': reverse('notification_list'),
+            },
+        ]
+    elif profile and profile.role == AccountProfile.ROLE_STAFF:
+        staff_member = StaffMember.objects.filter(
+            user=request.user,
+            employment_status='active',
+        ).first()
+        if staff_member:
+            if is_caretaker(staff_member):
+                from staff_management.views.caretaker_views import caretaker_shell_context
+
+                staff_context = caretaker_shell_context(request, staff_member, 'communications')
+            elif is_doctor(staff_member):
+                from staff_management.views.doctor_views import doctor_shell_context
+
+                staff_context = doctor_shell_context(request, staff_member, 'communications')
+            elif is_teacher(staff_member):
+                from staff_management.views.teacher_views import teacher_shell_context
+
+                staff_context = teacher_shell_context(request, staff_member, 'communications')
+            else:
+                staff_name = request.user.get_full_name() or request.user.username or 'Staff'
+                initials = ''.join(part[0] for part in staff_name.split()[:2]).upper() or 'ST'
+                staff_context = {
+                    'staff_member': staff_member,
+                    'nav_items': [{
+                        'id': 'communications',
+                        'label': 'Messages',
+                        'icon': 'bi bi-chat-dots',
+                        'url': reverse('sponsorship_message_inbox'),
+                    }],
+                    'active_section': 'communications',
+                    'active_management_section': None,
+                    'admin_name': staff_name,
+                    'admin_role': 'Staff',
+                    'user_initials': initials[:2],
+                }
+            context.update(staff_context)
+            context['page_title'] = page_title
+            context['active_section'] = 'communications'
+            context['show_dashboard_nav'] = True
     return context
 
 

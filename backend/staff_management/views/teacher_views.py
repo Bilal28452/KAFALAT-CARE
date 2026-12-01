@@ -20,6 +20,7 @@ def teacher_shell_context(request, staff_member, active_section):
         'teacher_students': 'My Students',
         'teacher_attendance': 'Attendance',
         'teacher_results': 'Results',
+        'communications': 'Communications',
     }
     page_title = page_titles[active_section]
 

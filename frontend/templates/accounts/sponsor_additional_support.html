@@ -51,6 +51,7 @@
           <div class="small text-muted">{{ contribution.sponsorship.child.full_name|default:"Child" }} · {% if contribution.source == 'admin_request' %}Requested by the KafalatCare team{% else %}Your contribution{% endif %} · {{ contribution.created_at|date:"M d, Y" }}</div>
           {% for payment in contribution.payment_transactions.all %}
           <div class="small text-muted mt-1">Checkout {{ payment.get_status_display }}{% if payment.tracker_token %} · Safepay reference: {{ payment.tracker_token }}{% endif %}</div>
+          {% if payment.status == 'paid' %}<a class="btn btn-sm btn-outline-success mt-2" href="{% url 'payment_receipt_download' payment.pk %}"><i class="bi bi-download me-1"></i>Download receipt</a>{% endif %}
           {% endfor %}
         </div>
         <div class="text-end">

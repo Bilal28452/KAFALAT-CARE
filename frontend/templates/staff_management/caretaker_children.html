@@ -13,7 +13,7 @@
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
     <div class="dashboard-kicker">Care Taker Workspace · {{ staff_member.staff_id }}</div>
-    <h2 class="dashboard-title">{{ page_title }}</h2>
+    <h1 class="dashboard-title">{{ page_title }}</h1>
     <p class="dashboard-subtitle">Meal care and dietary information for children assigned to you.</p>
   </div>
   <span class="badge text-bg-light border align-self-start">{{ child_count }} children</span>
@@ -36,11 +36,11 @@
           <td>{% if row.allergy and row.allergy.allergies %}<span class="text-danger fw-semibold">{{ row.allergy.allergies }}</span>{% else %}—{% endif %}</td>
           <td>{{ row.allergy.dietary_restrictions|default:"—" }}</td>
           <td>{{ row.today_meal_count }}</td>
-          <td class="d-flex gap-2 flex-wrap">
+          <td><div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'caretaker_meal_log' row.child.pk %}" class="btn btn-outline-success btn-sm">Log Meals</a>
-            <a href="{{ row.daily_care_log_url }}" class="btn btn-outline-primary btn-sm">Daily Care</a>
+            <a href="{{ row.daily_care_log_url }}" class="btn btn-outline-success btn-sm">Daily Care</a>
             <a href="{{ row.incident_report_url }}" class="btn btn-outline-warning btn-sm">Report Incident</a>
-          </td>
+          </div></td>
         </tr>
         {% empty %}
         <tr><td colspan="6" class="text-center text-muted py-4">No children are assigned to your account yet.</td></tr>

@@ -2,7 +2,7 @@
   <div class="card-header dashboard-card-header bg-white d-flex align-items-center justify-content-between flex-wrap">
     <div>
       <h2 class="dashboard-card-title"><i class="{{ section.icon }}"></i> {{ section.title }}</h2>
-      <p class="dashboard-card-subtitle">View, search, and manage the records for this module.</p>
+      <p class="dashboard-card-subtitle">{% if section.id == 'donations' %}View donation records and download confirmed payment receipts. Donation records are read-only.{% else %}View, search, and manage the records for this module.{% endif %}</p>
     </div>
     {% if section.action_label %}
       {% if section.action_url %}
@@ -45,6 +45,8 @@
                 <i class="bi bi-eye"></i>
               </button>
               {% endif %}
+              {% if row.receipt_url %}<a href="{{ row.receipt_url }}" class="btn btn-outline-success" aria-label="Download payment receipt" title="Download payment receipt"><i class="bi bi-receipt"></i></a>{% endif %}
+              {% if not section.hide_edit %}
               {% if row.edit_url %}
               <a href="{{ row.edit_url }}" class="btn btn-outline-secondary">
                 <i class="bi bi-pencil"></i>
@@ -54,6 +56,8 @@
                 <i class="bi bi-pencil"></i>
               </button>
               {% endif %}
+              {% endif %}
+              {% if not section.hide_delete %}
               {% if row.delete_url %}
               <button type="button" class="btn btn-outline-danger delete-row-btn" data-bs-toggle="modal" data-bs-target="#recordDeleteModal" data-delete-url="{{ row.delete_url }}" data-delete-label="{{ row.delete_label|default:'this record'|escape }}">
                 <i class="bi bi-trash"></i>
@@ -62,6 +66,7 @@
               <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#comingSoonModal">
                 <i class="bi bi-trash"></i>
               </button>
+              {% endif %}
               {% endif %}
             </div>
           </td>

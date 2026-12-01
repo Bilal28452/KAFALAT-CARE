@@ -13,12 +13,16 @@
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
     <div class="dashboard-kicker">Care Taker Workspace · {{ staff_member.staff_id }}</div>
-    <h2 class="dashboard-title">{{ page_title }}</h2>
+    <h1 class="dashboard-title">{{ page_title }}</h1>
     <p class="dashboard-subtitle">Reports related only to children assigned to your care.</p>
   </div>
 </section>
 
 <section class="dashboard-card border-0">
+  <div class="dashboard-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h2 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> Incident history</h2>
+    <a href="{% url 'caretaker_children' %}" class="btn btn-outline-success btn-sm">Back to children</a>
+  </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light"><tr><th>Child</th><th>Category</th><th>Severity</th><th>Description</th><th>Status</th><th>Reported</th><th>Review Notes</th></tr></thead>
@@ -27,9 +31,9 @@
         <tr>
           <td>{{ incident.child.full_name }}</td>
           <td>{{ incident.get_category_display }}</td>
-          <td>{{ incident.get_severity_display }}</td>
+          <td><span class="badge {% if incident.severity == 'urgent' %}bg-danger{% elif incident.severity == 'high' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">{{ incident.get_severity_display }}</span></td>
           <td>{{ incident.description|truncatechars:140 }}</td>
-          <td>{{ incident.get_status_display }}</td>
+          <td><span class="badge {% if incident.status == 'resolved' %}bg-success{% elif incident.status == 'reviewed' %}bg-primary{% else %}bg-danger{% endif %}">{{ incident.get_status_display }}</span></td>
           <td>{{ incident.created_at|date:"M d, Y H:i" }}</td>
           <td>{{ incident.review_notes|default:"Awaiting review"|truncatechars:100 }}</td>
         </tr>

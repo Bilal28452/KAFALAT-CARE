@@ -14,6 +14,7 @@ from accounts.forms import AdminLoginForm, AdminSignupForm
 from accounts.models import AccountProfile
 from donations.forms import DonorDonationForm
 from donations.models import Donation
+from payments.models import Payment
 from payments.services import get_or_create_donation_payment
 from payments.views import checkout_redirect
 
@@ -77,6 +78,10 @@ def donor_dashboard_context(request):
     today = timezone.localdate()
     donations = Donation.objects.filter(donor=request.user).order_by('-donated_at', '-created_at')
     completed = donations.filter(status='completed')
+    receipts = Payment.objects.filter(
+        donation__donor=request.user,
+        status=Payment.STATUS_PAID,
+    ).select_related('donation').order_by('-paid_at', '-created_at')
 
     total_given = completed.aggregate(total=Sum('amount'))['total'] or 0
     monthly_given = completed.filter(donated_at__year=today.year, donated_at__month=today.month).aggregate(total=Sum('amount'))['total'] or 0
@@ -111,6 +116,7 @@ def donor_dashboard_context(request):
             'completed_count': completed.count(),
         },
         'donations': donations[:20],
+        'receipts': receipts,
     }
 
 
@@ -178,10 +184,12 @@ def donor_donation_detail(request, pk):
     donation = get_object_or_404(Donation, pk=pk, donor=request.user)
     record_audit_log(request, 'VIEW', 'Donations', record_id=str(donation.pk), details='Viewed donation details')
     context = donor_dashboard_context(request)
+    payment_transactions = donation.payment_transactions.order_by('-created_at', '-pk')
     context.update({
         'active_section': 'donations',
         'donation': donation,
-        'payment_transactions': donation.payment_transactions.all(),
+        'payment_transactions': payment_transactions,
+        'receipt_payment': payment_transactions.filter(status=Payment.STATUS_PAID).first(),
         'page_title': 'Donation Details',
     })
     return render(request, 'accounts/donor_donation_detail.html', context)

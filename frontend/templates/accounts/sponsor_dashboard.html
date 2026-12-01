@@ -108,7 +108,7 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">Monthly payment history</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Date</th><th>Sponsorship</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
+      <thead><tr><th>Date</th><th>Sponsorship</th><th>Amount</th><th>Safepay Reference</th><th>Status</th><th>Receipt</th></tr></thead>
       <tbody>
         {% for payment in monthly_payment_transactions %}
         <tr>
@@ -117,9 +117,10 @@
           <td>PKR {{ payment.amount|floatformat:2 }}</td>
           <td>{{ payment.tracker_token|default:"Checkout pending" }}</td>
           <td><span class="badge {% if payment.status == 'paid' %}bg-success{% elif payment.status == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ payment.get_status_display }}</span></td>
+          <td>{% if payment.status == 'paid' %}<a class="btn btn-sm btn-outline-success" href="{% url 'payment_receipt_download' payment.pk %}"><i class="bi bi-download me-1"></i>Download</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">No monthly payments have been recorded yet.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">No monthly payments have been recorded yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

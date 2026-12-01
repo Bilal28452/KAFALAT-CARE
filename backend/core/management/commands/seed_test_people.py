@@ -131,7 +131,7 @@ class Command(BaseCommand):
         vaccinations = [value for value, _label in HealthRecord.VACCINATION_CHOICES]
 
         created_children = 0
-        updated_children = 0
+        existing_children = 0
         for index, (full_name, gender) in enumerate(CHILD_NAMES, start=1):
             child_code = f'DEMO-CH-{index:03d}'
             need_categories, needs_summary, priority = NEED_PROFILES[(index - 1) % len(NEED_PROFILES)]
@@ -155,7 +155,7 @@ class Command(BaseCommand):
             }
             child, created = Child.objects.get_or_create(child_id=child_code, defaults=defaults)
             created_children += int(created)
-            updated_children += int(not created)
+            existing_children += int(not created)
 
             teacher = teachers[(index - 1) % len(teachers)]
             caretaker = caretakers[(index - 1) % len(caretakers)]
@@ -206,7 +206,7 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f'Test people seeded: {created_children} children created, '
-            f'{updated_children} demo children refreshed, '
+            f'{existing_children} demo children already present, '
             f'{len(TEACHERS)} teachers, {len(CARETAKERS)} caretakers, and {len(DOCTORS)} doctors.'
         ))
         self.stdout.write('Demo child IDs: DEMO-CH-001 through DEMO-CH-036 (all available for matching).')

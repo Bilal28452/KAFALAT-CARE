@@ -26,7 +26,7 @@
     <h3 class="dashboard-card-title"><i class="bi bi-clipboard2-heart"></i> Care Check-in</h3>
     <p class="dashboard-card-subtitle">You can enter a log for today or a past date. Your staff shift is recorded automatically.</p>
   </div>
-  <div class="card-body">
+  <div class="dashboard-card-body">
     <form method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}

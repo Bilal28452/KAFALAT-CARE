@@ -7,9 +7,12 @@ from .views import (
     teacher_views,
     doctor_views,
     caretaker_views,
+    admin_incident_views,
 )
 
 urlpatterns = [
+    path('admin/incidents/', admin_incident_views.admin_care_incidents, name='admin_care_incidents'),
+    path('admin/incidents/<int:pk>/review/', admin_incident_views.admin_care_incident_review, name='admin_care_incident_review'),
     # Staff workspaces
     path('doctor/dashboard/', doctor_views.doctor_dashboard, name='doctor_dashboard'),
     path('doctor/patients/', doctor_views.doctor_patients, name='doctor_patients'),

@@ -1158,12 +1158,6 @@ TEMPLATE_CONTENT = {
                   <label class="form-label">{{ form.receipt_number.label }}</label>
                   {{ form.receipt_number }}
                 </div>
-                <div class="col-md-6 mb-3">
-                  <div class="form-check">
-                    {{ form.tax_certificate_issued }}
-                    <label class="form-check-label">{{ form.tax_certificate_issued.label }}</label>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -1257,8 +1251,6 @@ TEMPLATE_CONTENT = {
             <td><span class="badge bg-{% if donation.status == 'completed' %}success{% elif donation.status == 'pending' %}warning{% else %}danger{% endif %}">{{ donation.get_status_display }}</span></td>
             <td>
               <a href="{% url 'donation_detail' donation.pk %}" class="btn btn-sm btn-outline-primary">View</a>
-              <a href="{% url 'donation_update' donation.pk %}" class="btn btn-sm btn-outline-warning">Edit</a>
-              <a href="{% url 'donation_delete' donation.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
             </td>
           </tr>
           {% empty %}
@@ -1282,8 +1274,8 @@ TEMPLATE_CONTENT = {
       <p class="text-muted">Donation of PKR {{ donation.amount|floatformat:2 }}</p>
     </div>
     <div class="btn-group">
-      <a href="{% url 'donation_update' donation.pk %}" class="btn btn-warning">Edit</a>
-      <a href="{% url 'donation_list' %}" class="btn btn-outline-secondary">Back</a>
+      {% if receipt_payment %}<a href="{% url 'payment_receipt_download' receipt_payment.pk %}" class="btn btn-success">Download Receipt</a>{% endif %}
+      <a href="{% url 'dashboard' %}?section=donations" class="btn btn-outline-secondary">Back to Donations</a>
     </div>
   </div>
 
@@ -1318,20 +1310,12 @@ TEMPLATE_CONTENT = {
             <div class="col-md-6">
               <p><strong>Allocated To:</strong> {{ donation.allocated_to }}</p>
               <p><strong>Receipt Number:</strong> {{ donation.receipt_number }}</p>
-              <p><strong>Tax Certificate:</strong> {% if donation.tax_certificate_issued %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</p>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="col-lg-4">
-      <div class="card bg-light shadow-sm">
-        <div class="card-body">
-          <a href="{% url 'donation_delete' donation.pk %}" class="btn btn-danger w-100">Delete</a>
-        </div>
-      </div>
-    </div>
   </div>
 </div>
 {% endblock %}

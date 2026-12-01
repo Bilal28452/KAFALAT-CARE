@@ -84,6 +84,7 @@
               <div class="col-md-6 mb-3">
                 <label for="{{ form.position.id_for_label }}" class="form-label">{{ form.position.label }} <span class="text-danger">*</span></label>
                 {{ form.position }}
+                <div class="form-text">Select Doctor, Teacher, or Caretaker. Matching professional details will appear below.</div>
                 {% if form.position.errors %}
                   <div class="invalid-feedback d-block">{{ form.position.errors.0 }}</div>
                 {% endif %}
@@ -117,9 +118,9 @@
 
           <hr class="my-4">
 
-          <!-- Compensation & Qualifications Section -->
+          <!-- Compensation Section -->
           <div class="mb-4">
-            <h5 class="fw-semibold mb-3 pb-2" style="color: #2c3e50; border-bottom: 2px solid #e9ecef;">Compensation & Qualifications</h5>
+            <h5 class="fw-semibold mb-3 pb-2" style="color: #2c3e50; border-bottom: 2px solid #e9ecef;">Compensation</h5>
             <div class="row">
               <div class="col-md-6 mb-3">
                 <label for="{{ form.salary.id_for_label }}" class="form-label">{{ form.salary.label }} <span class="text-danger">*</span></label>
@@ -129,17 +130,24 @@
                 {% endif %}
               </div>
             </div>
+          </div>
+
+          <section id="role-details-section" class="mb-4" data-role-details {% if not form.selected_role %}hidden{% endif %}>
+            <h5 id="role-details-title" class="fw-semibold mb-2 pb-2" style="color: #2c3e50; border-bottom: 2px solid #e9ecef;">{{ form.role_details_title }}</h5>
+            <p id="role-details-subtitle" class="text-muted mb-3">{{ form.role_details_subtitle }}</p>
             <div class="row">
               <div class="col-md-6 mb-3">
-                <label for="{{ form.experience.id_for_label }}" class="form-label">{{ form.experience.label }}</label>
-                {{ form.experience }}
+                <label for="{{ form.qualification.id_for_label }}" class="form-label"><span data-role-label="qualification">{{ form.qualification.label }}</span></label>
+                {{ form.qualification }}
+                {% if form.qualification.errors %}<div class="invalid-feedback d-block">{{ form.qualification.errors.0 }}</div>{% endif %}
               </div>
               <div class="col-md-6 mb-3">
-                <label for="{{ form.qualification.id_for_label }}" class="form-label">{{ form.qualification.label }}</label>
-                {{ form.qualification }}
+                <label for="{{ form.experience.id_for_label }}" class="form-label"><span data-role-label="experience">{{ form.experience.label }}</span></label>
+                {{ form.experience }}
+                {% if form.experience.errors %}<div class="invalid-feedback d-block">{{ form.experience.errors.0 }}</div>{% endif %}
               </div>
             </div>
-          </div>
+          </section>
 
           <!-- Note about contact information -->
           <div class="alert alert-secondary mt-3">
@@ -171,7 +179,7 @@
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Step 1:</strong> Create user account in <strong>Users</strong> section first</li>
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Step 2:</strong> Select that user from dropdown above</li>
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Staff ID:</strong> Unique identifier (e.g., ST001)</li>
-          <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Position:</strong> Job title/role</li>
+          <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Position:</strong> Doctor, Teacher, or Caretaker</li>
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Department:</strong> Child Care, Education, Health, Admin</li>
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Salary:</strong> Monthly salary in PKR</li>
           <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i> <strong>Employment Status:</strong> Active, Probation, Inactive</li>
@@ -194,6 +202,56 @@
       salaryInput.addEventListener('input', function() {
         if (this.value < 0) this.value = 0;
       });
+    }
+
+    const positionSelect = document.querySelector('#{{ form.position.id_for_label }}');
+    const roleDetailsSection = document.querySelector('[data-role-details]');
+    const roleDetailsTitle = document.getElementById('role-details-title');
+    const roleDetailsSubtitle = document.getElementById('role-details-subtitle');
+    const roleConfigs = {
+      Doctor: {
+        title: 'Medical Details',
+        subtitle: "Enter the doctor's medical qualification and clinical experience.",
+        qualificationLabel: 'Medical Qualification',
+        qualificationPlaceholder: 'e.g., MBBS, FCPS, nursing qualification',
+        experienceLabel: 'Clinical Experience',
+        experiencePlaceholder: 'e.g., 5 years in child health'
+      },
+      Teacher: {
+        title: 'Teaching Details',
+        subtitle: 'Enter the teacher’s education qualification and teaching experience.',
+        qualificationLabel: 'Teaching Qualification',
+        qualificationPlaceholder: 'e.g., B.Ed, M.Ed, subject qualification',
+        experienceLabel: 'Teaching Experience',
+        experiencePlaceholder: 'e.g., 4 years teaching primary classes'
+      },
+      Caretaker: {
+        title: 'Care Details',
+        subtitle: 'Enter child-care training and relevant care experience.',
+        qualificationLabel: 'Care Training / Qualification',
+        qualificationPlaceholder: 'e.g., First aid or early-childhood training',
+        experienceLabel: 'Child-care Experience',
+        experiencePlaceholder: 'e.g., 3 years caring for children'
+      }
+    };
+
+    function updateRoleDetails() {
+      if (!positionSelect || !roleDetailsSection) return;
+      const config = roleConfigs[positionSelect.value];
+      roleDetailsSection.hidden = !config;
+      if (!config) return;
+
+      roleDetailsTitle.textContent = config.title;
+      roleDetailsSubtitle.textContent = config.subtitle;
+      document.querySelector('[data-role-label="qualification"]').textContent = config.qualificationLabel;
+      document.querySelector('[data-role-label="experience"]').textContent = config.experienceLabel;
+      document.getElementById('{{ form.qualification.id_for_label }}').placeholder = config.qualificationPlaceholder;
+      document.getElementById('{{ form.experience.id_for_label }}').placeholder = config.experiencePlaceholder;
+    }
+
+    if (positionSelect) {
+      positionSelect.addEventListener('change', updateRoleDetails);
+      updateRoleDetails();
     }
   });
 </script>

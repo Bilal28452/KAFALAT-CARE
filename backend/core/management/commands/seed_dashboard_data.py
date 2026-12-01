@@ -125,7 +125,7 @@ class Command(BaseCommand):
             staff_id='ST001',
             defaults={
                 'full_name': 'Dr. Ayesha Khan',
-                'position': 'Medical Officer',
+                'position': 'Doctor',
                 'department': 'Health',
                 'shift': 'morning',
                 'salary': Decimal('85000.00'),
@@ -141,7 +141,7 @@ class Command(BaseCommand):
             staff_id='ST002',
             defaults={
                 'full_name': 'Muhammad Usman',
-                'position': 'Senior Caretaker',
+                'position': 'Caretaker',
                 'department': 'Operations',
                 'shift': 'rotating',
                 'salary': Decimal('55000.00'),
@@ -200,7 +200,6 @@ class Command(BaseCommand):
                 'donated_at': date(2026, 5, 15),
                 'allocated_to': 'General Fund',
                 'receipt_number': 'RC001',
-                'tax_certificate_issued': True,
                 'status': 'completed',
             },
         )
@@ -215,7 +214,6 @@ class Command(BaseCommand):
                 'donated_at': date(2026, 5, 10),
                 'allocated_to': 'Education Fund',
                 'receipt_number': 'RC002',
-                'tax_certificate_issued': True,
                 'status': 'completed',
             },
         )

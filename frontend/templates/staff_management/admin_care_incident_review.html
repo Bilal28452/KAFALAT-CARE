@@ -1,0 +1,40 @@
+{% extends "core/base.html" %}
+{% block title %}Review Care Incident - KafalatCare{% endblock %}
+
+{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="dashboard-kicker">Admin Workspace · {{ incident.child.child_id }}</div>
+    <h1 class="dashboard-title">Review care incident</h1>
+    <p class="dashboard-subtitle">{{ incident.child.full_name }} · Reported {{ incident.created_at|date:"M d, Y g:i a" }}</p>
+  </div>
+  <a href="{% url 'admin_care_incidents' %}#incident-{{ incident.pk }}" class="btn btn-outline-success"><i class="bi bi-arrow-left me-1"></i> All incidents</a>
+</section>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header d-flex justify-content-between align-items-start flex-wrap">
+    <div><h2 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> {{ incident.get_category_display }}</h2><p class="dashboard-card-subtitle">Reported by {{ incident.reported_by.user.get_full_name|default:incident.reported_by.staff_id|default:"Caretaker" }}</p></div>
+    <span class="badge {% if incident.severity == 'urgent' %}bg-danger{% elif incident.severity == 'high' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">{{ incident.get_severity_display }} priority</span>
+  </div>
+  <div class="dashboard-card-body">
+    <h3 class="h6">What happened</h3><p class="mb-4">{{ incident.description|linebreaksbr }}</p>
+    <h3 class="h6">Immediate action taken</h3><p class="mb-0">{{ incident.immediate_action|default:"No immediate action was recorded."|linebreaksbr }}</p>
+  </div>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-clipboard-check"></i> Review outcome</h2></div>
+  <div class="dashboard-card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="mb-3"><label class="form-label" for="{{ form.status.id_for_label }}">Status</label>{{ form.status }}{% if form.status.errors %}<div class="invalid-feedback d-block">{{ form.status.errors.0 }}</div>{% endif %}</div>
+      <div class="mb-3"><label class="form-label" for="{{ form.review_notes.id_for_label }}">Notes for caretaker</label>{{ form.review_notes }}{% if form.review_notes.errors %}<div class="invalid-feedback d-block">{{ form.review_notes.errors.0 }}</div>{% endif %}</div>
+      <div class="d-flex flex-wrap gap-2"><button class="btn btn-success" type="submit"><i class="bi bi-check2-circle me-1"></i> Save review</button><a class="btn btn-outline-secondary" href="{% url 'admin_care_incidents' %}">Cancel</a></div>
+    </form>
+  </div>
+</section>
+{% endblock %}

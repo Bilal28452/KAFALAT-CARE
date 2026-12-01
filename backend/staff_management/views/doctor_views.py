@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.dashboard import record_audit_log
+from sponsorships.notifications import notify_users
 from children.forms import DoctorHealthRecordForm
 from children.models import Child, HealthRecord
 from ..access import get_active_staff_member, is_doctor
@@ -22,6 +23,7 @@ def doctor_shell_context(request, staff_member, active_section):
         'doctor_patient_detail': 'Patient Health Record',
         'doctor_incidents': 'Care Incidents',
         'doctor_incident_review': 'Review Care Incident',
+        'communications': 'Communications',
     }
     page_title = page_titles[active_section]
 
@@ -188,6 +190,14 @@ def doctor_incident_review(request, pk):
                 record_id=str(incident.pk),
                 details=f'Reviewed a care incident for: {incident.child.full_name}',
             )
+            if incident.reported_by and incident.reported_by.user_id:
+                notify_users(
+                    [incident.reported_by.user],
+                    'Your care incident report was reviewed',
+                    f'Doctor review was saved for the report about {incident.child.full_name}. '
+                    'Sign in to see the updated status and notes.',
+                    reverse('caretaker_incidents'),
+                )
             messages.success(request, 'Incident review saved.')
             return redirect('doctor_incidents')
     else:

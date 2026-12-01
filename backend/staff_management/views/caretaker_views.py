@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Q
@@ -10,12 +11,14 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from accounts.dashboard import record_audit_log
+from accounts.models import AccountProfile
 from children.models import Child, HealthRecord
 from meals.models import ChildAllergy, MealRecord, MealSchedule
 from sponsorships.models import Notification, SponsorshipMessage
+from sponsorships.notifications import notify_users
 from ..forms import CaretakerDailyCareForm, CaretakerIncidentForm, CaretakerMealLogForm
 from ..models import CareIncident, DailyCareLog
-from ..access import get_active_staff_member, is_caretaker
+from ..access import get_active_staff_member, is_caretaker, is_doctor
 
 
 def caretaker_shell_context(request, staff_member, active_section):
@@ -31,6 +34,7 @@ def caretaker_shell_context(request, staff_member, active_section):
         'caretaker_education_tracking': 'Education Tracking',
         'caretaker_health_tracking': 'Health Tracking',
         'caretaker_messages': 'Child Messages',
+        'communications': 'Communications',
     }
     page_title = page_titles[active_section]
 
@@ -90,6 +94,55 @@ def _get_caretaker(request):
         messages.error(request, 'Only active care taker accounts can access this page.')
         return None
     return staff_member
+
+
+def _notify_incident_reviewers(incident):
+    active_doctors = [
+        staff_member
+        for staff_member in incident.child.doctors.filter(
+            employment_status='active',
+        ).select_related('user')
+        if staff_member.user_id and is_doctor(staff_member)
+    ]
+    doctor_user_ids = {staff_member.user_id for staff_member in active_doctors}
+
+    User = get_user_model()
+    administrators = User.objects.filter(is_active=True).filter(
+        Q(is_superuser=True) | Q(account_profile__role=AccountProfile.ROLE_ADMIN),
+    ).distinct()
+
+    should_escalate = incident.severity in {'high', 'urgent'}
+    recipient_routes = {
+        staff_member.user_id: (
+            staff_member.user,
+            reverse('doctor_incident_review', args=[incident.pk]),
+        )
+        for staff_member in active_doctors
+    }
+    if not active_doctors or should_escalate:
+        for administrator in administrators:
+            recipient_routes.setdefault(
+                administrator.pk,
+                (administrator, f"{reverse('admin_care_incident_review', args=[incident.pk])}"),
+            )
+
+    if incident.severity == 'urgent':
+        title = f'Urgent care incident reported for {incident.child.full_name}'
+    elif incident.severity == 'high':
+        title = f'High priority care incident for {incident.child.full_name}'
+    else:
+        title = f'Care incident reported for {incident.child.full_name}'
+    body = (
+        f'{incident.get_category_display()} report, marked {incident.get_severity_display().lower()}, '
+        f'needs review. Sign in to KafalatCare to view the report.'
+    )
+
+    for recipient_id, (recipient, url) in recipient_routes.items():
+        notify_users([recipient], title, body, url)
+
+    notified_doctor_count = len(doctor_user_ids & recipient_routes.keys())
+    notified_admin_count = len(set(recipient_routes) - doctor_user_ids)
+    return len(recipient_routes), notified_doctor_count, notified_admin_count
 
 
 @login_required(login_url='/accounts/admin_login/?role=staff')
@@ -415,6 +468,7 @@ def caretaker_incident_report(request, pk):
             incident.child = child
             incident.reported_by = staff_member
             incident.save()
+            recipient_count, doctor_count, admin_count = _notify_incident_reviewers(incident)
             record_audit_log(
                 request,
                 'CREATE',
@@ -422,7 +476,22 @@ def caretaker_incident_report(request, pk):
                 record_id=str(incident.pk),
                 details=f'Reported a care incident for: {child.full_name}',
             )
-            messages.success(request, 'Incident report saved for review.')
+            if recipient_count:
+                destinations = []
+                if doctor_count:
+                    destinations.append('the assigned doctor' if doctor_count == 1 else 'the assigned doctors')
+                if admin_count:
+                    destinations.append('administration')
+                messages.success(
+                    request,
+                    f'Incident report saved. An immediate alert was sent to {" and ".join(destinations)}.',
+                )
+            else:
+                messages.warning(
+                    request,
+                    'Incident report saved, but no active doctor or administrator account received an alert. '
+                    'Contact the center administrator directly.',
+                )
             return redirect('caretaker_incidents')
     else:
         form = CaretakerIncidentForm()

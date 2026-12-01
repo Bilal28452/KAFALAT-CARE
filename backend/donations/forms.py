@@ -10,7 +10,7 @@ class DonationForm(forms.ModelForm):
         fields = [
             'donor_name', 'donor_type', 'amount', 'donation_type',
             'payment_method', 'transaction_id', 'donated_at',
-            'allocated_to', 'receipt_number', 'tax_certificate_issued', 'status'
+            'allocated_to', 'receipt_number', 'status'
         ]
         widgets = {
             'donor_name': forms.TextInput(attrs={
@@ -49,9 +49,6 @@ class DonationForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'Receipt number'
             }),
-            'tax_certificate_issued': forms.CheckboxInput(attrs={
-                'class': 'form-check-input'
-            }),
             'status': forms.Select(attrs={
                 'class': 'form-select'
             }),
@@ -66,7 +63,6 @@ class DonationForm(forms.ModelForm):
             'donated_at': 'Donation Date',
             'allocated_to': 'Allocated To',
             'receipt_number': 'Receipt Number',
-            'tax_certificate_issued': 'Tax Certificate Issued',
             'status': 'Status',
         }
 

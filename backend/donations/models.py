@@ -33,7 +33,6 @@ class Donation(models.Model):
     donated_at = models.DateField(default=timezone.localdate)
     allocated_to = models.CharField(max_length=100, blank=True)
     receipt_number = models.CharField(max_length=40, blank=True)
-    tax_certificate_issued = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -59,6 +59,7 @@ def get_dashboard_nav_items(request=None):
                 {'label': 'Attendance', 'icon': 'bi bi-calendar-check', 'url': reverse('staff_attendance')},
                 {'label': 'Salary & Payroll', 'icon': 'bi bi-cash-stack', 'url': reverse('staff_payroll')},
                 {'label': 'Leave Requests', 'icon': 'bi bi-envelope-paper', 'url': reverse('staff_leaves')},
+                {'label': 'Care Incident Alerts', 'icon': 'bi bi-exclamation-triangle', 'url': reverse('admin_care_incidents')},
             ],
             'is_active': (
                 current_path == reverse('dashboard') + '?section=staff' or

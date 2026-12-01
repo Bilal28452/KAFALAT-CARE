@@ -1,0 +1,86 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+
+from accounts.dashboard import record_audit_log
+from accounts.views.auth_views import is_admin_user
+from sponsorships.notifications import notify_users
+
+from ..forms import DoctorIncidentReviewForm
+from ..models import CareIncident
+
+
+@login_required(login_url='admin_login')
+def admin_care_incidents(request):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Only administrators can review all care incidents.')
+        return redirect('index')
+
+    incidents = CareIncident.objects.select_related(
+        'child',
+        'reported_by__user',
+        'reviewed_by__user',
+    ).order_by('-created_at', '-pk')
+    context = {
+        'page_title': 'Care Incident Alerts',
+        'incidents': incidents,
+        'open_incident_count': incidents.filter(status='open').count(),
+        'incident_count': incidents.count(),
+        'active_section': 'staff',
+    }
+
+    from accounts.views.dashboard_views import dashboard_context
+
+    context.update(dashboard_context(request))
+    context['page_title'] = 'Care Incident Alerts'
+    context['active_nav_item'] = {'label': 'Care Incident Alerts'}
+    context['active_section'] = 'staff'
+    return render(request, 'staff_management/admin_care_incidents.html', context)
+
+
+@login_required(login_url='admin_login')
+def admin_care_incident_review(request, pk):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Only administrators can review care incidents.')
+        return redirect('index')
+
+    incident = get_object_or_404(
+        CareIncident.objects.select_related('child', 'reported_by__user'),
+        pk=pk,
+    )
+    if request.method == 'POST':
+        form = DoctorIncidentReviewForm(request.POST, instance=incident)
+        if form.is_valid():
+            incident = form.save()
+            record_audit_log(
+                request,
+                action='UPDATE',
+                module='Care Incidents',
+                record_id=str(incident.pk),
+                details=f'Admin reviewed a care incident for: {incident.child.full_name}',
+            )
+            if incident.reported_by and incident.reported_by.user_id:
+                notify_users(
+                    [incident.reported_by.user],
+                    'Your care incident report was reviewed',
+                    f'An administrator reviewed the report for {incident.child.full_name}. '
+                    'Sign in to see the status and review notes.',
+                    reverse('caretaker_incidents'),
+                )
+            messages.success(request, 'Care incident review saved.')
+            return redirect('admin_care_incidents')
+    else:
+        form = DoctorIncidentReviewForm(instance=incident)
+
+    from accounts.views.dashboard_views import dashboard_context
+
+    context = dashboard_context(request)
+    context.update({
+        'page_title': 'Review Care Incident',
+        'active_nav_item': {'label': 'Care Incident Alerts'},
+        'active_section': 'staff',
+        'incident': incident,
+        'form': form,
+    })
+    return render(request, 'staff_management/admin_care_incident_review.html', context)

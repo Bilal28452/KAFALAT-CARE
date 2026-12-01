@@ -13,7 +13,7 @@ from django.core import signing
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -142,6 +142,53 @@ def admin_donation_payment_history(request):
 @login_required(login_url='admin_login')
 def admin_sponsorship_payment_history(request):
     return _admin_payment_history(request, Payment.PURPOSE_SPONSORSHIP)
+
+
+@login_required(login_url='login')
+@require_GET
+def payment_receipt_download(request, payment_id):
+    payment = get_object_or_404(
+        Payment.objects.filter(status=Payment.STATUS_PAID).select_related(
+            'donation',
+            'sponsorship__child',
+            'child_contribution__sponsorship__child',
+        ),
+        pk=payment_id,
+    )
+    profile = getattr(request.user, 'account_profile', None)
+    is_own_donor_payment = bool(
+        profile
+        and profile.role == AccountProfile.ROLE_DONOR
+        and payment.donation_id
+        and payment.donation.donor_id == request.user.pk
+    )
+    is_own_sponsor_payment = bool(
+        profile
+        and profile.role == AccountProfile.ROLE_SPONSOR
+        and (
+            (payment.sponsorship_id and payment.sponsorship.sponsor_id == request.user.pk)
+            or (
+                payment.child_contribution_id
+                and payment.child_contribution.sponsorship.sponsor_id == request.user.pk
+            )
+        )
+    )
+    is_admin_donation_receipt = bool(
+        is_admin_user(request.user)
+        and payment.donation_id
+    )
+    if not (is_own_donor_payment or is_own_sponsor_payment or is_admin_donation_receipt):
+        raise Http404
+
+    from .receipts import render_payment_receipt
+
+    response = HttpResponse(render_payment_receipt(payment), content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="KafalatCare-receipt-{payment.reference.hex[:12].upper()}.pdf"'
+    )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 def checkout_redirect(request, payment, fallback_url):

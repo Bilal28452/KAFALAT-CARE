@@ -13,7 +13,7 @@
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
     <div class="dashboard-kicker">Care Taker Workspace · {{ staff_member.staff_id }}</div>
-    <h2 class="dashboard-title">{{ page_title }}</h2>
+    <h1 class="dashboard-title">{{ page_title }}</h1>
     <p class="dashboard-subtitle">Daily meal care for children assigned to you.</p>
   </div>
   <a href="{% url 'caretaker_children' %}" class="btn btn-success">
@@ -21,43 +21,35 @@
   </a>
 </section>
 
-<div class="education-metric-grid mb-4">
-  <a href="{% url 'caretaker_children' %}" class="education-metric-card text-decoration-none">
-    <span class="education-metric-icon icon-emerald"><i class="bi bi-people-fill"></i></span>
-    <span class="education-metric-label">My Children</span>
-    <strong class="education-metric-value">{{ child_count }}</strong>
-    <span class="education-metric-note">Assigned to your account</span>
-  </a>
-  <article class="education-metric-card">
-    <span class="education-metric-icon icon-blue"><i class="bi bi-journal-check"></i></span>
-    <span class="education-metric-label">Meals Logged Today</span>
-    <strong class="education-metric-value">{{ meal_record_count }}</strong>
-    <span class="education-metric-note">For your assigned children</span>
-  </article>
-  <article class="education-metric-card">
-    <span class="education-metric-icon icon-warning"><i class="bi bi-emoji-neutral"></i></span>
-    <span class="education-metric-label">Meals Refused</span>
-    <strong class="education-metric-value">{{ refused_meal_count }}</strong>
-    <span class="education-metric-note">Today</span>
-  </article>
-  <article class="education-metric-card">
-    <span class="education-metric-icon icon-danger"><i class="bi bi-house-heart"></i></span>
-    <span class="education-metric-label">Absent / Sick Meals</span>
-    <strong class="education-metric-value">{{ absent_meal_count }}</strong>
-    <span class="education-metric-note">Today</span>
-  </article>
-  <article class="education-metric-card">
-    <span class="education-metric-icon icon-blue"><i class="bi bi-clipboard2-heart"></i></span>
-    <span class="education-metric-label">Daily Care Logs</span>
-    <strong class="education-metric-value">{{ daily_care_count }}</strong>
-    <span class="education-metric-note">Recorded today</span>
-  </article>
-  <a href="{% url 'caretaker_incidents' %}" class="education-metric-card text-decoration-none">
-    <span class="education-metric-icon icon-warning"><i class="bi bi-exclamation-triangle"></i></span>
-    <span class="education-metric-label">Open Incident Reports</span>
-    <strong class="education-metric-value">{{ open_incident_count }}</strong>
-    <span class="education-metric-note">For your assigned children</span>
-  </a>
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl-4">
+    <a href="{% url 'caretaker_children' %}" class="card stat-card h-100 border-0 text-decoration-none text-reset"><div class="card-body p-0">
+      <div class="stat-icon icon-emerald"><i class="bi bi-people-fill"></i></div><div class="stat-label">My Children</div>
+      <div class="stat-value">{{ child_count }}</div><div class="stat-change"><i class="bi bi-arrow-right-circle me-1"></i>Assigned to you</div>
+    </div></a>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-4"><article class="card stat-card h-100 border-0"><div class="card-body p-0">
+    <div class="stat-icon icon-blue"><i class="bi bi-journal-check"></i></div><div class="stat-label">Meals logged today</div>
+    <div class="stat-value">{{ meal_record_count }}</div><div class="stat-change"><i class="bi bi-calendar-check me-1"></i>Assigned children</div>
+  </div></article></div>
+  <div class="col-12 col-sm-6 col-xl-4"><article class="card stat-card h-100 border-0"><div class="card-body p-0">
+    <div class="stat-icon icon-warning"><i class="bi bi-emoji-neutral"></i></div><div class="stat-label">Meals refused</div>
+    <div class="stat-value">{{ refused_meal_count }}</div><div class="stat-change"><i class="bi bi-clock me-1"></i>Today</div>
+  </div></article></div>
+  <div class="col-12 col-sm-6 col-xl-4"><article class="card stat-card h-100 border-0"><div class="card-body p-0">
+    <div class="stat-icon icon-danger"><i class="bi bi-house-heart"></i></div><div class="stat-label">Absent / sick meals</div>
+    <div class="stat-value">{{ absent_meal_count }}</div><div class="stat-change"><i class="bi bi-clock me-1"></i>Today</div>
+  </div></article></div>
+  <div class="col-12 col-sm-6 col-xl-4"><article class="card stat-card h-100 border-0"><div class="card-body p-0">
+    <div class="stat-icon icon-emerald"><i class="bi bi-clipboard2-heart"></i></div><div class="stat-label">Daily care logs</div>
+    <div class="stat-value">{{ daily_care_count }}</div><div class="stat-change"><i class="bi bi-check2-circle me-1"></i>Recorded today</div>
+  </div></article></div>
+  <div class="col-12 col-sm-6 col-xl-4">
+    <a href="{% url 'caretaker_incidents' %}" class="card stat-card h-100 border-0 text-decoration-none text-reset"><div class="card-body p-0">
+      <div class="stat-icon icon-warning"><i class="bi bi-exclamation-triangle"></i></div><div class="stat-label">Open incident reports</div>
+      <div class="stat-value">{{ open_incident_count }}</div><div class="stat-change"><i class="bi bi-arrow-right-circle me-1"></i>For assigned children</div>
+    </div></a>
+  </div>
 </div>
 
 <section class="dashboard-card border-0 mb-4">
@@ -102,11 +94,11 @@
           <td>{{ child.child_id }}</td>
           <td>{{ child.full_name }}</td>
           <td>{{ child.today_meal_count }}</td>
-          <td class="d-flex gap-2 flex-wrap">
+          <td><div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'caretaker_meal_log' child.pk %}" class="btn btn-outline-success btn-sm">Log Meals</a>
-            <a href="{% url 'caretaker_daily_care' child.pk %}" class="btn btn-outline-primary btn-sm">Daily Care</a>
+            <a href="{% url 'caretaker_daily_care' child.pk %}" class="btn btn-outline-success btn-sm">Daily Care</a>
             <a href="{% url 'caretaker_incident_report' child.pk %}" class="btn btn-outline-warning btn-sm">Report Incident</a>
-          </td>
+          </div></td>
         </tr>
         {% empty %}
         <tr><td colspan="4" class="text-center text-muted py-4">No children are assigned to your account yet.</td></tr>
@@ -120,7 +112,7 @@
   <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
       <h3 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> Recent Incident Reports</h3>
-      <p class="dashboard-card-subtitle">Reports are saved for Doctor/Admin review; they do not send an instant alert.</p>
+      <p class="dashboard-card-subtitle">Reports alert the assigned doctor immediately; high and urgent cases are also sent to administration.</p>
     </div>
     <a href="{% url 'caretaker_incidents' %}" class="btn btn-outline-secondary btn-sm">View All</a>
   </div>

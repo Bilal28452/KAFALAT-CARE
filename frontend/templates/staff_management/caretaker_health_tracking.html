@@ -13,7 +13,7 @@
 <section class="dashboard-header mb-4">
   <div>
     <div class="dashboard-kicker">Care Taker Workspace · {{ staff_member.staff_id }}</div>
-    <h2 class="dashboard-title">{{ page_title }}</h2>
+    <h1 class="dashboard-title">{{ page_title }}</h1>
     <p class="dashboard-subtitle">Read-only health essentials and follow-up information for assigned children.</p>
   </div>
 </section>
@@ -32,7 +32,7 @@
         {% for row in child_rows %}
         <tr>
           <td>{{ row.child.full_name }} <span class="text-muted small">({{ row.child.child_id }})</span></td>
-          <td>{{ row.child.get_health_status_display }}</td>
+          <td><span class="badge bg-light text-dark border">{{ row.child.get_health_status_display }}</span></td>
           <td>{% if row.allergy and row.allergy.allergies %}<span class="text-danger fw-semibold">{{ row.allergy.allergies }}</span>{% elif row.latest_record and row.latest_record.allergies %}<span class="text-danger fw-semibold">{{ row.latest_record.allergies }}</span>{% else %}—{% endif %}</td>
           <td>{{ row.allergy.dietary_restrictions|default:"—" }}</td>
           <td>{% if row.latest_record %}{{ row.latest_record.last_checkup|date:"M d, Y" }}{% else %}No record{% endif %}</td>
