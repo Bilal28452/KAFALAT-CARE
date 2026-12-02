@@ -1,15 +1,29 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import AccountProfile
+from accounts.models import AccountProfile, AuditLog
 from children.models import Attendance, Child, Course, EducationRecord, EducationResult, HealthRecord
 from meals.models import ChildAllergy, MealRecord, MealSchedule
-from sponsorships.models import Sponsorship, SponsorshipConversation, SponsorshipMessage
-from .models import CareIncident, DailyCareLog, StaffMember
+from sponsorships.models import (
+    Notification,
+    Sponsorship,
+    SponsorshipConversation,
+    SponsorshipMessage,
+)
+from .coverage import children_for_staff, education_records_for_teacher
+from .models import (
+    CareIncident,
+    DailyCareLog,
+    LeaveRequest,
+    StaffAttendance,
+    StaffCoverage,
+    StaffMember,
+)
 
 
 User = get_user_model()
@@ -915,6 +929,17 @@ class CaretakerDashboardTests(TestCase):
         response = self.client.post(
             reverse('doctor_incident_review', args=[incident.pk]),
             {
+                'status': 'withdrawn',
+                'review_notes': 'Not set by a doctor.',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        incident.refresh_from_db()
+        self.assertEqual(incident.status, 'open')
+
+        response = self.client.post(
+            reverse('doctor_incident_review', args=[incident.pk]),
+            {
                 'status': 'reviewed',
                 'review_notes': 'Follow-up completed.',
             },
@@ -924,3 +949,393 @@ class CaretakerDashboardTests(TestCase):
         incident.refresh_from_db()
         self.assertEqual(incident.status, 'reviewed')
         self.assertEqual(incident.reviewed_by, doctor)
+
+    def test_caretaker_incident_history_links_to_details_and_only_open_reports_can_withdraw(self):
+        child = Child.objects.create(child_id='CH509', full_name='Assigned Child')
+        child.caretakers.add(self.caretaker)
+        open_incident = CareIncident.objects.create(
+            child=child,
+            reported_by=self.caretaker,
+            category='injury',
+            severity='low',
+            description='Small scratch.',
+        )
+        reviewed_incident = CareIncident.objects.create(
+            child=child,
+            reported_by=self.caretaker,
+            category='illness',
+            severity='low',
+            description='Feeling unwell.',
+            status='reviewed',
+            review_notes='Checked by the doctor.',
+        )
+        self.client.force_login(self.caretaker_user)
+
+        response = self.client.get(reverse('caretaker_incidents'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            reverse('caretaker_incident_detail', args=[open_incident.pk]),
+        )
+        self.assertContains(
+            response,
+            reverse('caretaker_incident_withdraw', args=[open_incident.pk]),
+        )
+        self.assertNotContains(
+            response,
+            reverse('caretaker_incident_withdraw', args=[reviewed_incident.pk]),
+        )
+
+        detail_response = self.client.get(
+            reverse('caretaker_incident_detail', args=[reviewed_incident.pk]),
+        )
+
+        self.assertContains(detail_response, 'Reviewed')
+        self.assertContains(detail_response, 'Checked by the doctor.')
+        self.assertNotContains(detail_response, 'Withdrawn')
+        self.assertNotContains(detail_response, 'Withdraw Report')
+
+    def test_caretaker_can_withdraw_open_incident_and_notify_reviewer(self):
+        child = Child.objects.create(child_id='CH510', full_name='Assigned Child')
+        child.caretakers.add(self.caretaker)
+        doctor_user = User.objects.create_user(
+            username='doctor-withdraw',
+            email='doctor-withdraw@example.com',
+            password='test-password-123',
+        )
+        AccountProfile.objects.create(user=doctor_user, role=AccountProfile.ROLE_STAFF)
+        doctor = StaffMember.objects.create(
+            user=doctor_user,
+            staff_id='ST302',
+            position='Doctor',
+            department='Health',
+        )
+        incident = CareIncident.objects.create(
+            child=child,
+            reported_by=self.caretaker,
+            assigned_doctor=doctor,
+            category='injury',
+            severity='low',
+            description='Incorrect report.',
+        )
+        self.client.force_login(self.caretaker_user)
+
+        response = self.client.post(
+            reverse('caretaker_incident_withdraw', args=[incident.pk]),
+        )
+
+        incident.refresh_from_db()
+        self.assertRedirects(
+            response,
+            reverse('caretaker_incident_detail', args=[incident.pk]),
+        )
+        self.assertEqual(incident.status, 'withdrawn')
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='UPDATE',
+                module='Care Incidents',
+                record_id=str(incident.pk),
+            ).exists(),
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=doctor_user,
+                title='Care incident report withdrawn',
+            ).exists(),
+        )
+        history_response = self.client.get(reverse('caretaker_incidents'))
+        self.assertContains(history_response, 'Withdrawn')
+        self.assertNotContains(
+            history_response,
+            reverse('caretaker_incident_withdraw', args=[incident.pk]),
+        )
+
+    def test_caretaker_cannot_withdraw_reviewed_or_another_caretakers_report(self):
+        child = Child.objects.create(child_id='CH511', full_name='Assigned Child')
+        child.caretakers.add(self.caretaker)
+        second_user = User.objects.create_user(
+            username='caretaker2',
+            email='caretaker2@example.com',
+            password='test-password-123',
+        )
+        AccountProfile.objects.create(user=second_user, role=AccountProfile.ROLE_STAFF)
+        second_caretaker = StaffMember.objects.create(
+            user=second_user,
+            staff_id='ST202',
+            position='Care Taker',
+            department='Child Care',
+        )
+        child.caretakers.add(second_caretaker)
+        reviewed_incident = CareIncident.objects.create(
+            child=child,
+            reported_by=self.caretaker,
+            category='injury',
+            severity='low',
+            description='Already reviewed.',
+            status='reviewed',
+        )
+        self.client.force_login(self.caretaker_user)
+
+        get_response = self.client.get(
+            reverse('caretaker_incident_withdraw', args=[reviewed_incident.pk]),
+        )
+        reviewed_response = self.client.post(
+            reverse('caretaker_incident_withdraw', args=[reviewed_incident.pk]),
+        )
+        reviewed_incident.refresh_from_db()
+        self.assertEqual(get_response.status_code, 405)
+        self.assertRedirects(
+            reviewed_response,
+            reverse('caretaker_incident_detail', args=[reviewed_incident.pk]),
+        )
+        self.assertEqual(reviewed_incident.status, 'reviewed')
+
+        self.client.force_login(second_user)
+        self.assertEqual(
+            self.client.get(
+                reverse('caretaker_incident_detail', args=[reviewed_incident.pk]),
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('caretaker_incident_withdraw', args=[reviewed_incident.pk]),
+            ).status_code,
+            404,
+        )
+
+
+class StaffCoverageWorkflowTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='coverage-admin',
+            email='coverage-admin@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=self.admin, role=AccountProfile.ROLE_ADMIN)
+        self.today = timezone.localdate()
+        self.child = Child.objects.create(
+            child_id='COV-001',
+            full_name='Coverage Child',
+        )
+
+    def create_staff(self, username, staff_id, position):
+        user = User.objects.create_user(
+            username=username,
+            email=f'{username}@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        staff_member = StaffMember.objects.create(
+            user=user,
+            staff_id=staff_id,
+            position=position,
+            department='Child Services',
+        )
+        return staff_member
+
+    def create_leave(self, staff_member):
+        return LeaveRequest.objects.create(
+            staff=staff_member,
+            leave_type='annual',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=2),
+            reason='Approved time away',
+        )
+
+    def test_leave_approval_requires_cover_or_documented_override(self):
+        absent = self.create_staff('absent-care', 'COV-CARE-1', 'Caretaker')
+        cover = self.create_staff('cover-care', 'COV-CARE-2', 'Caretaker')
+        self.child.caretakers.add(absent)
+        leave = self.create_leave(absent)
+        self.client.force_login(self.admin)
+
+        review = self.client.get(reverse('staff_leave_review', args=[leave.pk]))
+        self.assertEqual(review.status_code, 200)
+        self.assertContains(review, 'Coverage Child')
+        self.assertContains(review, 'COV-CARE-2')
+
+        approval_url = reverse('staff_leave_approve', args=[leave.pk])
+        missing_cover_response = self.client.post(approval_url, {'remarks': ''})
+        leave.refresh_from_db()
+        self.assertRedirects(missing_cover_response, reverse('staff_leave_review', args=[leave.pk]))
+        self.assertEqual(leave.status, 'pending')
+        self.assertFalse(StaffCoverage.objects.filter(leave_request=leave).exists())
+
+        approved_response = self.client.post(approval_url, {
+            'remarks': 'Coverage arranged',
+            f'cover_caretaker_{self.child.pk}': cover.pk,
+        })
+        leave.refresh_from_db()
+        coverage = StaffCoverage.objects.get(leave_request=leave)
+        self.assertRedirects(approved_response, reverse('staff_leaves'))
+        self.assertEqual(leave.status, 'approved')
+        self.assertEqual(coverage.cover_staff, cover)
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_ASSIGNED)
+        self.assertFalse(children_for_staff(
+            absent,
+            StaffCoverage.ROLE_CARETAKER,
+            self.today,
+        ).filter(pk=self.child.pk).exists())
+        self.assertTrue(children_for_staff(
+            cover,
+            StaffCoverage.ROLE_CARETAKER,
+            self.today,
+        ).filter(pk=self.child.pk).exists())
+
+        self.client.force_login(cover.user)
+        response = self.client.get(reverse('caretaker_children'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Temporary coverage')
+
+    def test_admin_can_approve_without_cover_only_with_explicit_override(self):
+        absent = self.create_staff('only-care', 'COV-CARE-3', 'Caretaker')
+        self.child.caretakers.add(absent)
+        leave = self.create_leave(absent)
+        self.client.force_login(self.admin)
+        approval_url = reverse('staff_leave_approve', args=[leave.pk])
+
+        blocked_response = self.client.post(approval_url, {'remarks': ''})
+        leave.refresh_from_db()
+        self.assertRedirects(blocked_response, reverse('staff_leave_review', args=[leave.pk]))
+        self.assertEqual(leave.status, 'pending')
+
+        approved_response = self.client.post(approval_url, {
+            'remarks': 'Emergency exception',
+            'uncovered_acknowledged': 'on',
+            'override_reason': 'No qualified cover was available.',
+        })
+        leave.refresh_from_db()
+        coverage = StaffCoverage.objects.get(leave_request=leave)
+        self.assertRedirects(approved_response, reverse('staff_leaves'))
+        self.assertEqual(leave.status, 'approved')
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_OPEN)
+        self.assertEqual(coverage.override_reason, 'No qualified cover was available.')
+
+        response = self.client.get(reverse('staff_coverage'))
+        self.assertContains(response, 'No qualified cover was available.')
+        self.assertContains(response, 'Needs cover')
+
+    def test_teacher_cover_is_limited_to_its_coverage_dates_and_class(self):
+        absent = self.create_staff('absent-teacher', 'COV-TEACH-1', 'Teacher')
+        cover = self.create_staff('cover-teacher', 'COV-TEACH-2', 'Teacher')
+        EducationRecord.objects.create(child=self.child, class_teacher=absent)
+        leave = self.create_leave(absent)
+        leave.status = 'approved'
+        leave.approved_by = self.admin
+        leave.approved_at = timezone.now()
+        leave.save(update_fields=['status', 'approved_by', 'approved_at'])
+        StaffCoverage.objects.create(
+            leave_request=leave,
+            absent_staff=absent,
+            cover_staff=cover,
+            child=self.child,
+            role=StaffCoverage.ROLE_TEACHER,
+            start_date=leave.start_date,
+            end_date=leave.end_date,
+            status=StaffCoverage.STATUS_ASSIGNED,
+            assigned_by=self.admin,
+        )
+
+        self.assertFalse(education_records_for_teacher(absent, self.today).exists())
+        self.assertEqual(
+            education_records_for_teacher(cover, self.today).get().child,
+            self.child,
+        )
+        self.assertFalse(education_records_for_teacher(
+            cover,
+            leave.end_date + timedelta(days=1),
+        ).exists())
+
+    def test_same_day_absence_creates_and_cancels_emergency_coverage(self):
+        absent = self.create_staff('sick-care', 'COV-CARE-4', 'Care Taker')
+        cover = self.create_staff('same-day-cover', 'COV-CARE-5', 'Caregiver')
+        self.child.caretakers.add(absent)
+        self.client.force_login(self.admin)
+        attendance_url = f"{reverse('staff_attendance')}?date={self.today.isoformat()}"
+        attendance_response = self.client.post(attendance_url, {
+            f'status_{absent.pk}': 'leave',
+            f'remarks_{absent.pk}': 'Unexpected absence',
+        })
+        self.assertEqual(attendance_response.status_code, 302)
+        attendance = StaffAttendance.objects.get(staff=absent, date=self.today)
+        coverage = StaffCoverage.objects.get(staff_attendance=attendance)
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_OPEN)
+        self.assertFalse(children_for_staff(
+            absent,
+            StaffCoverage.ROLE_CARETAKER,
+            self.today,
+        ).filter(pk=self.child.pk).exists())
+
+        assign_response = self.client.post(reverse('staff_coverage'), {
+            'coverage_id': coverage.pk,
+            'cover_staff': cover.pk,
+        })
+        self.assertRedirects(assign_response, reverse('staff_coverage'))
+        coverage.refresh_from_db()
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_ASSIGNED)
+        self.assertEqual(coverage.cover_staff, cover)
+        self.assertTrue(children_for_staff(
+            cover,
+            StaffCoverage.ROLE_CARETAKER,
+            self.today,
+        ).filter(pk=self.child.pk).exists())
+
+        attendance_response = self.client.post(attendance_url, {
+            f'status_{absent.pk}': 'present',
+            f'remarks_{absent.pk}': 'Returned',
+        })
+        self.assertEqual(attendance_response.status_code, 302)
+        coverage.refresh_from_db()
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_CANCELLED)
+        self.assertFalse(children_for_staff(
+            cover,
+            StaffCoverage.ROLE_CARETAKER,
+            self.today,
+        ).filter(pk=self.child.pk).exists())
+
+    def test_doctor_cover_receives_incident_and_can_review_it(self):
+        absent = self.create_staff('absent-doctor', 'COV-DOC-1', 'Doctor')
+        cover = self.create_staff('cover-doctor', 'COV-DOC-2', 'Doctor')
+        caretaker = self.create_staff('incident-care', 'COV-CARE-6', 'Caretaker')
+        self.child.primary_doctor = absent
+        self.child.save(update_fields=['primary_doctor'])
+        self.child.caretakers.add(caretaker)
+        leave = self.create_leave(absent)
+        leave.status = 'approved'
+        leave.approved_by = self.admin
+        leave.approved_at = timezone.now()
+        leave.save(update_fields=['status', 'approved_by', 'approved_at'])
+        StaffCoverage.objects.create(
+            leave_request=leave,
+            absent_staff=absent,
+            cover_staff=cover,
+            child=self.child,
+            role=StaffCoverage.ROLE_DOCTOR,
+            start_date=leave.start_date,
+            end_date=leave.end_date,
+            status=StaffCoverage.STATUS_ASSIGNED,
+            assigned_by=self.admin,
+        )
+        incident = CareIncident.objects.create(
+            child=self.child,
+            reported_by=caretaker,
+            assigned_doctor=absent,
+            category='illness',
+            severity='high',
+            description='Needs a doctor review.',
+        )
+
+        from .views.caretaker_views import _notify_incident_reviewers
+
+        with patch('staff_management.views.caretaker_views.notify_users') as notify:
+            _notify_incident_reviewers(incident)
+
+        self.assertTrue(any(
+            call.args[0] == [cover.user]
+            for call in notify.call_args_list
+        ))
+        self.client.force_login(cover.user)
+        response = self.client.get(reverse('doctor_incident_review', args=[incident.pk]))
+        self.assertEqual(response.status_code, 200)

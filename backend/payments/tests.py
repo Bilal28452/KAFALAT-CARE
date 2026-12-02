@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
@@ -68,6 +68,16 @@ class SafepayPaymentTests(TestCase):
             status=status,
             child=self.child,
         )
+
+    def test_unauthenticated_donation_checkout_redirects_to_shared_donor_login(self):
+        donation = self.create_donation()
+
+        response = self.client.post(reverse('donation_checkout', args=[donation.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        login_url = urlparse(response.url)
+        self.assertEqual(login_url.path, reverse('admin_login'))
+        self.assertEqual(parse_qs(login_url.query)['role'], ['donor'])
 
     @staticmethod
     def signed_webhook(payload):
@@ -527,7 +537,7 @@ class SafepayPaymentTests(TestCase):
 
         self.assertRedirects(response, reverse('index'))
 
-    def test_admin_sponsorship_payment_stat_counts_only_verified_payments_this_month(self):
+    def test_admin_sponsorship_payment_stat_counts_verified_payments_in_last_30_days(self):
         sponsorship = self.create_sponsorship()
         Payment.objects.create(
             initiated_by=self.sponsor,
@@ -544,9 +554,17 @@ class SafepayPaymentTests(TestCase):
             amount=Decimal('2500.00'),
             status=Payment.STATUS_PENDING,
         )
+        Payment.objects.create(
+            initiated_by=self.sponsor,
+            sponsorship=sponsorship,
+            purpose=Payment.PURPOSE_SPONSORSHIP,
+            amount=Decimal('3000.00'),
+            status=Payment.STATUS_PAID,
+            paid_at=timezone.now() - timedelta(days=30),
+        )
 
         self.assertEqual(
-            stats()['monthly_sponsorship_payments'],
+            stats()['last_30_days_sponsorship_payments'],
             Decimal('7500.00'),
         )
 

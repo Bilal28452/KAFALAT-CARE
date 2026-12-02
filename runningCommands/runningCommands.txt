@@ -1,0 +1,24 @@
+Open **three PowerShell windows**. Run these commands in order; keep each window open.
+
+**1. Django** — from the project folder:
+
+```powershell
+cd E:\KafalatCare
+.\.venv\Scripts\python.exe backend\manage.py migrate
+.\.venv\Scripts\python.exe backend\manage.py runserver 127.0.0.1:8000
+```
+
+**2. AI service** — in a second window:
+
+```powershell
+cd E:\KafalatCare
+.\.venv\Scripts\python.exe -m ai_service.run
+```
+
+**3. ngrok** — in a third window, for Safepay webhook testing:
+
+```powershell
+ngrok http http://localhost:8000 --url https://lake-unworried-nanometer.ngrok-free.dev
+```
+
+Then open the app at [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Your ngrok auth token is already configured, so you don’t need to add it each time.

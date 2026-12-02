@@ -1,0 +1,7 @@
+{% if communication_role == "donor" %}
+  {% include "accounts/dashboard/_donor_topbar.html" %}
+{% elif communication_role == "sponsor" %}
+  {% include "accounts/dashboard/_sponsor_topbar.html" %}
+{% else %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endif %}

@@ -59,6 +59,7 @@ def get_dashboard_nav_items(request=None):
                 {'label': 'Attendance', 'icon': 'bi bi-calendar-check', 'url': reverse('staff_attendance')},
                 {'label': 'Salary & Payroll', 'icon': 'bi bi-cash-stack', 'url': reverse('staff_payroll')},
                 {'label': 'Leave Requests', 'icon': 'bi bi-envelope-paper', 'url': reverse('staff_leaves')},
+                {'label': 'Staff Coverage', 'icon': 'bi bi-person-check', 'url': reverse('staff_coverage')},
                 {'label': 'Care Incident Alerts', 'icon': 'bi bi-exclamation-triangle', 'url': reverse('admin_care_incidents')},
             ],
             'is_active': (
@@ -109,6 +110,13 @@ def get_dashboard_nav_items(request=None):
                 },
             ],
             'is_active': current_path in payment_history_urls,
+        },
+        {
+            'id': 'support',
+            'label': 'Support Inbox',
+            'icon': 'bi bi-life-preserver',
+            'url': reverse('support_admin_inbox'),
+            'is_active': current_path.startswith('/support/admin/'),
         },
         {'id': 'reports', 'label': 'Reports', 'icon': 'bi bi-bar-chart', 'url': reverse('dashboard') + '?section=reports'},
         {'id': 'ai', 'label': 'AI Tools', 'icon': 'bi bi-robot', 'url': reverse('dashboard') + '?section=ai'},

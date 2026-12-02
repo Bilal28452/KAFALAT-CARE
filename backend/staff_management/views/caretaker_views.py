@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_POST
 
 from accounts.dashboard import record_audit_log
 from accounts.models import AccountProfile
@@ -16,8 +17,14 @@ from children.models import Child, HealthRecord
 from meals.models import ChildAllergy, MealRecord, MealSchedule
 from sponsorships.models import Notification, SponsorshipMessage
 from sponsorships.notifications import notify_users
+from ..coverage import (
+    active_coverage_for_child,
+    children_for_staff,
+    coverage_child_ids_for_staff,
+    is_staff_unavailable,
+)
 from ..forms import CaretakerDailyCareForm, CaretakerIncidentForm, CaretakerMealLogForm
-from ..models import CareIncident, DailyCareLog
+from ..models import CareIncident, DailyCareLog, StaffCoverage
 from ..access import get_active_staff_member, is_caretaker, is_doctor
 
 
@@ -35,11 +42,16 @@ def caretaker_shell_context(request, staff_member, active_section):
         'caretaker_health_tracking': 'Health Tracking',
         'caretaker_messages': 'Child Messages',
         'communications': 'Communications',
+        'support': 'Contact Admin',
     }
     page_title = page_titles[active_section]
 
     return {
         'staff_member': staff_member,
+        'temporary_coverage_child_ids': coverage_child_ids_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+        ),
         'nav_items': [
             {
                 'id': 'caretaker_dashboard',
@@ -77,6 +89,24 @@ def caretaker_shell_context(request, staff_member, active_section):
                 'icon': 'bi bi-chat-dots',
                 'url': reverse('caretaker_messages'),
             },
+            {
+                'id': 'support',
+                'label': 'Contact Admin',
+                'icon': 'bi bi-life-preserver',
+                'url': reverse('support_ticket_list'),
+            },
+            {
+                'id': 'staff_payroll',
+                'label': 'My Salary',
+                'icon': 'bi bi-cash-stack',
+                'url': reverse('staff_payroll'),
+            },
+            {
+                'id': 'staff_leaves',
+                'label': 'Leave Requests',
+                'icon': 'bi bi-envelope-paper',
+                'url': reverse('staff_leaves'),
+            },
         ],
         'active_section': active_section,
         'page_title': page_title,
@@ -97,14 +127,21 @@ def _get_caretaker(request):
 
 
 def _notify_incident_reviewers(incident):
-    active_doctors = [
-        staff_member
-        for staff_member in incident.child.doctors.filter(
-            employment_status='active',
-        ).select_related('user')
-        if staff_member.user_id and is_doctor(staff_member)
-    ]
-    doctor_user_ids = {staff_member.user_id for staff_member in active_doctors}
+    assigned_doctor = incident.assigned_doctor
+    doctor_recipient = assigned_doctor if (
+        assigned_doctor
+        and assigned_doctor.employment_status == 'active'
+        and assigned_doctor.user_id
+        and is_doctor(assigned_doctor)
+        and not is_staff_unavailable(assigned_doctor)
+    ) else None
+    if not doctor_recipient and assigned_doctor:
+        coverage = active_coverage_for_child(
+            assigned_doctor,
+            incident.child,
+            StaffCoverage.ROLE_DOCTOR,
+        )
+        doctor_recipient = coverage.cover_staff if coverage else None
 
     User = get_user_model()
     administrators = User.objects.filter(is_active=True).filter(
@@ -112,14 +149,13 @@ def _notify_incident_reviewers(incident):
     ).distinct()
 
     should_escalate = incident.severity in {'high', 'urgent'}
-    recipient_routes = {
-        staff_member.user_id: (
-            staff_member.user,
+    recipient_routes = {}
+    if doctor_recipient:
+        recipient_routes[doctor_recipient.user_id] = (
+            doctor_recipient.user,
             reverse('doctor_incident_review', args=[incident.pk]),
         )
-        for staff_member in active_doctors
-    }
-    if not active_doctors or should_escalate:
+    if not doctor_recipient or should_escalate:
         for administrator in administrators:
             recipient_routes.setdefault(
                 administrator.pk,
@@ -140,9 +176,71 @@ def _notify_incident_reviewers(incident):
     for recipient_id, (recipient, url) in recipient_routes.items():
         notify_users([recipient], title, body, url)
 
-    notified_doctor_count = len(doctor_user_ids & recipient_routes.keys())
-    notified_admin_count = len(set(recipient_routes) - doctor_user_ids)
+    notified_doctor_count = int(bool(doctor_recipient))
+    notified_admin_count = len(recipient_routes) - notified_doctor_count
     return len(recipient_routes), notified_doctor_count, notified_admin_count
+
+
+def _notify_incident_withdrawn(incident):
+    assigned_doctor = incident.assigned_doctor
+    doctor_recipient = assigned_doctor if (
+        assigned_doctor
+        and assigned_doctor.employment_status == 'active'
+        and assigned_doctor.user_id
+        and is_doctor(assigned_doctor)
+        and not is_staff_unavailable(assigned_doctor)
+    ) else None
+    if not doctor_recipient and assigned_doctor:
+        coverage = active_coverage_for_child(
+            assigned_doctor,
+            incident.child,
+            StaffCoverage.ROLE_DOCTOR,
+        )
+        doctor_recipient = coverage.cover_staff if coverage else None
+    recipient_routes = {}
+    if doctor_recipient:
+        recipient_routes[doctor_recipient.user_id] = (
+            doctor_recipient.user,
+            reverse('doctor_incidents'),
+        )
+
+    if not doctor_recipient or incident.severity in {'high', 'urgent'}:
+        User = get_user_model()
+        administrators = User.objects.filter(is_active=True).filter(
+            Q(is_superuser=True) | Q(account_profile__role=AccountProfile.ROLE_ADMIN),
+        ).distinct()
+        for administrator in administrators:
+            recipient_routes.setdefault(
+                administrator.pk,
+                (administrator, reverse('admin_care_incidents')),
+            )
+
+    for recipient, url in recipient_routes.values():
+        notify_users(
+            [recipient],
+            'Care incident report withdrawn',
+            f'The care incident report for {incident.child.full_name} was withdrawn by the reporting caretaker.',
+            url,
+        )
+    return len(recipient_routes)
+
+
+def _get_or_set_primary_doctor(child):
+    if child.primary_doctor_id:
+        return child.primary_doctor
+
+    legacy_doctors = child.doctors.filter(
+        position__icontains='doctor',
+        employment_status='active',
+        user__is_active=True,
+        user__account_profile__role='staff',
+    ).distinct()
+    if legacy_doctors.count() != 1:
+        return None
+
+    child.primary_doctor = legacy_doctors.first()
+    child.save(update_fields=['primary_doctor'])
+    return child.primary_doctor
 
 
 @login_required(login_url='/accounts/admin_login/?role=staff')
@@ -152,13 +250,17 @@ def caretaker_dashboard(request):
         return redirect('index')
 
     today = timezone.localdate()
-    assigned_children = Child.objects.filter(caretakers=staff_member)
+    assigned_children = children_for_staff(
+        staff_member,
+        StaffCoverage.ROLE_CARETAKER,
+        today,
+    )
     assigned_children_list = list(assigned_children.order_by('full_name'))
     todays_records = MealRecord.objects.filter(
-        child__caretakers=staff_member,
+        child__in=assigned_children,
         date=today,
     )
-    assigned_incidents = CareIncident.objects.filter(child__caretakers=staff_member)
+    assigned_incidents = CareIncident.objects.filter(child__in=assigned_children)
     children = assigned_children.annotate(
         today_meal_count=Count(
             'meal_records',
@@ -174,7 +276,7 @@ def caretaker_dashboard(request):
         schedules_by_weekday.setdefault(schedule.day, set()).add(schedule.meal_type)
 
     recent_meal_rows = list(MealRecord.objects.filter(
-        child__caretakers=staff_member,
+        child__in=assigned_children,
         date__gte=follow_up_start,
         date__lt=today,
     ).values('child_id', 'date', 'meal_type', 'status'))
@@ -232,7 +334,7 @@ def caretaker_dashboard(request):
         'refused_meal_count': todays_records.filter(status='refused').count(),
         'absent_meal_count': todays_records.filter(status='absent').count(),
         'daily_care_count': DailyCareLog.objects.filter(
-            child__caretakers=staff_member,
+            child__in=assigned_children,
             date=today,
         ).count(),
         'open_incident_count': assigned_incidents.filter(status='open').count(),
@@ -251,7 +353,8 @@ def caretaker_children(request):
         return redirect('index')
 
     today = timezone.localdate()
-    children = Child.objects.filter(caretakers=staff_member).annotate(
+    assigned_children = children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER, today)
+    children = assigned_children.annotate(
         today_meal_count=Count(
             'meal_records',
             filter=Q(meal_records__date=today),
@@ -259,7 +362,7 @@ def caretaker_children(request):
     ).order_by('full_name')
     allergies_by_child = {
         allergy.child_id: allergy
-        for allergy in ChildAllergy.objects.filter(child__caretakers=staff_member)
+        for allergy in ChildAllergy.objects.filter(child__in=assigned_children)
     }
     child_rows = [
         {
@@ -288,7 +391,11 @@ def caretaker_education_tracking(request):
 
     today = timezone.localdate()
     period_start = today - timedelta(days=29)
-    children = Child.objects.filter(caretakers=staff_member).select_related(
+    children = children_for_staff(
+        staff_member,
+        StaffCoverage.ROLE_CARETAKER,
+        today,
+    ).select_related(
         'education_record',
         'education_record__class_teacher__user',
     ).annotate(
@@ -343,17 +450,19 @@ def caretaker_health_tracking(request):
     if staff_member is None:
         return redirect('index')
 
-    children = list(
-        Child.objects.filter(caretakers=staff_member).order_by('full_name')
+    assigned_children = children_for_staff(
+        staff_member,
+        StaffCoverage.ROLE_CARETAKER,
     )
+    children = list(assigned_children.order_by('full_name'))
     latest_record_by_child = {}
     for record in HealthRecord.objects.filter(
-        child__caretakers=staff_member,
+        child__in=assigned_children,
     ).select_related('child').order_by('child_id', '-last_checkup', '-pk'):
         latest_record_by_child.setdefault(record.child_id, record)
     allergy_by_child = {
         allergy.child_id: allergy
-        for allergy in ChildAllergy.objects.filter(child__caretakers=staff_member)
+        for allergy in ChildAllergy.objects.filter(child__in=assigned_children)
     }
     child_rows = [
         {
@@ -377,7 +486,10 @@ def caretaker_messages(request):
 
     message_queryset = SponsorshipMessage.objects.filter(
         conversation__sponsorship__status='active',
-        conversation__sponsorship__child__caretakers=staff_member,
+        conversation__sponsorship__child__in=children_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+        ),
         conversation__staff=staff_member,
     ).select_related(
         'sender',
@@ -406,13 +518,16 @@ def caretaker_daily_care(request, pk):
     if staff_member is None:
         return redirect('index')
 
-    child = get_object_or_404(Child.objects.filter(caretakers=staff_member), pk=pk)
     today = timezone.localdate()
     submitted_date = request.POST.get('date') if request.method == 'POST' else request.GET.get('date')
     selected_date = parse_date(submitted_date) if submitted_date else today
     if selected_date is None or (request.method == 'GET' and selected_date > today):
         messages.error(request, 'Choose a valid care-log date that is not in the future.')
         selected_date = today
+    child = get_object_or_404(
+        children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER, selected_date),
+        pk=pk,
+    )
 
     care_log = DailyCareLog.objects.filter(
         child=child,
@@ -460,14 +575,22 @@ def caretaker_incident_report(request, pk):
     if staff_member is None:
         return redirect('index')
 
-    child = get_object_or_404(Child.objects.filter(caretakers=staff_member), pk=pk)
+    child = get_object_or_404(
+        children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER),
+        pk=pk,
+    )
     if request.method == 'POST':
-        form = CaretakerIncidentForm(request.POST)
+        form = CaretakerIncidentForm(
+            request.POST,
+            staff_member=staff_member,
+            initial={'child': child.pk},
+        )
         if form.is_valid():
             incident = form.save(commit=False)
-            incident.child = child
             incident.reported_by = staff_member
+            incident.assigned_doctor = _get_or_set_primary_doctor(incident.child)
             incident.save()
+            child = incident.child
             recipient_count, doctor_count, admin_count = _notify_incident_reviewers(incident)
             record_audit_log(
                 request,
@@ -479,7 +602,7 @@ def caretaker_incident_report(request, pk):
             if recipient_count:
                 destinations = []
                 if doctor_count:
-                    destinations.append('the assigned doctor' if doctor_count == 1 else 'the assigned doctors')
+                    destinations.append('the assigned or covering doctor')
                 if admin_count:
                     destinations.append('administration')
                 messages.success(
@@ -494,7 +617,13 @@ def caretaker_incident_report(request, pk):
                 )
             return redirect('caretaker_incidents')
     else:
-        form = CaretakerIncidentForm()
+        form = CaretakerIncidentForm(
+            staff_member=staff_member,
+            initial={'child': child.pk},
+        )
+
+    selected_child = form.cleaned_data.get('child') if form.is_bound else child
+    child = selected_child or child
 
     context = caretaker_shell_context(request, staff_member, 'caretaker_incident_report')
     context.update({'form': form, 'child': child})
@@ -508,11 +637,84 @@ def caretaker_incidents(request):
         return redirect('index')
 
     incidents = CareIncident.objects.filter(
-        child__caretakers=staff_member,
+        child__in=children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER),
     ).select_related('child', 'reported_by', 'reviewed_by')
     context = caretaker_shell_context(request, staff_member, 'caretaker_incidents')
     context.update({'incidents': incidents})
     return render(request, 'staff_management/caretaker_incidents.html', context)
+
+
+@login_required(login_url='/accounts/admin_login/?role=staff')
+def caretaker_incident_detail(request, pk):
+    staff_member = _get_caretaker(request)
+    if staff_member is None:
+        return redirect('index')
+
+    incident = get_object_or_404(
+        CareIncident.objects.select_related(
+            'child',
+            'reported_by__user',
+            'assigned_doctor__user',
+            'reviewed_by__user',
+        ).filter(
+            child__in=children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER),
+            reported_by=staff_member,
+        ),
+        pk=pk,
+    )
+    context = caretaker_shell_context(request, staff_member, 'caretaker_incidents')
+    context.update({'incident': incident})
+    return render(request, 'staff_management/caretaker_incident_detail.html', context)
+
+
+@login_required(login_url='/accounts/admin_login/?role=staff')
+@require_POST
+def caretaker_incident_withdraw(request, pk):
+    staff_member = _get_caretaker(request)
+    if staff_member is None:
+        return redirect('index')
+
+    with transaction.atomic():
+        incident = get_object_or_404(
+            CareIncident.objects.select_for_update().select_related(
+                'child',
+                'assigned_doctor__user',
+            ).filter(
+                child__in=children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER),
+                reported_by=staff_member,
+            ),
+            pk=pk,
+        )
+        if incident.status != 'open':
+            messages.error(
+                request,
+                'Only reports that still need review can be withdrawn.',
+            )
+            return redirect('caretaker_incident_detail', pk=incident.pk)
+
+        incident.status = 'withdrawn'
+        incident.save(update_fields=['status', 'updated_at'])
+        record_audit_log(
+            request,
+            action='UPDATE',
+            module='Care Incidents',
+            record_id=str(incident.pk),
+            details=f'Withdrew a care incident report for: {incident.child.full_name}',
+        )
+        reviewers_notified = _notify_incident_withdrawn(incident)
+
+    if reviewers_notified:
+        messages.success(
+            request,
+            'Incident report withdrawn. The report remains in your history, and reviewers were notified.',
+        )
+    else:
+        messages.warning(
+            request,
+            'Incident report withdrawn and kept in your history, but no active reviewer account was notified. '
+            'Contact the center administrator directly.',
+        )
+    return redirect('caretaker_incident_detail', pk=incident.pk)
 
 
 @login_required(login_url='/accounts/admin_login/?role=staff')
@@ -521,13 +723,16 @@ def caretaker_meal_log(request, pk):
     if staff_member is None:
         return redirect('index')
 
-    child = get_object_or_404(Child.objects.filter(caretakers=staff_member), pk=pk)
     today = timezone.localdate()
     submitted_date = request.POST.get('date') if request.method == 'POST' else request.GET.get('date')
     selected_date = parse_date(submitted_date) if submitted_date else today
     if selected_date is None or (request.method == 'GET' and selected_date > today):
         messages.error(request, 'Choose a valid meal-log date that is not in the future.')
         selected_date = today
+    child = get_object_or_404(
+        children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER, selected_date),
+        pk=pk,
+    )
 
     schedules = list(
         MealSchedule.objects.filter(

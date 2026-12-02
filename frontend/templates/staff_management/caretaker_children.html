@@ -32,7 +32,7 @@
         {% for row in child_rows %}
         <tr>
           <td>{{ row.child.child_id }}</td>
-          <td>{{ row.child.full_name }}</td>
+          <td>{{ row.child.full_name }}{% if row.child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{% if row.allergy and row.allergy.allergies %}<span class="text-danger fw-semibold">{{ row.allergy.allergies }}</span>{% else %}—{% endif %}</td>
           <td>{{ row.allergy.dietary_restrictions|default:"—" }}</td>
           <td>{{ row.today_meal_count }}</td>

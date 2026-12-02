@@ -147,6 +147,18 @@
                 {% if form.experience.errors %}<div class="invalid-feedback d-block">{{ form.experience.errors.0 }}</div>{% endif %}
               </div>
             </div>
+            <div class="row" data-doctor-fields {% if not form.show_doctor_fields %}hidden{% endif %}>
+              <div class="col-md-6 mb-3">
+                <label for="{{ form.specialization.id_for_label }}" class="form-label">{{ form.specialization.label }}</label>
+                {{ form.specialization }}
+                {% if form.specialization.errors %}<div class="invalid-feedback d-block">{{ form.specialization.errors.0 }}</div>{% endif %}
+              </div>
+              <div class="col-md-6 mb-3">
+                <label for="{{ form.medical_license.id_for_label }}" class="form-label">{{ form.medical_license.label }}</label>
+                {{ form.medical_license }}
+                {% if form.medical_license.errors %}<div class="invalid-feedback d-block">{{ form.medical_license.errors.0 }}</div>{% endif %}
+              </div>
+            </div>
           </section>
 
           <!-- Note about contact information -->
@@ -208,6 +220,7 @@
     const roleDetailsSection = document.querySelector('[data-role-details]');
     const roleDetailsTitle = document.getElementById('role-details-title');
     const roleDetailsSubtitle = document.getElementById('role-details-subtitle');
+    const doctorFields = document.querySelector('[data-doctor-fields]');
     const roleConfigs = {
       Doctor: {
         title: 'Medical Details',
@@ -239,6 +252,7 @@
       if (!positionSelect || !roleDetailsSection) return;
       const config = roleConfigs[positionSelect.value];
       roleDetailsSection.hidden = !config;
+      if (doctorFields) doctorFields.hidden = positionSelect.value !== 'Doctor';
       if (!config) return;
 
       roleDetailsTitle.textContent = config.title;

@@ -8,10 +8,16 @@ from django.utils import timezone
 from accounts.dashboard import record_audit_log
 from sponsorships.notifications import notify_users
 from children.forms import DoctorHealthRecordForm
-from children.models import Child, HealthRecord
+from children.models import HealthRecord
+from ..coverage import (
+    children_for_staff,
+    coverage_child_ids_for_staff,
+    doctor_can_review_incident,
+    doctor_incidents_for_staff,
+)
 from ..access import get_active_staff_member, is_doctor
 from ..forms import DoctorIncidentReviewForm
-from ..models import CareIncident
+from ..models import StaffCoverage
 
 
 def doctor_shell_context(request, staff_member, active_section):
@@ -24,11 +30,16 @@ def doctor_shell_context(request, staff_member, active_section):
         'doctor_incidents': 'Care Incidents',
         'doctor_incident_review': 'Review Care Incident',
         'communications': 'Communications',
+        'support': 'Contact Admin',
     }
     page_title = page_titles[active_section]
 
     return {
         'staff_member': staff_member,
+        'temporary_coverage_child_ids': coverage_child_ids_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_DOCTOR,
+        ),
         'nav_items': [
             {
                 'id': 'doctor_dashboard',
@@ -47,6 +58,24 @@ def doctor_shell_context(request, staff_member, active_section):
                 'label': 'Care Incidents',
                 'icon': 'bi bi-exclamation-triangle',
                 'url': reverse('doctor_incidents'),
+            },
+            {
+                'id': 'support',
+                'label': 'Contact Admin',
+                'icon': 'bi bi-life-preserver',
+                'url': reverse('support_ticket_list'),
+            },
+            {
+                'id': 'staff_payroll',
+                'label': 'My Salary',
+                'icon': 'bi bi-cash-stack',
+                'url': reverse('staff_payroll'),
+            },
+            {
+                'id': 'staff_leaves',
+                'label': 'Leave Requests',
+                'icon': 'bi bi-envelope-paper',
+                'url': reverse('staff_leaves'),
             },
         ],
         'active_section': active_section,
@@ -67,6 +96,16 @@ def _get_doctor(request):
     return staff_member
 
 
+def _doctor_children(staff_member):
+    return children_for_staff(staff_member, StaffCoverage.ROLE_DOCTOR)
+
+
+def _doctor_health_records(staff_member):
+    return HealthRecord.objects.filter(
+        child__in=_doctor_children(staff_member),
+    )
+
+
 @login_required(login_url='/accounts/admin_login/?role=staff')
 def doctor_dashboard(request):
     staff_member = _get_doctor(request)
@@ -74,10 +113,9 @@ def doctor_dashboard(request):
         return redirect('index')
 
     today = timezone.localdate()
-    assigned_children = Child.objects.filter(doctors=staff_member)
-    health_records = HealthRecord.objects.filter(child__doctors=staff_member)
-    open_incidents = CareIncident.objects.filter(
-        child__doctors=staff_member,
+    assigned_children = _doctor_children(staff_member)
+    health_records = _doctor_health_records(staff_member)
+    open_incidents = doctor_incidents_for_staff(staff_member, today).filter(
         status='open',
     ).select_related('child', 'reported_by')[:5]
     upcoming_followups = health_records.filter(
@@ -100,8 +138,7 @@ def doctor_dashboard(request):
             follow_up_status='pending',
             follow_up_due__lt=today,
         ).count(),
-        'open_incident_count': CareIncident.objects.filter(
-            child__doctors=staff_member,
+        'open_incident_count': doctor_incidents_for_staff(staff_member, today).filter(
             status='open',
         ).count(),
         'open_incidents': open_incidents,
@@ -117,9 +154,7 @@ def doctor_patients(request):
     if staff_member is None:
         return redirect('index')
 
-    patients = Child.objects.filter(
-        doctors=staff_member,
-    ).annotate(
+    patients = _doctor_children(staff_member).annotate(
         health_record_count=Count('health_records'),
     ).order_by('full_name')
 
@@ -138,7 +173,7 @@ def doctor_patient_detail(request, pk):
         return redirect('index')
 
     patient = get_object_or_404(
-        Child.objects.filter(doctors=staff_member),
+        _doctor_children(staff_member),
         pk=pk,
     )
     health_records = patient.health_records.order_by('-last_checkup', '-pk')
@@ -156,9 +191,12 @@ def doctor_incidents(request):
     if staff_member is None:
         return redirect('index')
 
-    incidents = CareIncident.objects.filter(
-        child__doctors=staff_member,
-    ).select_related('child', 'reported_by', 'reviewed_by')
+    incidents = doctor_incidents_for_staff(staff_member).select_related(
+        'child',
+        'reported_by',
+        'reviewed_by',
+        'assigned_doctor__user',
+    )
     context = doctor_shell_context(request, staff_member, 'doctor_incidents')
     context.update({
         'incidents': incidents,
@@ -174,9 +212,14 @@ def doctor_incident_review(request, pk):
         return redirect('index')
 
     incident = get_object_or_404(
-        CareIncident.objects.select_related('child').filter(child__doctors=staff_member),
+        doctor_incidents_for_staff(staff_member).filter(
+            status__in=('open', 'reviewed', 'resolved'),
+        ),
         pk=pk,
     )
+    if not doctor_can_review_incident(staff_member, incident):
+        messages.error(request, 'This incident is not assigned to you or your temporary coverage.')
+        return redirect('doctor_incidents')
     if request.method == 'POST':
         form = DoctorIncidentReviewForm(request.POST, instance=incident)
         if form.is_valid():
@@ -188,17 +231,16 @@ def doctor_incident_review(request, pk):
                 'UPDATE',
                 'Care Incidents',
                 record_id=str(incident.pk),
-                details=f'Reviewed a care incident for: {incident.child.full_name}',
+                details=f'Doctor reviewed a care incident for: {incident.child.full_name}',
             )
             if incident.reported_by and incident.reported_by.user_id:
                 notify_users(
                     [incident.reported_by.user],
-                    'Your care incident report was reviewed',
-                    f'Doctor review was saved for the report about {incident.child.full_name}. '
-                    'Sign in to see the updated status and notes.',
+                    'Care incident reviewed',
+                    f'The doctor reviewed the care incident for {incident.child.full_name}.',
                     reverse('caretaker_incidents'),
                 )
-            messages.success(request, 'Incident review saved.')
+            messages.success(request, 'Incident review saved successfully.')
             return redirect('doctor_incidents')
     else:
         form = DoctorIncidentReviewForm(instance=incident)
@@ -214,7 +256,7 @@ def doctor_health_record_create(request, pk):
     if staff_member is None:
         return redirect('index')
 
-    patient = get_object_or_404(Child.objects.filter(doctors=staff_member), pk=pk)
+    patient = get_object_or_404(_doctor_children(staff_member), pk=pk)
     if request.method == 'POST':
         form = DoctorHealthRecordForm(request.POST)
         if form.is_valid():
@@ -241,8 +283,6 @@ def doctor_health_record_create(request, pk):
         'action': 'Add',
     })
     return render(request, 'staff_management/doctor_health_record_form.html', context)
-
-
 @login_required(login_url='/accounts/admin_login/?role=staff')
 def doctor_health_record_update(request, pk):
     staff_member = _get_doctor(request)
@@ -250,7 +290,9 @@ def doctor_health_record_update(request, pk):
         return redirect('index')
 
     health_record = get_object_or_404(
-        HealthRecord.objects.select_related('child').filter(child__doctors=staff_member),
+        HealthRecord.objects.select_related('child').filter(
+            child__in=_doctor_children(staff_member),
+        ),
         pk=pk,
     )
     if request.method == 'POST':

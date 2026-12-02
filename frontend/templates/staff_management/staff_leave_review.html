@@ -1,0 +1,95 @@
+{% extends "core/base.html" %}
+
+{% block title %}Review Leave Coverage - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Staff Management · Leave Coverage</div>
+    <h1 class="dashboard-title">Review leave and assign coverage</h1>
+    <p class="dashboard-subtitle">
+      {{ leave.staff.user.get_full_name|default:leave.staff.staff_id }} ·
+      {{ leave.start_date|date:"M d, Y" }} – {{ leave.end_date|date:"M d, Y" }}
+    </p>
+  </div>
+  <a href="{% url 'staff_leaves' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Leave Requests</a>
+</section>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header">
+    <h2 class="dashboard-card-title"><i class="bi bi-person-lines-fill"></i> Leave request</h2>
+  </div>
+  <div class="dashboard-card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Staff member</dt><dd class="col-sm-9">{{ leave.staff.user.get_full_name|default:leave.staff.staff_id }}</dd>
+      <dt class="col-sm-3">Leave type</dt><dd class="col-sm-9">{{ leave.get_leave_type_display }}</dd>
+      <dt class="col-sm-3">Dates</dt><dd class="col-sm-9">{{ leave.start_date|date:"M d, Y" }} – {{ leave.end_date|date:"M d, Y" }} ({{ leave.days_count }} days)</dd>
+      <dt class="col-sm-3">Reason</dt><dd class="col-sm-9">{{ leave.reason|linebreaksbr }}</dd>
+    </dl>
+  </div>
+</section>
+
+<form method="post" action="{% url 'staff_leave_approve' leave.pk %}">
+  {% csrf_token %}
+  <section class="dashboard-card border-0 mb-4">
+    <div class="dashboard-card-header">
+      <h2 class="dashboard-card-title"><i class="bi bi-person-check"></i> Child responsibilities during leave</h2>
+      <p class="dashboard-card-subtitle">Permanent assignments remain unchanged. Choose an active colleague with the same role and no overlapping leave.</p>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Role</th><th>Child</th><th>Temporary cover</th></tr></thead>
+        <tbody>
+          {% for item in coverage_items %}
+          <tr>
+            <td>{{ item.role_label }}</td>
+            <td>{{ item.child.full_name }} <span class="text-muted small">({{ item.child.child_id }})</span></td>
+            <td>
+              <select name="cover_{{ item.role }}_{{ item.child.pk }}" class="form-select">
+                <option value="">Unassigned</option>
+                {% for candidate in item.cover_choices %}
+                <option value="{{ candidate.pk }}">{{ candidate.user.get_full_name|default:candidate.staff_id }} · {{ candidate.staff_id }}</option>
+                {% endfor %}
+              </select>
+              {% if not item.cover_choices %}<div class="form-text text-danger">No eligible cover is available for these dates.</div>{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="text-center text-muted py-4">No child-facing assignments overlap this leave. Coverage is not required.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dashboard-card border-0 mb-4">
+    <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-clipboard-check"></i> Decision</h2></div>
+    <div class="dashboard-card-body">
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="{{ decision_form.remarks.id_for_label }}">Note for staff member</label>
+        {{ decision_form.remarks }}
+      </div>
+      {% if coverage_items %}
+      <div class="alert alert-warning">
+        If a cover cannot be assigned, the responsibility will stay visible as an unresolved gap in Staff Coverage.
+        Provide a documented reason and acknowledge the gap to approve without a cover.
+      </div>
+      <div class="form-check mb-3">
+        {{ decision_form.uncovered_acknowledged }}
+        <label class="form-check-label" for="{{ decision_form.uncovered_acknowledged.id_for_label }}">{{ decision_form.uncovered_acknowledged.label }}</label>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="{{ decision_form.override_reason.id_for_label }}">Uncovered coverage reason</label>
+        {{ decision_form.override_reason }}
+      </div>
+      {% endif %}
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle me-1"></i>Approve with coverage plan</button>
+        <a class="btn btn-outline-secondary" href="{% url 'staff_leaves' %}">Cancel</a>
+      </div>
+    </div>
+  </section>
+</form>
+{% endblock %}

@@ -1,12 +1,13 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from django.urls import reverse_lazy
+from django.views.generic.base import RedirectView
 from sponsorships import views as sponsorship_views
 from accounts.views import (
     index, register, user_login, user_logout, dashboard,
     user_list, user_create, user_detail, user_update, user_delete,
     user_profile, user_change_password,
-    donor_login, donor_signup, donor_logout, donor_dashboard,
+    donor_signup, donor_logout, donor_dashboard,
     donor_donation_create, donor_donation_list, donor_donation_detail,
     donor_profile, donor_change_password,
     sponsor_login, sponsor_signup, sponsor_logout, sponsor_dashboard,
@@ -53,7 +54,14 @@ urlpatterns = [
     path('profile/change-password/', user_change_password, name='user_change_password'),
 
     # Donor Authentication and Dashboard URLs
-    path('donor/login/', donor_login, name='donor_login'),
+    path(
+        'donor/login/',
+        RedirectView.as_view(
+            url='/accounts/admin_login/?role=donor',
+            permanent=False,
+        ),
+        name='donor_login_legacy',
+    ),
     path('donor/signup/', donor_signup, name='donor_signup'),
     path('donor/logout/', donor_logout, name='donor_logout'),
     path('donor/dashboard/', donor_dashboard, name='donor_dashboard'),

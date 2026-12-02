@@ -39,6 +39,7 @@
             <div class="col-md-6 mb-3"><strong>Date of Birth:</strong> {{ child.date_of_birth|date:'M d, Y' }}</div>
             <div class="col-md-6 mb-3"><strong>Gender:</strong> {{ child.get_gender_display }}</div>
             <div class="col-md-6 mb-3"><strong>Health Status:</strong> {{ child.get_health_status_display }}</div>
+            <div class="col-md-6 mb-3"><strong>Primary Doctor:</strong> {% if child.primary_doctor %}{{ child.primary_doctor.user.get_full_name|default:child.primary_doctor.staff_id }}{% else %}<span class="text-muted">Not assigned</span>{% endif %}</div>
             <div class="col-md-6 mb-3"><strong>Education Level:</strong> {{ child.education_level }}</div>
             <div class="col-md-6 mb-3"><strong>Admission Date:</strong> {{ child.admission_date|date:'M d, Y' }}</div>
             <div class="col-md-6 mb-3"><strong>Emergency Contact:</strong> {{ child.emergency_contact }}</div>

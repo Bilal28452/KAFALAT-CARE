@@ -61,6 +61,14 @@ class Child(models.Model):
         related_name='assigned_children',
         limit_choices_to={'position__icontains': 'doctor'},
     )
+    primary_doctor = models.ForeignKey(
+        'staff_management.StaffMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='primary_patients',
+        limit_choices_to={'position__icontains': 'doctor'},
+    )
     caretakers = models.ManyToManyField(
         'staff_management.StaffMember',
         blank=True,

@@ -45,7 +45,7 @@
         {% for record in education_records %}
         <tr>
           <td>{{ record.child.child_id }}</td>
-          <td>{{ record.child.full_name }}</td>
+          <td>{{ record.child.full_name }}{% if record.child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ record.get_grade_level_display|default:"Not set" }}</td>
           <td>{{ record.roll_number|default:"—" }}</td>
           <td>{{ record.academic_year|default:"—" }}</td>

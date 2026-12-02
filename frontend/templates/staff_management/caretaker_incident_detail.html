@@ -1,0 +1,74 @@
+{% extends "core/base.html" %}
+{% block title %}Incident Report - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Care Taker Workspace · {{ staff_member.staff_id }}</div>
+    <h1 class="dashboard-title">Incident Report</h1>
+    <p class="dashboard-subtitle">{{ incident.child.full_name }} · Reported {{ incident.created_at|date:"M d, Y H:i" }}</p>
+  </div>
+  <a href="{% url 'caretaker_incidents' %}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i> Back to Incident Reports
+  </a>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <h2 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> {{ incident.get_category_display }}</h2>
+    <span class="badge {% if incident.status == 'resolved' %}bg-success{% elif incident.status == 'reviewed' %}bg-primary{% elif incident.status == 'withdrawn' %}bg-secondary{% else %}bg-danger{% endif %}">{{ incident.get_status_display }}</span>
+  </div>
+  <div class="dashboard-card-body">
+    <div class="row g-4">
+      <div class="col-md-6">
+        <div class="text-muted small">Child</div>
+        <div>{{ incident.child.full_name }} <span class="text-muted">({{ incident.child.child_id }})</span></div>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted small">Severity</div>
+        <div><span class="badge {% if incident.severity == 'urgent' %}bg-danger{% elif incident.severity == 'high' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">{{ incident.get_severity_display }}</span></div>
+      </div>
+      <div class="col-12">
+        <h3 class="h6">Description</h3>
+        <p>{{ incident.description|linebreaksbr }}</p>
+      </div>
+      <div class="col-12">
+        <h3 class="h6">Immediate action taken</h3>
+        <p>{{ incident.immediate_action|default:"No immediate action was recorded."|linebreaksbr }}</p>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted small">Assigned doctor</div>
+        <div>{% if incident.assigned_doctor %}{{ incident.assigned_doctor.user.get_full_name|default:incident.assigned_doctor.staff_id }}{% else %}Not assigned{% endif %}</div>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted small">Reviewed by</div>
+        <div>{% if incident.reviewed_by %}{{ incident.reviewed_by.user.get_full_name|default:incident.reviewed_by.staff_id }}{% else %}Not reviewed{% endif %}</div>
+      </div>
+      <div class="col-12">
+        <h3 class="h6">Review notes</h3>
+        <p class="mb-0">{{ incident.review_notes|default:"Awaiting review notes."|linebreaksbr }}</p>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      {% if incident.status == 'open' %}
+      <form method="post" action="{% url 'caretaker_incident_withdraw' incident.pk %}" onsubmit="return confirm('Withdraw this incident report? The report will remain in your history, and available reviewers will be notified.');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger">
+          <i class="bi bi-x-circle me-1"></i> Withdraw Report
+        </button>
+      </form>
+      {% endif %}
+      <a href="{% url 'caretaker_incidents' %}" class="btn btn-outline-secondary">Back to Incident Reports</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

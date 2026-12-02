@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}
+{% block title %}New Support Ticket - KafalatCare{% endblock %}
+{% block sidebar %}{% include "support/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "support/_topbar.html" %}{% endblock %}
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Support</div>
+    <h1 class="dashboard-title">Contact Admin</h1>
+    <p class="dashboard-subtitle">Your message is private and will be visible to the admin team.</p>
+  </div>
+  <a href="{% url 'support_ticket_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> My Tickets</a>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-chat-square-text"></i> New Support Ticket</h2></div>
+  <div class="dashboard-card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="row g-3">
+        {% for field in form %}
+        <div class="col-12">
+          {% if field.name == 'urgent_flag' %}
+          <div class="form-check">
+            {{ field }}<label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          </div>
+          {% else %}
+          <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% endif %}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 pt-3">
+        <button type="submit" class="btn btn-success"><i class="bi bi-send me-1"></i> Send Ticket</button>
+        <a href="{% url 'support_ticket_list' %}" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

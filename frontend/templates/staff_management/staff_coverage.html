@@ -1,0 +1,72 @@
+{% extends "core/base.html" %}
+
+{% block title %}Staff Coverage - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Staff Management</div>
+    <h1 class="dashboard-title">Staff Coverage</h1>
+    <p class="dashboard-subtitle">Assign temporary role-matched cover for planned leave and same-day absences.</p>
+  </div>
+  <a href="{% url 'staff_leaves' %}" class="btn btn-outline-success"><i class="bi bi-calendar2-week me-1"></i>Leave Requests</a>
+</section>
+
+{% if open_coverage_count %}
+<div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>{{ open_coverage_count }} child responsibility(ies) still need cover. They remain visible here until assigned.</div>
+{% endif %}
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header">
+    <h2 class="dashboard-card-title"><i class="bi bi-person-check"></i> Active and unresolved coverage</h2>
+    <p class="dashboard-card-subtitle">Coverage is effective only for the dates shown. Original child assignments are not changed.</p>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Child</th><th>Role</th><th>Absent staff</th><th>Dates</th><th>Status</th><th>Reason / source</th><th>Assign cover</th></tr></thead>
+      <tbody>
+        {% for row in coverage_rows %}
+        {% with coverage=row.coverage %}
+        <tr>
+          <td>{{ coverage.child.full_name }} <span class="text-muted small">({{ coverage.child.child_id }})</span></td>
+          <td>{{ coverage.get_role_display }}</td>
+          <td>{{ coverage.absent_staff.user.get_full_name|default:coverage.absent_staff.staff_id }}</td>
+          <td>{{ coverage.start_date|date:"M d, Y" }} – {{ coverage.end_date|date:"M d, Y" }}</td>
+          <td>
+            {% if coverage.status == 'assigned' %}<span class="badge bg-success">Covered by {{ coverage.cover_staff.user.get_full_name|default:coverage.cover_staff.staff_id }}</span>
+            {% else %}<span class="badge bg-warning text-dark">Needs cover</span>{% endif %}
+          </td>
+          <td>
+            {% if coverage.override_reason %}{{ coverage.override_reason|linebreaksbr }}
+            {% elif coverage.leave_request_id %}Approved leave
+            {% else %}Same-day attendance marked On Leave{% endif %}
+          </td>
+          <td>
+            {% if row.cover_choices %}
+            <form method="post" class="d-flex gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="coverage_id" value="{{ coverage.pk }}">
+              <select name="cover_staff" class="form-select form-select-sm" required>
+                <option value="">Choose eligible staff</option>
+                {% for candidate in row.cover_choices %}
+                <option value="{{ candidate.pk }}" {% if coverage.cover_staff_id == candidate.pk %}selected{% endif %}>{{ candidate.user.get_full_name|default:candidate.staff_id }} · {{ candidate.staff_id }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm btn-success text-nowrap" type="submit">{% if coverage.status == 'assigned' %}Update{% else %}Assign{% endif %}</button>
+            </form>
+            {% else %}
+            <span class="small text-muted">No eligible cover currently available.</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-2 d-block mb-2"></i>No active or unresolved coverage items.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

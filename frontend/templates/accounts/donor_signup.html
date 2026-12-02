@@ -30,7 +30,7 @@
         <button type="submit" class="btn-primary"><span>Create Account</span></button>
         <div class="divider"><span>Or sign up with</span></div>
         <div class="social-buttons"><a class="social-btn google" href="{% url 'google_login' %}"><i class="bi bi-google"></i></a><a class="social-btn github" href="{% url 'github_login' %}"><i class="bi bi-github"></i></a></div>
-        <div class="form-links"><p>Already have an account? <a href="{% url 'donor_login' %}" class="form-link">Sign in instead</a></p></div>
+        <div class="form-links"><p>Already have an account? <a href="{% url 'admin_login' %}?role=donor" class="form-link">Sign in instead</a></p></div>
       </form>
     </div>
   </div>

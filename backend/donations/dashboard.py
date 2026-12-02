@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db.models import Prefetch, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -53,9 +55,9 @@ def donations_section():
 
 def stats():
     today = timezone.localdate()
+    start_date = today - timedelta(days=29)
     total = Donation.objects.filter(
         status='completed',
-        donated_at__year=today.year,
-        donated_at__month=today.month,
+        donated_at__range=(start_date, today),
     ).aggregate(total=Sum('amount'))['total'] or 0
-    return {'monthly_donations': total}
+    return {'last_30_days_donations': total}

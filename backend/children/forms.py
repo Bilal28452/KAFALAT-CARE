@@ -19,7 +19,7 @@ class ChildForm(forms.ModelForm):
             'child_id', 'full_name', 'photo', 'date_of_birth', 'gender',
             'health_status', 'priority_level', 'support_needs', 'needs_summary',
             'monthly_support_need', 'education_level', 'sponsor_status',
-            'emergency_contact', 'admission_date', 'doctors', 'caretakers',
+            'emergency_contact', 'admission_date', 'primary_doctor', 'doctors', 'caretakers',
         ]
         widgets = {
             'child_id': forms.TextInput(attrs={
@@ -71,6 +71,7 @@ class ChildForm(forms.ModelForm):
                 'class': 'form-control',
                 'type': 'date'
             }),
+            'primary_doctor': forms.Select(attrs={'class': 'form-select'}),
             'doctors': forms.SelectMultiple(attrs={
                 'class': 'form-select',
                 'size': 5,
@@ -93,6 +94,7 @@ class ChildForm(forms.ModelForm):
             'sponsor_status': 'Sponsorship Status',
             'emergency_contact': 'Emergency Contact',
             'admission_date': 'Admission Date',
+            'primary_doctor': 'Primary Doctor',
             'doctors': 'Assigned Doctors',
             'caretakers': 'Assigned Care Takers',
         }
@@ -104,6 +106,18 @@ class ChildForm(forms.ModelForm):
             position__icontains='doctor',
             employment_status='active',
         ).order_by('staff_id')
+        primary_doctor_choices = Q(
+            position__icontains='doctor',
+            employment_status='active',
+            user__is_active=True,
+            user__account_profile__role='staff',
+        )
+        if self.instance.pk and self.instance.primary_doctor_id:
+            primary_doctor_choices |= Q(pk=self.instance.primary_doctor_id)
+        self.fields['primary_doctor'].queryset = StaffMember.objects.filter(
+            primary_doctor_choices,
+        ).select_related('user').order_by('staff_id')
+        self.fields['primary_doctor'].empty_label = 'Select a primary doctor'
         self.fields['caretakers'].queryset = StaffMember.objects.filter(
             Q(position__icontains='caretaker')
             | Q(position__icontains='care taker')

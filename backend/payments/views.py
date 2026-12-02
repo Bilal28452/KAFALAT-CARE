@@ -226,7 +226,7 @@ def _checkout_return_origin(request):
     return f'{scheme}://{host}'
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 @require_POST
 def donation_checkout(request, donation_id):
     profile = getattr(request.user, 'account_profile', None)

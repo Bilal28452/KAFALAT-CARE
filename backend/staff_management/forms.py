@@ -1,11 +1,20 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.utils import timezone
+from decimal import Decimal
 
 from children.models import Attendance, Child, Course, EducationResult
 from meals.models import MealRecord
 
-from .models import CareIncident, DailyCareLog, StaffMember
+from .models import (
+    CareIncident,
+    DailyCareLog,
+    LeaveRequest,
+    SalaryRecord,
+    StaffAttendance,
+    StaffMember,
+)
 
 User = get_user_model()
 
@@ -98,10 +107,35 @@ class CaretakerDailyCareForm(forms.ModelForm):
 
 
 class CaretakerIncidentForm(forms.ModelForm):
+    def __init__(self, *args, staff_member, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .coverage import children_for_staff
+        from .models import StaffCoverage
+
+        self.fields['child'].queryset = children_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+        ).order_by('full_name')
+        self.fields['child'].required = False
+        self.fields['child'].empty_label = 'Select a child'
+        self.fields['child'].widget.attrs['class'] = 'form-select'
+
+    def clean_child(self):
+        child = self.cleaned_data.get('child')
+        if child:
+            return child
+        initial_child_id = self.initial.get('child')
+        if initial_child_id:
+            child = self.fields['child'].queryset.filter(pk=initial_child_id).first()
+            if child:
+                return child
+        raise forms.ValidationError('Select a child assigned to your care.')
+
     class Meta:
         model = CareIncident
-        fields = ['category', 'severity', 'description', 'immediate_action']
+        fields = ['child', 'category', 'severity', 'description', 'immediate_action']
         widgets = {
+            'child': forms.Select(attrs={'class': 'form-select'}),
             'category': forms.Select(attrs={'class': 'form-select'}),
             'severity': forms.Select(attrs={'class': 'form-select'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
@@ -117,6 +151,239 @@ class DoctorIncidentReviewForm(forms.ModelForm):
             'status': forms.Select(attrs={'class': 'form-select'}),
             'review_notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['status'].choices = [
+            choice for choice in CareIncident.STATUS_CHOICES
+            if choice[0] != 'withdrawn'
+        ]
+
+
+class AdminCareIncidentReviewForm(DoctorIncidentReviewForm):
+    class Meta(DoctorIncidentReviewForm.Meta):
+        fields = ['assigned_doctor', 'status', 'review_notes']
+        widgets = {
+            'assigned_doctor': forms.Select(attrs={'class': 'form-select'}),
+            'status': forms.Select(attrs={'class': 'form-select'}),
+            'review_notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['status'].choices = CareIncident.STATUS_CHOICES
+        doctor_choices = Q(
+            position__icontains='doctor',
+            employment_status='active',
+            user__is_active=True,
+            user__account_profile__role='staff',
+        )
+        today = timezone.localdate()
+        unavailable_doctor_ids = LeaveRequest.objects.filter(
+            status='approved',
+            start_date__lte=today,
+            end_date__gte=today,
+            staff__position__icontains='doctor',
+        ).values_list('staff_id', flat=True)
+        unavailable_attendance_ids = StaffAttendance.objects.filter(
+            date=today,
+            status='leave',
+            staff__position__icontains='doctor',
+        ).values_list('staff_id', flat=True)
+        unavailable_doctor_ids = set(unavailable_doctor_ids) | set(unavailable_attendance_ids)
+        doctor_choices &= ~Q(pk__in=unavailable_doctor_ids)
+        if (
+            self.instance.pk
+            and self.instance.assigned_doctor_id
+            and self.instance.assigned_doctor_id not in unavailable_doctor_ids
+        ):
+            doctor_choices |= Q(
+                pk=self.instance.assigned_doctor_id,
+                employment_status='active',
+                user__is_active=True,
+                user__account_profile__role='staff',
+            )
+        self.fields['assigned_doctor'].queryset = StaffMember.objects.filter(
+            doctor_choices,
+        ).select_related('user').order_by('staff_id')
+        self.fields['assigned_doctor'].required = False
+        self.fields['assigned_doctor'].empty_label = 'Unassigned'
+
+
+class LeaveRequestForm(forms.ModelForm):
+    class Meta:
+        model = LeaveRequest
+        fields = ['leave_type', 'start_date', 'end_date', 'reason']
+        widgets = {
+            'leave_type': forms.Select(attrs={'class': 'form-select'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'reason': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Explain the reason for your leave request',
+            }),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+        if start_date and end_date and end_date < start_date:
+            self.add_error('end_date', 'The end date must be on or after the start date.')
+        reason = cleaned_data.get('reason', '').strip()
+        if len(reason) < 5:
+            self.add_error('reason', 'Please provide a reason of at least 5 characters.')
+        cleaned_data['reason'] = reason
+        return cleaned_data
+
+
+class AdminLeaveRequestForm(LeaveRequestForm):
+    staff = forms.ModelChoiceField(
+        queryset=StaffMember.objects.none(),
+        label='Staff member',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
+    class Meta(LeaveRequestForm.Meta):
+        fields = ['staff', 'leave_type', 'start_date', 'end_date', 'reason']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['staff'].queryset = StaffMember.objects.filter(
+            employment_status='active',
+            user__is_active=True,
+            user__account_profile__role='staff',
+        ).select_related('user').order_by('staff_id')
+
+
+class LeaveRequestDecisionForm(forms.Form):
+    remarks = forms.CharField(
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control form-control-sm',
+            'rows': 2,
+            'placeholder': 'Optional note for the staff member',
+        }),
+    )
+    uncovered_acknowledged = forms.BooleanField(
+        required=False,
+        label='I acknowledge that the coverage gap will remain open',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    override_reason = forms.CharField(
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Required only when approving without a cover',
+        }),
+    )
+
+
+class SalaryRecordForm(forms.ModelForm):
+    class Meta:
+        model = SalaryRecord
+        fields = [
+            'staff', 'month', 'year', 'base_salary', 'attendance_bonus',
+            'overtime_pay', 'deductions', 'advances', 'amount_paid',
+            'payment_date', 'payment_method', 'payment_reference', 'notes',
+        ]
+        widgets = {
+            'staff': forms.Select(attrs={'class': 'form-select'}),
+            'month': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 12}),
+            'year': forms.NumberInput(attrs={'class': 'form-control', 'min': 2000, 'max': 2100}),
+            'base_salary': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'attendance_bonus': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'overtime_pay': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'deductions': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'advances': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'amount_paid': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'payment_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'payment_method': forms.Select(attrs={'class': 'form-select'}),
+            'payment_reference': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Bank or wallet transaction reference, if available',
+            }),
+            'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        staff_choices = StaffMember.objects.filter(
+            user__is_active=True,
+            user__account_profile__role='staff',
+        )
+        if self.instance.pk and self.instance.staff_id:
+            staff_choices = StaffMember.objects.filter(
+                Q(pk=self.instance.staff_id)
+                | Q(
+                    user__is_active=True,
+                    user__account_profile__role='staff',
+                )
+            )
+        self.fields['staff'].queryset = staff_choices.select_related('user').order_by('staff_id')
+        self.fields['staff'].empty_label = 'Select an active staff account'
+        self.fields['amount_paid'].required = False
+
+    def clean(self):
+        cleaned_data = super().clean()
+        staff = cleaned_data.get('staff')
+        month = cleaned_data.get('month')
+        year = cleaned_data.get('year')
+        base_salary = cleaned_data.get('base_salary')
+        bonus = cleaned_data.get('attendance_bonus') or Decimal('0.00')
+        overtime = cleaned_data.get('overtime_pay') or Decimal('0.00')
+        deductions = cleaned_data.get('deductions') or Decimal('0.00')
+        advances = cleaned_data.get('advances') or Decimal('0.00')
+        amount_paid = cleaned_data.get('amount_paid')
+        payment_date = cleaned_data.get('payment_date')
+        payment_method = cleaned_data.get('payment_method')
+        payment_reference = (cleaned_data.get('payment_reference') or '').strip()
+        cleaned_data['payment_reference'] = payment_reference
+
+        if month is not None and not 1 <= month <= 12:
+            self.add_error('month', 'Choose a month from 1 to 12.')
+        if year is not None and not 2000 <= year <= 2100:
+            self.add_error('year', 'Enter a year between 2000 and 2100.')
+        if any(value < 0 for value in (bonus, overtime, deductions, advances)):
+            self.add_error(None, 'Bonuses, overtime, deductions, and advances cannot be negative.')
+
+        net_salary = None
+        if base_salary is not None:
+            net_salary = base_salary + bonus + overtime - deductions - advances
+            if net_salary < 0:
+                self.add_error('deductions', 'The calculated net salary cannot be negative.')
+        if amount_paid is None and not self.instance.pk:
+            amount_paid = Decimal('0.00')
+            cleaned_data['amount_paid'] = amount_paid
+        if amount_paid is not None:
+            if amount_paid < 0:
+                self.add_error('amount_paid', 'The amount paid cannot be negative.')
+            if net_salary is not None and amount_paid > net_salary:
+                self.add_error('amount_paid', 'The amount paid cannot exceed the net salary.')
+            if amount_paid > 0 and not payment_date:
+                self.add_error('payment_date', 'Enter the date the payment was sent.')
+            if payment_date and payment_date > timezone.localdate():
+                self.add_error('payment_date', 'A payment date cannot be in the future.')
+            if amount_paid > 0 and not payment_method:
+                self.add_error('payment_method', 'Select how the payment was sent.')
+            if amount_paid > 0 and payment_method in {'bank_transfer', 'mobile_wallet', 'cheque'} and not payment_reference:
+                self.add_error('payment_reference', 'Add the transaction or cheque reference for this payment method.')
+            if amount_paid == 0:
+                cleaned_data['payment_date'] = None
+                cleaned_data['payment_method'] = ''
+                cleaned_data['payment_reference'] = ''
+
+        if staff and month and year and SalaryRecord.objects.filter(
+            staff=staff,
+            month=month,
+            year=year,
+        ).exclude(pk=self.instance.pk).exists():
+            self.add_error(None, 'A salary record already exists for this staff member and period.')
+        return cleaned_data
 
 
 class TeacherEducationResultForm(forms.ModelForm):
@@ -139,8 +406,10 @@ class TeacherEducationResultForm(forms.ModelForm):
     def __init__(self, *args, staff_member, **kwargs):
         self.staff_member = staff_member
         super().__init__(*args, **kwargs)
+        from .coverage import education_records_for_teacher
+
         self.fields['child'].queryset = Child.objects.filter(
-            education_record__class_teacher=staff_member,
+            pk__in=education_records_for_teacher(staff_member).values('child_id'),
         ).order_by('full_name')
         self.fields['course'].queryset = Course.objects.order_by('code')
 
@@ -202,7 +471,8 @@ class StaffMemberForm(forms.ModelForm):
         model = StaffMember
         fields = [
             'user', 'staff_id', 'position', 'department', 'shift',
-            'salary', 'joining_date', 'experience', 'qualification', 'employment_status'
+            'salary', 'joining_date', 'experience', 'qualification',
+            'specialization', 'medical_license', 'employment_status'
         ]
         widgets = {
             'user': forms.Select(attrs={'class': 'form-control'}),
@@ -233,6 +503,14 @@ class StaffMemberForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'e.g., Bachelor in Education'
             }),
+            'specialization': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g., Pediatrics'
+            }),
+            'medical_license': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Medical license number'
+            }),
             'employment_status': forms.Select(attrs={'class': 'form-select'}),
         }
         labels = {
@@ -245,6 +523,8 @@ class StaffMemberForm(forms.ModelForm):
             'joining_date': 'Joining Date',
             'experience': 'Experience',
             'qualification': 'Qualification',
+            'specialization': 'Specialization',
+            'medical_license': 'Medical License',
             'employment_status': 'Employment Status',
         }
 
@@ -273,6 +553,7 @@ class StaffMemberForm(forms.ModelForm):
         role_details = self.ROLE_DETAILS.get(selected_role, {})
         self.role_details_title = role_details.get('title', '')
         self.role_details_subtitle = role_details.get('subtitle', '')
+        self.show_doctor_fields = selected_role == 'Doctor'
         if role_details:
             for field_name in ('qualification', 'experience'):
                 self.fields[field_name].label = role_details[f'{field_name}_label']
@@ -306,3 +587,10 @@ class StaffMemberForm(forms.ModelForm):
         if salary and salary < 0:
             raise forms.ValidationError('Salary cannot be negative.')
         return salary
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('position') != 'Doctor':
+            cleaned_data['specialization'] = ''
+            cleaned_data['medical_license'] = ''
+        return cleaned_data

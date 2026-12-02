@@ -1,230 +1,104 @@
 {% extends "core/base.html" %}
 
-{% block title %}Salary & Payroll - KafalatCare{% endblock %}
-
-{% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
-{% endblock %}
-
-{% block topbar %}
-  {% include "accounts/dashboard/_topbar.html" %}
-{% endblock %}
+{% block title %}{% if is_staff_portal %}My Salary{% else %}Salary & Payroll{% endif %} - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
 
 {% block content %}
-<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
-  <div>
-    <div class="dashboard-kicker">Staff Management</div>
-    <h1 class="dashboard-title">Salary & Payroll</h1>
-    <p class="dashboard-subtitle">Manage staff salary records and payments</p>
-  </div>
-  <div class="d-flex gap-2">
-    <a href="{% url 'staff_payroll_create' %}?month={{ month_filter }}&year={{ year_filter }}" class="btn btn-success">
-      <i class="bi bi-plus-circle"></i> Generate Salary
-    </a>
-    <a href="{% url 'staff_payroll' %}" class="btn btn-outline-secondary">
-      <i class="bi bi-arrow-left"></i> Back to Payroll
-    </a>
+{% if is_staff_portal %}
+<section class="dashboard-header mb-4">
+  <div class="dashboard-kicker">My Workspace</div>
+  <h1 class="dashboard-title">My Salary</h1>
+  <p class="dashboard-subtitle">Private salary statements and payment updates recorded for your staff account.</p>
+</section>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-primary"><i class="bi bi-receipt"></i></div><div class="stat-label">Salary records</div><div class="stat-value">{{ salaries|length }}</div></div></article></div>
+  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-emerald"><i class="bi bi-cash-coin"></i></div><div class="stat-label">Total paid, as recorded</div><div class="stat-value fs-5">PKR {{ total_paid|floatformat:2 }}</div></div></article></div>
+  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-warning"><i class="bi bi-hourglass"></i></div><div class="stat-label">Recorded balance due</div><div class="stat-value fs-5">PKR {{ total_balance_due|floatformat:2 }}</div></div></article></div>
+  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-info"><i class="bi bi-calendar2-check"></i></div><div class="stat-label">Latest period</div><div class="stat-value fs-5">{% if latest_salary %}{{ latest_salary.month|stringformat:"02d" }}/{{ latest_salary.year }}{% else %}—{% endif %}</div></div></article></div>
+</div>
+
+<div class="alert alert-info" role="note"><i class="bi bi-info-circle me-2"></i>“Paid” means an administrator recorded a disbursement in KafalatCare. This page does not check your bank or wallet directly. Contact administration if a recorded payment has not arrived.</div>
+{% if unconfirmed_payment_count %}<div class="alert alert-warning">Some older partial-payment records do not include the amount transferred, so their remaining balance cannot be calculated.</div>{% endif %}
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-clock-history"></i> Salary history</h2><p class="dashboard-card-subtitle">Only your own salary records are shown here.</p></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Period</th><th>Base</th><th>Bonus & overtime</th><th>Deductions & advances</th><th>Net salary</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Reference</th></tr></thead>
+      <tbody>
+        {% for salary in salaries %}
+        <tr>
+          <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
+          <td>PKR {{ salary.base_salary|floatformat:2 }}</td>
+          <td>Bonus: PKR {{ salary.attendance_bonus|floatformat:2 }}<div class="small text-muted">Overtime: PKR {{ salary.overtime_pay|floatformat:2 }}</div></td>
+          <td>Deductions: PKR {{ salary.deductions|floatformat:2 }}<div class="small text-muted">Advances: PKR {{ salary.advances|floatformat:2 }}</div></td>
+          <td><strong>PKR {{ salary.net_salary|floatformat:2 }}</strong></td>
+          <td>{% if salary.amount_paid == None %}<span class="text-muted">Not recorded</span>{% else %}PKR {{ salary.amount_paid|floatformat:2 }}{% endif %}</td>
+          <td>{% if salary.remaining_balance == None %}<span class="text-muted">Unknown</span>{% else %}PKR {{ salary.remaining_balance|floatformat:2 }}{% endif %}</td>
+          <td>
+            {% if salary.payment_status == 'paid' %}<span class="badge bg-success">Paid</span>
+            {% elif salary.payment_status == 'partial' %}<span class="badge bg-warning text-dark">Partially paid</span>
+            {% else %}<span class="badge bg-secondary">Pending</span>{% endif %}
+            {% if salary.payment_date %}<div class="small text-muted mt-1">{{ salary.payment_date|date:"M d, Y" }}</div>{% endif %}
+            {% if salary.payment_method %}<div class="small text-muted">{{ salary.get_payment_method_display }}</div>{% endif %}
+          </td>
+          <td>{{ salary.payment_reference|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-receipt fs-2 d-block mb-2"></i>No salary records have been published for your account yet. Ask administration if you think one is missing.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </section>
 
-<!-- Filter Section -->
-<div class="card shadow-sm border-0 mb-4">
-  <div class="card-body">
-    <form method="get" class="row g-3">
-      <div class="col-md-2">
-        <label class="form-label">Month</label>
-        <select name="month" class="form-select">
-          <option value="">All Months</option>
-          {% for m_val, m_label in months %}
-            <option value="{{ m_val }}" {% if month_filter == m_val|stringformat:"s" %}selected{% endif %}>{{ m_label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-2">
-        <label class="form-label">Year</label>
-        <select name="year" class="form-select">
-          <option value="">All Years</option>
-          {% for y in years %}
-            <option value="{{ y }}" {% if year_filter == y|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label">Search Staff</label>
-        <input type="text" name="staff_search" value="{{ staff_search }}" class="form-control" placeholder="Name or ID">
-      </div>
-      <div class="col-md-2">
-        <label class="form-label">Payment Status</label>
-        <select name="payment_status" class="form-select">
-          <option value="">All</option>
-          <option value="pending" {% if payment_status_filter == 'pending' %}selected{% endif %}>Pending</option>
-          <option value="paid" {% if payment_status_filter == 'paid' %}selected{% endif %}>Paid</option>
-          <option value="partial" {% if payment_status_filter == 'partial' %}selected{% endif %}>Partial</option>
-        </select>
-      </div>
-      <div class="col-md-3 d-flex align-items-end gap-2">
-        <button type="submit" class="btn btn-primary">Filter</button>
-        <a href="{% url 'staff_payroll' %}" class="btn btn-outline-secondary">Clear</a>
-      </div>
-    </form>
+{% else %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div><div class="dashboard-kicker">Staff Management</div><h1 class="dashboard-title">Salary & Payroll</h1><p class="dashboard-subtitle">Prepare salary statements and record staff payments.</p></div>
+  <a href="{% url 'staff_payroll_create' %}" class="btn btn-success"><i class="bi bi-plus-circle me-1"></i>Record salary</a>
+</section>
+
+<section class="dashboard-card border-0 mb-4"><div class="dashboard-card-body">
+  <form method="get" class="row g-3 align-items-end">
+    <div class="col-md-2"><label class="form-label">Month</label><select name="month" class="form-select"><option value="">All</option>{% for value,label in months %}<option value="{{ value }}" {% if month_filter == value|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">Year</label><select name="year" class="form-select"><option value="">All</option>{% for value in years %}<option value="{{ value }}" {% if year_filter == value|stringformat:"s" %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">Staff member</label><input type="search" name="staff_search" value="{{ staff_search }}" class="form-control" placeholder="Name or staff ID"></div>
+    <div class="col-md-2"><label class="form-label">Payment status</label><select name="payment_status" class="form-select"><option value="">All</option><option value="pending" {% if payment_status_filter == 'pending' %}selected{% endif %}>Pending</option><option value="partial" {% if payment_status_filter == 'partial' %}selected{% endif %}>Partially paid</option><option value="paid" {% if payment_status_filter == 'paid' %}selected{% endif %}>Paid</option></select></div>
+    <div class="col-md-3 d-flex gap-2"><button class="btn btn-primary" type="submit">Filter</button><a class="btn btn-outline-secondary" href="{% url 'staff_payroll' %}">Clear</a></div>
+  </form>
+</div></section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-cash-stack"></i> Salary records</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Staff</th><th>Period</th><th>Net salary</th><th>Amount paid</th><th>Payment date</th><th>Method / reference</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for salary in salaries %}
+        <tr>
+          <td>{{ salary.staff.user.get_full_name|default:salary.staff.user.username|default:salary.staff.staff_id }}<div class="small text-muted">{{ salary.staff.staff_id }}</div></td>
+          <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
+          <td>PKR {{ salary.net_salary|floatformat:2 }}</td>
+          <td>{% if salary.amount_paid == None %}<span class="text-muted">Not recorded</span>{% else %}PKR {{ salary.amount_paid|floatformat:2 }}{% endif %}</td>
+          <td>{{ salary.payment_date|date:"M d, Y"|default:"—" }}</td>
+          <td>{{ salary.get_payment_method_display|default:"—" }}{% if salary.payment_reference %}<div class="small text-muted">{{ salary.payment_reference }}</div>{% endif %}</td>
+          <td>{% if salary.payment_status == 'paid' %}<span class="badge bg-success">Paid</span>{% elif salary.payment_status == 'partial' %}<span class="badge bg-warning text-dark">Partially paid</span>{% else %}<span class="badge bg-secondary">Pending</span>{% endif %}</td>
+          <td><a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-outline-success">Edit</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-5">No salary records match these filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-</div>
+</section>
 
-<!-- Active Filters Display -->
-{% if month_filter or year_filter or staff_search or payment_status_filter %}
-<div class="alert alert-info alert-dismissible fade show mb-3" role="alert">
-  <strong>Active Filters:</strong>
-  {% if month_filter %}
-  <span class="badge bg-primary ms-2">Month: {{ month_filter }}</span>
-  {% endif %}
-  {% if year_filter %}
-  <span class="badge bg-primary ms-2">Year: {{ year_filter }}</span>
-  {% endif %}
-  {% if staff_search %}
-  <span class="badge bg-primary ms-2">Staff: {{ staff_search }}</span>
-  {% endif %}
-  {% if payment_status_filter %}
-  <span class="badge bg-primary ms-2">Status: {{ payment_status_filter|title }}</span>
-  {% endif %}
-  <a href="{% url 'staff_payroll' %}" class="float-end text-danger">Clear All</a>
-</div>
-{% endif %}
-
-<!-- Salary Records Table -->
-<div class="card shadow-sm border-0">
-  <div class="card-body p-0">
-    <div class="table-responsive">
-      <table class="table table-hover mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Staff ID</th>
-            <th>Name</th>
-            <th>Month/Year</th>
-            <th>Base Salary</th>
-            <th>Bonus</th>
-            <th>Overtime</th>
-            <th>Deductions</th>
-            <th>Advances</th>
-            <th>Net Salary</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </thead>
-        <tbody>
-          {% for salary in salaries %}
-          <tr>
-            <td><strong>{{ salary.staff.staff_id }}</strong></td>
-            <td>{{ salary.staff.user.get_full_name|default:salary.staff.user.username }}</td>
-            <td>{{ salary.month }}/{{ salary.year }}</td>
-            <td>PKR {{ salary.base_salary|floatformat:0 }}</td>
-            <td>PKR {{ salary.attendance_bonus|floatformat:0 }}</td>
-            <td>PKR {{ salary.overtime_pay|floatformat:0 }}</td>
-            <td>PKR {{ salary.deductions|floatformat:0 }}</td>
-            <td>PKR {{ salary.advances|floatformat:0 }}</td>
-            <td><strong>PKR {{ salary.net_salary|floatformat:0 }}</strong></td>
-            <td>
-              {% if salary.payment_status == 'paid' %}
-                <span class="badge bg-success">Paid</span>
-              {% elif salary.payment_status == 'partial' %}
-                <span class="badge bg-warning">Partial</span>
-              {% else %}
-                <span class="badge bg-danger">Pending</span>
-              {% endif %}
-            </td>
-            <td>
-              <a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-link text-secondary" title="Edit">
-                <i class="bi bi-pencil-square"></i>
-              </a>
-            </td>
-          </tr>
-          {% empty %}
-          <tr>
-            <td colspan="11" class="text-center text-muted py-5">
-              <i class="bi bi-inbox" style="font-size: 2rem;"></i>
-              <p class="mt-2">No salary records found.</p>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
-
-<!-- Staff Without Salary for Selected Period -->
 {% if staff_without_salary and month_filter and year_filter %}
-<div class="card shadow-sm border-0 mt-4">
-  <div class="card-header bg-light">
-    <h5 class="mb-0">Staff Without Salary Record for {{ month_filter }}/{{ year_filter }}</h5>
-  </div>
-  <div class="card-body">
-    <ul class="list-unstyled">
-      {% for staff in staff_without_salary %}
-      <li>
-        <a href="{% url 'staff_payroll_create' %}?staff={{ staff.pk }}&month={{ month_filter }}&year={{ year_filter }}" class="text-primary">
-          <i class="bi bi-plus-circle"></i> Add salary for {{ staff.user.get_full_name|default:staff.user.username }} ({{ staff.staff_id }})
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
-  </div>
-</div>
+<section class="dashboard-card border-0 mt-4"><div class="dashboard-card-header"><h2 class="dashboard-card-title">Staff without a salary record for {{ month_filter }}/{{ year_filter }}</h2></div><div class="dashboard-card-body">
+  <ul class="list-unstyled mb-0">{% for staff in staff_without_salary %}<li class="mb-2"><a href="{% url 'staff_payroll_create' %}?staff={{ staff.pk }}&month={{ month_filter }}&year={{ year_filter }}"><i class="bi bi-plus-circle me-1"></i>{{ staff.user.get_full_name|default:staff.user.username }} ({{ staff.staff_id }})</a></li>{% endfor %}</ul>
+</div></section>
 {% endif %}
-
-<!-- Staff Salary History Section (when searching for a specific staff) -->
-{% if staff_search and staff_salary_history %}
-<div class="card shadow-sm border-0 mt-4">
-  <div class="card-header bg-light">
-    <h5 class="mb-0">Salary History for {{ staff_name }}</h5>
-  </div>
-  <div class="card-body p-0">
-    <div class="table-responsive">
-      <table class="table table-hover mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Month/Year</th>
-            <th>Base Salary</th>
-            <th>Bonus</th>
-            <th>Overtime</th>
-            <th>Deductions</th>
-            <th>Advances</th>
-            <th>Net Salary</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </thead>
-        <tbody>
-          {% for salary in staff_salary_history %}
-          <tr>
-            <td>{{ salary.month }}/{{ salary.year }}</td>
-            <td>PKR {{ salary.base_salary|floatformat:0 }}</td>
-            <td>PKR {{ salary.attendance_bonus|floatformat:0 }}</td>
-            <td>PKR {{ salary.overtime_pay|floatformat:0 }}</td>
-            <td>PKR {{ salary.deductions|floatformat:0 }}</td>
-            <td>PKR {{ salary.advances|floatformat:0 }}</td>
-            <td><strong>PKR {{ salary.net_salary|floatformat:0 }}</strong></td>
-            <td>
-              {% if salary.payment_status == 'paid' %}
-                <span class="badge bg-success">Paid</span>
-              {% elif salary.payment_status == 'partial' %}
-                <span class="badge bg-warning">Partial</span>
-              {% else %}
-                <span class="badge bg-danger">Pending</span>
-              {% endif %}
-            </td>
-            <td>
-              <a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-link text-secondary" title="Edit">
-                <i class="bi bi-pencil-square"></i>
-              </a>
-            </td>
-          </tr>
-          {% empty %}
-          <tr>
-            <td colspan="9" class="text-center text-muted">No salary history found for this staff member.比
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
 {% endif %}
 {% endblock %}

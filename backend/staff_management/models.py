@@ -26,6 +26,8 @@ class StaffMember(models.Model):
     joining_date = models.DateField(default=timezone.localdate)
     experience = models.CharField(max_length=80, blank=True)
     qualification = models.CharField(max_length=120, blank=True)
+    specialization = models.CharField(max_length=120, blank=True)
+    medical_license = models.CharField(max_length=100, blank=True)
     employment_status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -76,6 +78,7 @@ class LeaveRequest(models.Model):
         ('pending', 'Pending'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
+        ('cancelled', 'Withdrawn'),
     ]
     
     staff = models.ForeignKey(StaffMember, on_delete=models.CASCADE, related_name='leave_requests')
@@ -101,11 +104,121 @@ class LeaveRequest(models.Model):
         return delta.days + 1
 
 
+class StaffCoverage(models.Model):
+    ROLE_CARETAKER = 'caretaker'
+    ROLE_DOCTOR = 'doctor'
+    ROLE_TEACHER = 'teacher'
+    ROLE_CHOICES = [
+        (ROLE_CARETAKER, 'Caretaker'),
+        (ROLE_DOCTOR, 'Doctor'),
+        (ROLE_TEACHER, 'Teacher'),
+    ]
+
+    STATUS_OPEN = 'open'
+    STATUS_ASSIGNED = 'assigned'
+    STATUS_CANCELLED = 'cancelled'
+    STATUS_CHOICES = [
+        (STATUS_OPEN, 'Needs coverage'),
+        (STATUS_ASSIGNED, 'Covered'),
+        (STATUS_CANCELLED, 'Cancelled'),
+    ]
+
+    leave_request = models.ForeignKey(
+        LeaveRequest,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='coverage_records',
+    )
+    staff_attendance = models.ForeignKey(
+        StaffAttendance,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='coverage_records',
+    )
+    absent_staff = models.ForeignKey(
+        StaffMember,
+        on_delete=models.CASCADE,
+        related_name='coverage_absences',
+    )
+    cover_staff = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='temporary_coverages',
+    )
+    child = models.ForeignKey(
+        'children.Child',
+        on_delete=models.CASCADE,
+        related_name='staff_coverages',
+    )
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_OPEN,
+    )
+    override_reason = models.TextField(blank=True)
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_staff_coverages',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['start_date', 'child__full_name', 'role']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(leave_request__isnull=False, staff_attendance__isnull=True)
+                    | models.Q(leave_request__isnull=True, staff_attendance__isnull=False)
+                ),
+                name='staffcoverage_exactly_one_source',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status='assigned', cover_staff__isnull=False)
+                    | models.Q(status='open', cover_staff__isnull=True)
+                    | models.Q(status='cancelled')
+                ),
+                name='staffcoverage_status_matches_cover',
+            ),
+            models.UniqueConstraint(
+                fields=('leave_request', 'child', 'role'),
+                condition=models.Q(leave_request__isnull=False),
+                name='unique_leave_child_role_coverage',
+            ),
+            models.UniqueConstraint(
+                fields=('staff_attendance', 'child', 'role'),
+                condition=models.Q(staff_attendance__isnull=False),
+                name='unique_attendance_child_role_coverage',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.get_role_display()} coverage for {self.child}'
+
+
 class SalaryRecord(models.Model):
     PAYMENT_STATUS = [
         ('paid', 'Paid'),
         ('pending', 'Pending'),
         ('partial', 'Partially Paid'),
+    ]
+    PAYMENT_METHOD_CHOICES = [
+        ('bank_transfer', 'Bank transfer'),
+        ('mobile_wallet', 'Mobile wallet'),
+        ('cash', 'Cash'),
+        ('cheque', 'Cheque'),
+        ('other', 'Other'),
     ]
     
     staff = models.ForeignKey(StaffMember, on_delete=models.CASCADE, related_name='salaries')
@@ -118,7 +231,10 @@ class SalaryRecord(models.Model):
     advances = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     net_salary = models.DecimalField(max_digits=10, decimal_places=2, editable=False)
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS, default='pending')
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     payment_date = models.DateField(null=True, blank=True)
+    payment_method = models.CharField(max_length=24, choices=PAYMENT_METHOD_CHOICES, blank=True)
+    payment_reference = models.CharField(max_length=120, blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -137,9 +253,23 @@ class SalaryRecord(models.Model):
         overtime = Decimal(str(self.overtime_pay)) if self.overtime_pay else Decimal('0')
         deductions = Decimal(str(self.deductions)) if self.deductions else Decimal('0')
         advances = Decimal(str(self.advances)) if self.advances else Decimal('0')
-        
+
         self.net_salary = base + bonus + overtime - deductions - advances
+        if self.amount_paid is not None:
+            paid = Decimal(str(self.amount_paid))
+            if paid <= 0:
+                self.payment_status = 'pending'
+            elif paid >= self.net_salary:
+                self.payment_status = 'paid'
+            else:
+                self.payment_status = 'partial'
         super().save(*args, **kwargs)
+
+    @property
+    def remaining_balance(self):
+        if self.amount_paid is None:
+            return None
+        return max(Decimal('0.00'), self.net_salary - self.amount_paid)
 
 
 class DailyCareLog(models.Model):
@@ -213,6 +343,7 @@ class CareIncident(models.Model):
         ('open', 'Needs Review'),
         ('reviewed', 'Reviewed'),
         ('resolved', 'Resolved'),
+        ('withdrawn', 'Withdrawn'),
     ]
 
     child = models.ForeignKey(
@@ -225,6 +356,14 @@ class CareIncident(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         related_name='reported_care_incidents',
+    )
+    assigned_doctor = models.ForeignKey(
+        StaffMember,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_care_incidents',
+        limit_choices_to={'position__icontains': 'doctor'},
     )
     reviewed_by = models.ForeignKey(
         StaffMember,

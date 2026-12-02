@@ -161,7 +161,7 @@ def sponsor_dashboard_context(request):
     active_section = request.GET.get('section', 'overview')
     if active_section == 'payments':
         active_section = 'monthly_payments'
-    if active_section not in {'overview', 'my_sponsorships', 'monthly_payments', 'additional_support'}:
+    if active_section not in {'overview', 'my_sponsorships', 'monthly_payments', 'additional_support', 'support'}:
         active_section = 'overview'
 
     nav_items = [
@@ -190,6 +190,7 @@ def sponsor_dashboard_context(request):
             ],
         },
         {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': '/accounts/sponsor/profile/'},
+        {'id': 'support', 'label': 'Contact Admin', 'icon': 'bi bi-life-preserver', 'url': reverse('support_ticket_list')},
     ]
 
     available_children = Child.objects.filter(sponsor_status='available').order_by('child_id')

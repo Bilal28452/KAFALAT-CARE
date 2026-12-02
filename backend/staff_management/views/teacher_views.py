@@ -8,8 +8,13 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from children.models import Attendance, EducationRecord, EducationResult
+from ..coverage import (
+    coverage_child_ids_for_staff,
+    education_records_for_teacher,
+)
 from ..access import get_active_staff_member, is_teacher
 from ..forms import TeacherAttendanceForm, TeacherEducationResultForm
+from ..models import StaffCoverage
 
 
 def teacher_shell_context(request, staff_member, active_section):
@@ -21,11 +26,16 @@ def teacher_shell_context(request, staff_member, active_section):
         'teacher_attendance': 'Attendance',
         'teacher_results': 'Results',
         'communications': 'Communications',
+        'support': 'Contact Admin',
     }
     page_title = page_titles[active_section]
 
     return {
         'staff_member': staff_member,
+        'temporary_coverage_child_ids': coverage_child_ids_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_TEACHER,
+        ),
         'nav_items': [
             {
                 'id': 'teacher_dashboard',
@@ -51,6 +61,24 @@ def teacher_shell_context(request, staff_member, active_section):
                 'icon': 'bi bi-award',
                 'url': reverse('teacher_results'),
             },
+            {
+                'id': 'support',
+                'label': 'Contact Admin',
+                'icon': 'bi bi-life-preserver',
+                'url': reverse('support_ticket_list'),
+            },
+            {
+                'id': 'staff_payroll',
+                'label': 'My Salary',
+                'icon': 'bi bi-cash-stack',
+                'url': reverse('staff_payroll'),
+            },
+            {
+                'id': 'staff_leaves',
+                'label': 'Leave Requests',
+                'icon': 'bi bi-envelope-paper',
+                'url': reverse('staff_leaves'),
+            },
         ],
         'active_section': active_section,
         'page_title': page_title,
@@ -69,7 +97,7 @@ def teacher_dashboard(request):
         messages.error(request, 'Only active teacher accounts can access this dashboard.')
         return redirect('index')
 
-    assigned_records = EducationRecord.objects.filter(class_teacher=staff_member)
+    assigned_records = education_records_for_teacher(staff_member)
     assigned_child_ids = assigned_records.values('child_id')
     teacher_results = EducationResult.objects.filter(
         teacher=staff_member,
@@ -94,9 +122,7 @@ def teacher_students(request):
         messages.error(request, 'Only active teacher accounts can access this page.')
         return redirect('index')
 
-    education_records = EducationRecord.objects.filter(
-        class_teacher=staff_member,
-    ).select_related('child').order_by('child__full_name')
+    education_records = education_records_for_teacher(staff_member).order_by('child__full_name')
 
     context = teacher_shell_context(request, staff_member, 'teacher_students')
     context.update({
@@ -113,11 +139,6 @@ def teacher_attendance(request):
         messages.error(request, 'Only active teacher accounts can access attendance.')
         return redirect('index')
 
-    education_records = list(
-        EducationRecord.objects.filter(class_teacher=staff_member)
-        .select_related('child')
-        .order_by('child__full_name')
-    )
     today = timezone.localdate()
     submitted_date = request.POST.get('date') if request.method == 'POST' else request.GET.get('date')
     selected_date = parse_date(submitted_date) if submitted_date else today
@@ -125,6 +146,10 @@ def teacher_attendance(request):
         messages.error(request, 'Choose a valid attendance date that is not in the future.')
         selected_date = today
 
+    education_records = list(
+        education_records_for_teacher(staff_member, selected_date)
+        .order_by('child__full_name')
+    )
 
     attendance_by_child = {
         attendance.child_id: attendance
@@ -193,7 +218,7 @@ def teacher_results(request):
 
     results = EducationResult.objects.filter(
         teacher=staff_member,
-        child__education_record__class_teacher=staff_member,
+        child_id__in=education_records_for_teacher(staff_member).values('child_id'),
     ).select_related('child', 'course').order_by('-created_at')
     context = teacher_shell_context(request, staff_member, 'teacher_results')
     context.update({
@@ -235,7 +260,7 @@ def teacher_result_update(request, pk):
         EducationResult.objects.select_related('child', 'course'),
         pk=pk,
         teacher=staff_member,
-        child__education_record__class_teacher=staff_member,
+        child_id__in=education_records_for_teacher(staff_member).values('child_id'),
     )
     if request.method == 'POST':
         form = TeacherEducationResultForm(request.POST, instance=result, staff_member=staff_member)

@@ -7,7 +7,8 @@ from datetime import datetime
 
 from accounts.views.auth_views import is_admin_user
 from accounts.dashboard import record_audit_log
-from ..models import StaffMember, StaffAttendance
+from ..coverage import sync_emergency_coverage
+from ..models import StaffCoverage, StaffMember, StaffAttendance
 
 
 @login_required(login_url='admin_login')
@@ -101,10 +102,11 @@ def staff_attendance(request):
         if department_filter:
             all_staff = all_staff.filter(department__icontains=department_filter)
             
+        unresolved_coverage_count = 0
         for staff in all_staff:
             status = request.POST.get(f'status_{staff.pk}')
             if status:
-                StaffAttendance.objects.update_or_create(
+                attendance, _ = StaffAttendance.objects.update_or_create(
                     staff=staff,
                     date=date_obj,
                     defaults={
@@ -113,7 +115,18 @@ def staff_attendance(request):
                         'remarks': request.POST.get(f'remarks_{staff.pk}', '')
                     }
                 )
-        messages.success(request, f'Attendance for {date_obj} saved successfully.')
+                if date_obj == today:
+                    open_count = sync_emergency_coverage(attendance, request.user)
+                    if status == 'leave':
+                        unresolved_coverage_count += open_count
+        if unresolved_coverage_count:
+            messages.warning(
+                request,
+                f'Attendance saved. {unresolved_coverage_count} child responsibility(ies) need cover. '
+                f'Review them in Staff Coverage.',
+            )
+        else:
+            messages.success(request, f'Attendance for {date_obj} saved successfully.')
         # Preserve filters after save
         return redirect(f'{request.path}?date={selected_date}&search={search_query}&department={department_filter}&attendance_status={status_filter}')
     
@@ -122,6 +135,10 @@ def staff_attendance(request):
     
     context = {
         'staff_list': staff_list,
+        'unresolved_coverage_count': StaffCoverage.objects.filter(
+            staff_attendance__date=date_obj,
+            status=StaffCoverage.STATUS_OPEN,
+        ).count(),
         'selected_date': selected_date,
         'search_query': search_query,
         'department_filter': department_filter,

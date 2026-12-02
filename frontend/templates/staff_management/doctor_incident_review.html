@@ -26,25 +26,37 @@
     <h3 class="dashboard-card-title">Reported Details</h3>
     <p class="dashboard-card-subtitle">Reported by {{ incident.reported_by.staff_id|default:"Staff" }} on {{ incident.created_at|date:"M d, Y H:i" }}</p>
   </div>
-  <div class="card-body">
-    <p><strong>Description:</strong> {{ incident.description }}</p>
-    <p class="mb-0"><strong>Immediate action:</strong> {{ incident.immediate_action|default:"Not specified" }}</p>
+  <div class="dashboard-card-body">
+    <div class="row g-3">
+      <div class="col-12">
+        <h4 class="h6 fw-semibold mb-1">Description</h4>
+        <p class="mb-0">{{ incident.description|linebreaksbr }}</p>
+      </div>
+      <div class="col-12">
+        <h4 class="h6 fw-semibold mb-1">Immediate action</h4>
+        <p class="mb-0">{{ incident.immediate_action|default:"Not specified"|linebreaksbr }}</p>
+      </div>
+    </div>
   </div>
 </section>
 
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><h3 class="dashboard-card-title">Review</h3></div>
-  <div class="card-body">
+  <div class="dashboard-card-body">
     <form method="post">
       {% csrf_token %}
-      {% for field in form %}
-      <div class="mb-3">
-        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
-        {{ field }}
-        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}
+      <div class="row g-3">
+        {% for field in form %}
+        <div class="{% if field.name == 'status' %}col-md-6{% else %}col-12{% endif %}">
+          <label for="{{ field.id_for_label }}" class="form-label fw-semibold">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
-      <button type="submit" class="btn btn-success"><i class="bi bi-check-circle me-1"></i> Save Review</button>
+      <div class="d-flex flex-wrap gap-2 pt-2">
+        <button type="submit" class="btn btn-success"><i class="bi bi-check-circle me-1"></i> Save Review</button>
+      </div>
     </form>
   </div>
 </section>

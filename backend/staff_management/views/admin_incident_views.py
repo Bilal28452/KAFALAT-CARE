@@ -7,7 +7,7 @@ from accounts.dashboard import record_audit_log
 from accounts.views.auth_views import is_admin_user
 from sponsorships.notifications import notify_users
 
-from ..forms import DoctorIncidentReviewForm
+from ..forms import AdminCareIncidentReviewForm
 from ..models import CareIncident
 
 
@@ -19,6 +19,7 @@ def admin_care_incidents(request):
 
     incidents = CareIncident.objects.select_related(
         'child',
+        'assigned_doctor__user',
         'reported_by__user',
         'reviewed_by__user',
     ).order_by('-created_at', '-pk')
@@ -46,20 +47,48 @@ def admin_care_incident_review(request, pk):
         return redirect('index')
 
     incident = get_object_or_404(
-        CareIncident.objects.select_related('child', 'reported_by__user'),
+        CareIncident.objects.select_related(
+            'child',
+            'assigned_doctor__user',
+            'reported_by__user',
+        ),
         pk=pk,
     )
     if request.method == 'POST':
-        form = DoctorIncidentReviewForm(request.POST, instance=incident)
+        previous_assigned_doctor = incident.assigned_doctor
+        form = AdminCareIncidentReviewForm(request.POST, instance=incident)
         if form.is_valid():
             incident = form.save()
+            reassigned = previous_assigned_doctor != incident.assigned_doctor
             record_audit_log(
                 request,
                 action='UPDATE',
                 module='Care Incidents',
                 record_id=str(incident.pk),
-                details=f'Admin reviewed a care incident for: {incident.child.full_name}',
+                details=(
+                    f'Admin reviewed a care incident for: {incident.child.full_name}'
+                    + (
+                        f'; reassigned to {incident.assigned_doctor.staff_id if incident.assigned_doctor else "unassigned"}'
+                        if reassigned else ''
+                    )
+                ),
             )
+            if reassigned and previous_assigned_doctor and previous_assigned_doctor.user_id:
+                notify_users(
+                    [previous_assigned_doctor.user],
+                    'Care incident reassigned',
+                    f'The incident for {incident.child.full_name} was reassigned by an administrator. '
+                    'You are no longer the assigned doctor for this report.',
+                    reverse('admin_care_incident_review', args=[incident.pk]),
+                )
+            if reassigned and incident.assigned_doctor and incident.assigned_doctor.user_id:
+                notify_users(
+                    [incident.assigned_doctor.user],
+                    'Care incident assigned to you',
+                    f'An administrator assigned the care incident for {incident.child.full_name} to you. '
+                    'Sign in to review the report.',
+                    reverse('doctor_incident_review', args=[incident.pk]),
+                )
             if incident.reported_by and incident.reported_by.user_id:
                 notify_users(
                     [incident.reported_by.user],
@@ -71,7 +100,7 @@ def admin_care_incident_review(request, pk):
             messages.success(request, 'Care incident review saved.')
             return redirect('admin_care_incidents')
     else:
-        form = DoctorIncidentReviewForm(instance=incident)
+        form = AdminCareIncidentReviewForm(instance=incident)
 
     from accounts.views.dashboard_views import dashboard_context
 

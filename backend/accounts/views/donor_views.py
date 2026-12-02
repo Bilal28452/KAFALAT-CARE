@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.middleware.csrf import get_token
 
 from accounts.dashboard import record_audit_log
-from accounts.forms import AdminLoginForm, AdminSignupForm
+from accounts.forms import AdminSignupForm
 from accounts.models import AccountProfile
 from donations.forms import DonorDonationForm
 from donations.models import Donation
@@ -45,33 +45,10 @@ def donor_signup(request):
     })
 
 
-@never_cache
-def donor_login(request):
-    get_token(request)
-    if request.method == 'POST':
-        data = request.POST.copy()
-        data['role'] = AccountProfile.ROLE_DONOR
-        form = AdminLoginForm(request, data)
-        if form.is_valid():
-            login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
-            if not form.cleaned_data.get('remember'):
-                request.session.set_expiry(0)
-            messages.success(request, 'Signed in successfully.')
-            return redirect('donor_dashboard')
-        messages.error(request, 'Invalid login credentials.')
-    else:
-        form = AdminLoginForm(initial={'role': AccountProfile.ROLE_DONOR})
-
-    return render(request, 'accounts/donor_login.html', {
-        'form': form,
-        'selected_role': AccountProfile.ROLE_DONOR,
-    })
-
-
 def donor_logout(request):
     logout(request)
     messages.success(request, 'Signed out successfully.')
-    return redirect('login')
+    return redirect('/accounts/admin_login/?role=donor')
 
 
 def donor_dashboard_context(request):
@@ -94,9 +71,10 @@ def donor_dashboard_context(request):
         {'id': 'receipts', 'label': 'Receipts', 'icon': 'bi bi-receipt', 'url': '/accounts/donor/dashboard/?section=receipts'},
         {'id': 'impact', 'label': 'Impact', 'icon': 'bi bi-heart-pulse', 'url': '/accounts/donor/dashboard/?section=impact'},
         {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': '/accounts/donor/profile/'},
+        {'id': 'support', 'label': 'Contact Admin', 'icon': 'bi bi-life-preserver', 'url': reverse('support_ticket_list')},
     ]
     active_section = request.GET.get('section', 'overview')
-    if active_section not in {'overview', 'donations', 'receipts', 'impact'}:
+    if active_section not in {'overview', 'donations', 'receipts', 'impact', 'support'}:
         active_section = 'overview'
 
     return {
@@ -120,7 +98,7 @@ def donor_dashboard_context(request):
     }
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_dashboard(request):
     if not is_donor_user(request.user):
         messages.error(request, 'Only donor accounts can access the donor dashboard.')
@@ -129,7 +107,7 @@ def donor_dashboard(request):
     return render(request, 'accounts/donor_dashboard.html', donor_dashboard_context(request))
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_donation_create(request):
     if not is_donor_user(request.user):
         messages.error(request, 'Only donor accounts can submit donations.')
@@ -167,7 +145,7 @@ def donor_donation_create(request):
     })
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_donation_list(request):
     if not is_donor_user(request.user):
         return redirect('index')
@@ -177,7 +155,7 @@ def donor_donation_list(request):
     return render(request, 'accounts/donor_donation_list.html', context)
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_donation_detail(request, pk):
     if not is_donor_user(request.user):
         return redirect('index')
@@ -195,7 +173,7 @@ def donor_donation_detail(request, pk):
     return render(request, 'accounts/donor_donation_detail.html', context)
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_profile(request):
     if not is_donor_user(request.user):
         return redirect('index')
@@ -217,7 +195,7 @@ def donor_profile(request):
     return render(request, 'accounts/donor_profile.html', context)
 
 
-@login_required(login_url='donor_login')
+@login_required(login_url='/accounts/admin_login/?role=donor')
 def donor_change_password(request):
     if not is_donor_user(request.user):
         return redirect('index')

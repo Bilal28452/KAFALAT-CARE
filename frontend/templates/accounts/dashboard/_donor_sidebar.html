@@ -8,7 +8,7 @@
     {% for item in nav_items %}
     <li>
       <a href="{{ item.url }}" class="sidebar-link d-block p-2 {% if active_section == item.id %}active{% endif %}">
-        <i class="{{ item.icon }}"></i> {{ item.label }}
+        <i class="{{ item.icon }}"></i> {{ item.label }}{% if item.id == "support" and support_unread_count %}<span class="badge rounded-pill bg-danger ms-2" aria-label="{{ support_unread_count }} unread support messages">{{ support_unread_count }}</span>{% endif %}
       </a>
     </li>
     {% endfor %}

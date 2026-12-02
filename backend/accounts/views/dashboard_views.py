@@ -18,6 +18,9 @@ from ..models import AccountProfile
 
 def determine_active_section(request):
     path = request.path
+
+    if path.startswith('/support/admin/'):
+        return 'support'
     
     # Staff paths FIRST (to avoid conflicts with children)
     if path.startswith('/staff/attendance') or path.startswith('/staff_management/attendance'):
@@ -96,8 +99,8 @@ def dashboard_context(request):
         'stats': [
             {'label': 'Total Children', 'value': child_stats['total_children'], 'change': f"{child_stats['sponsored_children']} sponsored", 'change_icon': 'bi bi-heart', 'icon': 'bi bi-people-fill', 'icon_class': 'icon-emerald'},
             {'label': 'Active Staff', 'value': staff_stats['active_staff'], 'change': 'From staff database', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-person-badge', 'icon_class': 'icon-blue'},
-            {'label': 'Monthly Donations', 'value': f"PKR {donation_stats['monthly_donations']:,.0f}", 'change': 'Current month', 'change_icon': 'bi bi-cash-coin', 'icon': 'bi bi-gift', 'icon_class': 'icon-gold'},
-            {'label': 'Monthly Sponsor Payments', 'value': f"PKR {payment_stats['monthly_sponsorship_payments']:,.0f}", 'change': 'Verified payments this month', 'change_icon': 'bi bi-shield-check', 'icon': 'bi bi-credit-card', 'icon_class': 'icon-blue'},
+            {'label': 'Donations (Last 30 Days)', 'value': f"PKR {donation_stats['last_30_days_donations']:,.0f}", 'change': 'Completed donations', 'change_icon': 'bi bi-cash-coin', 'icon': 'bi bi-gift', 'icon_class': 'icon-gold'},
+            {'label': 'Sponsor Payments (Last 30 Days)', 'value': f"PKR {payment_stats['last_30_days_sponsorship_payments']:,.0f}", 'change': 'Verified payments', 'change_icon': 'bi bi-shield-check', 'icon': 'bi bi-credit-card', 'icon_class': 'icon-blue'},
             {'label': 'Active Sponsors', 'value': sponsorship_stats['active_sponsors'], 'change': 'Active sponsorships', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-heart', 'icon_class': 'icon-green'},
             {'label': 'Health Alerts', 'value': child_stats['health_alerts'], 'change': 'Require attention', 'change_icon': 'bi bi-exclamation-triangle', 'icon': 'bi bi-heart-pulse', 'icon_class': 'icon-danger'},
         ],

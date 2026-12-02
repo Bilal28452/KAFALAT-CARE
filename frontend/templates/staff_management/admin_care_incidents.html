@@ -41,20 +41,21 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Child</th><th>Incident</th><th>Severity</th><th>Reported by</th><th>Reported</th><th>Status</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Child</th><th>Incident</th><th>Severity</th><th>Assigned doctor</th><th>Reported by</th><th>Reported</th><th>Status</th><th></th></tr></thead>
       <tbody>
         {% for incident in incidents %}
         <tr id="incident-{{ incident.pk }}">
           <td><strong>{{ incident.child.full_name }}</strong><div class="small text-muted">{{ incident.child.child_id }}</div></td>
           <td><div>{{ incident.get_category_display }}</div><div class="small text-muted">{{ incident.description|truncatechars:90 }}</div></td>
           <td><span class="badge {% if incident.severity == 'urgent' %}bg-danger{% elif incident.severity == 'high' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">{{ incident.get_severity_display }}</span></td>
+          <td>{% if incident.assigned_doctor %}{{ incident.assigned_doctor.user.get_full_name|default:incident.assigned_doctor.staff_id }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>
           <td>{{ incident.reported_by.user.get_full_name|default:incident.reported_by.staff_id|default:"Caretaker" }}</td>
           <td>{{ incident.created_at|date:"M d, Y g:i a" }}</td>
-          <td><span class="badge {% if incident.status == 'resolved' %}bg-success{% elif incident.status == 'reviewed' %}bg-primary{% else %}bg-danger{% endif %}">{{ incident.get_status_display }}</span></td>
+          <td><span class="badge {% if incident.status == 'resolved' %}bg-success{% elif incident.status == 'reviewed' %}bg-primary{% elif incident.status == 'withdrawn' %}bg-secondary{% else %}bg-danger{% endif %}">{{ incident.get_status_display }}</span></td>
           <td><a class="btn btn-sm btn-outline-success" href="{% url 'admin_care_incident_review' incident.pk %}">Review</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">No care incidents have been reported.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">No care incidents have been reported.</td></tr>
         {% endfor %}
       </tbody>
     </table>

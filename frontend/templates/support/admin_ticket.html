@@ -1,0 +1,86 @@
+{% extends "core/base.html" %}
+{% block title %}Support Ticket - KafalatCare{% endblock %}
+{% block sidebar %}{% include "support/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "support/_topbar.html" %}{% endblock %}
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Support Inbox · {{ ticket.get_requester_role_display }}</div>
+    <h1 class="dashboard-title">{{ ticket.subject }}</h1>
+    <p class="dashboard-subtitle">{{ ticket.category_label }} · Opened {{ ticket.created_at|date:"M d, Y g:i a" }}</p>
+  </div>
+  <a href="{% url 'support_admin_inbox' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Back to Inbox</a>
+</section>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <section class="dashboard-card border-0 h-100">
+      <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-person-circle"></i> Sender</h2></div>
+      <div class="dashboard-card-body">
+        <div class="row g-3">
+          <div class="col-md-6"><div class="small text-muted">Name</div><strong>{{ ticket.requester.get_full_name|default:ticket.requester.username }}</strong></div>
+          <div class="col-md-6"><div class="small text-muted">Role</div><strong>{{ ticket.get_requester_role_display }}</strong></div>
+          <div class="col-md-6"><div class="small text-muted">Email</div><strong>{{ ticket.requester.email|default:"Not provided" }}</strong></div>
+          {% if staff_member %}<div class="col-md-6"><div class="small text-muted">Staff ID</div><strong>{{ staff_member.staff_id }}</strong></div>{% endif %}
+          {% if ticket.related_donation %}<div class="col-md-6"><div class="small text-muted">Linked donation</div><strong>#{{ ticket.related_donation.pk }} · {{ ticket.related_donation.amount }} {{ ticket.related_donation.currency|default:"PKR" }} · {{ ticket.related_donation.get_status_display }}</strong></div>{% endif %}
+          {% if ticket.related_sponsorship %}<div class="col-md-6"><div class="small text-muted">Linked sponsorship</div><strong>#{{ ticket.related_sponsorship.pk }} · {% if ticket.related_sponsorship.child %}{{ ticket.related_sponsorship.child.full_name }}{% else %}Sponsorship{% endif %} · {{ ticket.related_sponsorship.get_status_display }}</strong></div>{% endif %}
+          {% if ticket.urgent_flag %}<div class="col-12"><span class="badge text-bg-warning">User flagged this ticket urgent</span></div>{% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="dashboard-card border-0 h-100">
+      <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-sliders"></i> Ticket Management</h2></div>
+      <div class="dashboard-card-body">
+        <form method="post" novalidate>
+          {% csrf_token %}<input type="hidden" name="action" value="update">
+          {% if ticket_form.non_field_errors %}<div class="alert alert-danger">{{ ticket_form.non_field_errors }}</div>{% endif %}
+          {% for field in ticket_form %}
+          <div class="mb-3"><label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}</div>
+          {% endfor %}
+          <button type="submit" class="btn btn-outline-success">Save Ticket Details</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-chat-square-text"></i> Conversation and Admin Notes</h2></div>
+  <div class="list-group list-group-flush">
+    {% for message in conversation_messages %}
+    <article class="list-group-item py-3 {% if message.is_internal_note %}list-group-item-warning{% endif %}">
+      <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+        <strong>{% if message.is_internal_note %}Internal note · {% endif %}{{ message.sender.get_full_name|default:message.sender.username }}</strong>
+        <time class="text-muted small">{{ message.created_at|date:"M d, Y g:i a" }}</time>
+      </div>
+      <div class="text-break">{{ message.body|linebreaksbr }}</div>
+    </article>
+    {% empty %}
+    <div class="list-group-item text-muted">No messages yet.</div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title">Reply or Add an Internal Note</h2></div>
+  <div class="dashboard-card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}<input type="hidden" name="action" value="message">
+      {% if message_form.non_field_errors %}<div class="alert alert-danger">{{ message_form.non_field_errors }}</div>{% endif %}
+      {% for field in message_form %}
+      <div class="mb-3">
+        {% if field.name == 'is_internal_note' %}
+        <div class="form-check">{{ field }}<label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+        {% else %}
+        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% endif %}
+        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-success"><i class="bi bi-send me-1"></i> Send</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

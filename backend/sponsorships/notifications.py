@@ -24,7 +24,7 @@ def _send_notification_email(recipient_id, recipient_email, title, body):
         logger.exception('Could not send sponsorship notification email to user %s.', recipient_id)
 
 
-def notify_users(recipients, title, body, url=''):
+def notify_users(recipients, title, body, url='', *, send_email=True):
     unique_recipients = {user.pk: user for user in recipients if user and user.pk}
     for recipient in unique_recipients.values():
         Notification.objects.create(
@@ -33,7 +33,7 @@ def notify_users(recipients, title, body, url=''):
             body=body,
             url=url,
         )
-        if not recipient.email:
+        if not send_email or not recipient.email:
             continue
         transaction.on_commit(
             lambda recipient_id=recipient.pk, recipient_email=recipient.email:

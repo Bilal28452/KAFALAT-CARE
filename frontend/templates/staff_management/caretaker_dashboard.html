@@ -92,7 +92,7 @@
         {% for child in children %}
         <tr>
           <td>{{ child.child_id }}</td>
-          <td>{{ child.full_name }}</td>
+          <td>{{ child.full_name }}{% if child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ child.today_meal_count }}</td>
           <td><div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'caretaker_meal_log' child.pk %}" class="btn btn-outline-success btn-sm">Log Meals</a>
@@ -112,7 +112,7 @@
   <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
       <h3 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> Recent Incident Reports</h3>
-      <p class="dashboard-card-subtitle">Reports alert the assigned doctor immediately; high and urgent cases are also sent to administration.</p>
+      <p class="dashboard-card-subtitle">Reports alert the assigned or covering doctor immediately; high and urgent cases are also sent to administration.</p>
     </div>
     <a href="{% url 'caretaker_incidents' %}" class="btn btn-outline-secondary btn-sm">View All</a>
   </div>

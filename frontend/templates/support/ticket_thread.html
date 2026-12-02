@@ -1,0 +1,84 @@
+{% extends "core/base.html" %}
+{% block title %}{{ ticket.subject }} - Contact Admin{% endblock %}
+{% block sidebar %}{% include "support/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "support/_topbar.html" %}{% endblock %}
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Support Ticket</div>
+    <h1 class="dashboard-title">{{ ticket.subject }}</h1>
+    <p class="dashboard-subtitle">{{ ticket.category_label }} · Opened {{ ticket.created_at|date:"M d, Y g:i a" }}</p>
+  </div>
+  <a href="{% url 'support_ticket_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> My Tickets</a>
+</section>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h2 class="dashboard-card-title"><i class="bi bi-chat-square-text"></i> Conversation</h2>
+    <div class="d-flex gap-2 align-items-center">
+      {% if ticket.status == "closed" %}
+        <span class="badge text-bg-secondary">Closed</span>
+      {% elif ticket.status == "waiting_user" %}
+        <span class="badge text-bg-success">Admin replied</span>
+      {% else %}
+        <span class="badge text-bg-primary">Waiting for admin</span>
+      {% endif %}
+      {% if ticket.urgent_flag %}<span class="badge text-bg-warning">Urgent flag submitted</span>{% endif %}
+    </div>
+  </div>
+  <div class="list-group list-group-flush">
+    {% for message in conversation_messages %}
+    <article class="list-group-item py-3">
+      <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+        <strong>{% if message.sender_id == request.user.pk %}You{% else %}Admin team{% endif %}</strong>
+        <time class="text-muted small">{{ message.created_at|date:"M d, Y g:i a" }}</time>
+      </div>
+      <div class="text-break">{{ message.body|linebreaksbr }}</div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+{% if reply_error %}<div class="alert alert-danger" role="alert">{{ reply_error }}</div>{% endif %}
+{% if ticket.status == "closed" %}
+  {% if reply_window_expired %}
+  <div class="alert alert-secondary" role="status">This ticket has been closed for more than 14 days and can no longer receive replies.</div>
+  {% else %}
+  <div class="alert alert-info" role="status">This ticket is closed. Reply within 14 days to reopen it.</div>
+  {% endif %}
+{% endif %}
+
+{% if ticket.status != "closed" or not reply_window_expired %}
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header"><h2 class="dashboard-card-title">Reply to Admin</h2></div>
+  <div class="dashboard-card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% for field in reply_form %}
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors.0 }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <button class="btn btn-success" type="submit"><i class="bi bi-send me-1"></i> Send Reply</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if ticket.status != "closed" %}
+<section class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+  <form method="post" class="d-flex align-items-center gap-2">
+    {% csrf_token %}
+    {{ urgency_form.urgent_flag }}
+    <label class="form-check-label" for="{{ urgency_form.urgent_flag.id_for_label }}">{{ urgency_form.urgent_flag.label }}</label>
+    <button class="btn btn-sm btn-outline-warning" type="submit" name="action" value="urgency">Update flag</button>
+  </form>
+  <form method="post" action="{% url 'support_ticket_close' ticket.pk %}">
+    {% csrf_token %}
+    <button class="btn btn-outline-secondary" type="submit">Close Ticket</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

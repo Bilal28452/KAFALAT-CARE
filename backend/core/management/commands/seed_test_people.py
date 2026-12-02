@@ -162,7 +162,10 @@ class Command(BaseCommand):
             doctor = doctors[(index - 1) % len(doctors)]
             if created:
                 child.caretakers.add(caretaker)
-                child.doctors.add(doctor)
+            child.doctors.add(doctor)
+            if not child.primary_doctor_id:
+                child.primary_doctor = doctor
+                child.save(update_fields=['primary_doctor'])
 
             grade = grades[(index - 1) % len(grades)]
             grade_number = int(grade.removeprefix('class_'))

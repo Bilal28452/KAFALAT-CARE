@@ -68,7 +68,7 @@
         {% for patient in patients %}
         <tr>
           <td>{{ patient.child_id }}</td>
-          <td>{{ patient.full_name }}</td>
+          <td>{{ patient.full_name }}{% if patient.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ patient.get_health_status_display }}</td>
           <td>{{ patient.health_record_count }}</td>
           <td><a class="btn btn-outline-success btn-sm" href="{% url 'doctor_patient_detail' patient.pk %}">View health record</a></td>
@@ -85,7 +85,7 @@
   <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
       <h3 class="dashboard-card-title"><i class="bi bi-exclamation-triangle"></i> Care Taker Reports</h3>
-      <p class="dashboard-card-subtitle">Incident reports submitted for patients assigned to you.</p>
+      <p class="dashboard-card-subtitle">Incident reports currently assigned to you for review.</p>
     </div>
     <a href="{% url 'doctor_incidents' %}" class="btn btn-outline-secondary btn-sm">Review Incidents</a>
   </div>

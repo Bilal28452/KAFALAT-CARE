@@ -147,6 +147,12 @@
               {% if form.needs_summary.errors %}<div class="invalid-feedback d-block">{{ form.needs_summary.errors.0 }}</div>{% endif %}
             </div>
             <div class="mb-3">
+              <label for="{{ form.primary_doctor.id_for_label }}" class="form-label">{{ form.primary_doctor.label }}</label>
+              {{ form.primary_doctor }}
+              <div class="form-text">This doctor receives and reviews new care incident alerts for the child. You can change the assignment at any time.</div>
+              {% if form.primary_doctor.errors %}<div class="invalid-feedback d-block">{{ form.primary_doctor.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="mb-3">
               <label for="{{ form.doctors.id_for_label }}" class="form-label">{{ form.doctors.label }}</label>
               {{ form.doctors }}
               <div class="form-text">Select active doctor accounts responsible for this child's medical care. Use Ctrl (Windows) or Command (Mac) to select multiple doctors.</div>

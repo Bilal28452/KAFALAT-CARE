@@ -39,7 +39,10 @@ class UnifiedLogoutTests(TestCase):
 
             response = self.client.get(reverse(route_name))
 
-            self.assertRedirects(response, reverse('login'))
+            expected_login = reverse('login')
+            if role == AccountProfile.ROLE_DONOR:
+                expected_login = f"{reverse('admin_login')}?role=donor"
+            self.assertRedirects(response, expected_login)
             self.assertNotIn(SESSION_KEY, self.client.session)
 
         login_page = self.client.get(reverse('login'))
@@ -49,6 +52,11 @@ class UnifiedLogoutTests(TestCase):
 
 
 class AccountNavigationTests(TestCase):
+    def test_donor_portal_link_uses_the_shared_login(self):
+        response = self.client.get(reverse('index'))
+
+        self.assertContains(response, f'href="{reverse("admin_login")}?role=donor"')
+
     def test_password_reset_link_opens_a_working_form(self):
         response = self.client.get(reverse('password_reset'))
 
@@ -92,8 +100,14 @@ class RememberMeTests(TestCase):
     login_routes = (
         (AccountProfile.ROLE_ADMIN, 'login'),
         (AccountProfile.ROLE_SPONSOR, 'sponsor_login'),
-        (AccountProfile.ROLE_DONOR, 'donor_login'),
+        (AccountProfile.ROLE_DONOR, 'admin_login'),
     )
+
+    def _login_url(self, role, route_name):
+        url = reverse(route_name)
+        if role == AccountProfile.ROLE_DONOR:
+            return f'{url}?role=donor'
+        return url
 
     def _create_user(self, role, index):
         user = get_user_model().objects.create_user(
@@ -107,7 +121,7 @@ class RememberMeTests(TestCase):
     def test_checked_remember_me_keeps_session_persistent(self):
         for index, (role, route_name) in enumerate(self.login_routes):
             user = self._create_user(role, index)
-            response = self.client.post(reverse(route_name), {
+            response = self.client.post(self._login_url(role, route_name), {
                 'email': user.email,
                 'password': 'Strong-test-password-2026!',
                 'role': role,
@@ -125,7 +139,7 @@ class RememberMeTests(TestCase):
     def test_unchecked_remember_me_expires_at_browser_close(self):
         for index, (role, route_name) in enumerate(self.login_routes):
             user = self._create_user(role, index)
-            response = self.client.post(reverse(route_name), {
+            response = self.client.post(self._login_url(role, route_name), {
                 'email': user.email,
                 'password': 'Strong-test-password-2026!',
                 'role': role,
@@ -134,3 +148,18 @@ class RememberMeTests(TestCase):
             self.assertEqual(response.status_code, 302)
             self.assertTrue(self.client.session.get_expire_at_browser_close())
             self.client.logout()
+
+    def test_legacy_donor_login_url_redirects_to_shared_role_login(self):
+        response = self.client.get(reverse('donor_login_legacy'))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('admin_login')}?role=donor",
+            fetch_redirect_response=False,
+        )
+
+    def test_shared_login_page_uses_donor_role_from_query_string(self):
+        response = self.client.get(reverse('admin_login'), {'role': 'donor'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['selected_role'], AccountProfile.ROLE_DONOR)
