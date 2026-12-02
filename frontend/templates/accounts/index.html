@@ -14,6 +14,7 @@
 
   <!-- MOBILE MENU -->
   <div class="mobile-menu" id="mobileMenu">
+    <a href="{% url 'child_portal_login' %}" class="mobile-student-link" onclick="toggleMenu()">Student Portal</a>
     <button class="close-btn" onclick="toggleMenu()">✕</button>
     <a href="#about" onclick="toggleMenu()">About</a>
     <a href="#features" onclick="toggleMenu()">Features</a>
@@ -34,6 +35,7 @@
       <a href="#features">Features</a>
       <a href="#sponsor">Sponsorship</a>
       <a href="#portals">Portals</a>
+      <a href="{% url 'child_portal_login' %}" class="nav-student-link"><span aria-hidden="true">◆</span> Student Portal</a>
     </div>
     <div class="nav-cta">
       <a href="/accounts/admin_login/" class="btn-nav-login">Login</a>
@@ -414,6 +416,7 @@
           <h4>Donor Login</h4>
           <p>Donations &amp; impact stats</p>
         </a>
+
       </div>
 
       <div class="login-divider reveal">

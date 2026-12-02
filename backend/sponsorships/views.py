@@ -876,10 +876,28 @@ def sponsorship_message_thread(request, conversation_id):
 
 @login_required(login_url='login')
 def notification_list(request):
+    profile = getattr(request.user, 'account_profile', None)
     notifications = Notification.objects.filter(recipient=request.user)
     page_obj = Paginator(notifications, 30).get_page(request.GET.get('page'))
     context = _communication_page_context(request, 'Notifications')
     context['page_obj'] = page_obj
+    if profile and profile.role == AccountProfile.ROLE_CHILD:
+        from accounts.views.child_portal_views import child_notification_portal_url, child_portal_nav_items
+        from children.models import Child
+
+        child = Child.objects.filter(portal_user=request.user).first()
+        child_name = child.full_name if child else request.user.get_full_name() or request.user.username
+        context.update({
+            'show_dashboard_nav': True,
+            'nav_items': child_portal_nav_items(),
+            'active_section': 'notifications',
+            'active_nav_item': {'id': 'notifications', 'label': 'Notifications'},
+            'admin_name': child_name,
+            'admin_role': 'Child Portal',
+            'user_initials': ''.join(part[0] for part in child_name.split()[:2]).upper() or 'ST',
+        })
+        for notification in page_obj.object_list:
+            notification.child_portal_url = child_notification_portal_url(notification)
     return render(request, 'sponsorships/notification_list.html', context)
 
 
@@ -890,4 +908,7 @@ def notification_mark_read(request, pk):
     if notification.read_at is None:
         notification.read_at = timezone.now()
         notification.save(update_fields=['read_at'])
+    profile = getattr(request.user, 'account_profile', None)
+    if profile and profile.role == AccountProfile.ROLE_CHILD:
+        return redirect('notification_list')
     return redirect('notification_list')

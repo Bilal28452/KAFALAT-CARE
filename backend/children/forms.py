@@ -1,10 +1,34 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
+from accounts.models import AccountProfile
 from .models import Child, HealthRecord, EducationRecord, Course, EducationResult
 
 
 class ChildForm(forms.ModelForm):
     """Form for creating and updating Child records"""
+
+    create_portal_account = forms.BooleanField(
+        required=False,
+        label='Create a new portal login for this child',
+    )
+    portal_username = forms.CharField(max_length=150, required=False, label='Login username')
+    portal_email = forms.EmailField(max_length=254, required=False, label='Login email')
+    portal_password = forms.CharField(
+        required=False,
+        strip=False,
+        label='Login password',
+        widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+    )
+    portal_password_confirm = forms.CharField(
+        required=False,
+        strip=False,
+        label='Confirm login password',
+        widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+    )
 
     support_needs = forms.MultipleChoiceField(
         choices=Child.SUPPORT_NEED_CHOICES,
@@ -17,6 +41,7 @@ class ChildForm(forms.ModelForm):
         model = Child
         fields = [
             'child_id', 'full_name', 'photo', 'date_of_birth', 'gender',
+            'portal_user',
             'health_status', 'priority_level', 'support_needs', 'needs_summary',
             'monthly_support_need', 'education_level', 'sponsor_status',
             'emergency_contact', 'admission_date', 'primary_doctor', 'doctors', 'caretakers',
@@ -101,6 +126,19 @@ class ChildForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['portal_user'].queryset = get_user_model().objects.filter(
+            account_profile__role=AccountProfile.ROLE_CHILD,
+        ).filter(
+            Q(child_portal_profile__isnull=True)
+            | Q(pk=self.instance.portal_user_id if self.instance.pk else None),
+        ).order_by('username')
+        self.fields['portal_user'].required = False
+        self.fields['portal_user'].label = 'Child Portal Account'
+        self.fields['portal_user'].help_text = 'Select a Child-role account to let it sign in and view this child’s school information.'
+        self.fields['portal_user'].widget.attrs.update({'class': 'form-select'})
+        self.fields['create_portal_account'].widget.attrs.update({'class': 'form-check-input'})
+        for field_name in ('portal_username', 'portal_email', 'portal_password', 'portal_password_confirm'):
+            self.fields[field_name].widget.attrs.update({'class': 'form-control'})
         from staff_management.models import StaffMember
         self.fields['doctors'].queryset = StaffMember.objects.filter(
             position__icontains='doctor',
@@ -136,6 +174,65 @@ class ChildForm(forms.ModelForm):
                 if Child.objects.filter(child_id=child_id).exists():
                     raise forms.ValidationError('A child with this ID already exists.')
         return child_id
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get('create_portal_account'):
+            return cleaned_data
+
+        if cleaned_data.get('portal_user'):
+            self.add_error('portal_user', 'Choose an existing account or create a new one, not both.')
+        username = (cleaned_data.get('portal_username') or '').strip()
+        email = (cleaned_data.get('portal_email') or '').strip().lower()
+        password = cleaned_data.get('portal_password') or ''
+        confirmation = cleaned_data.get('portal_password_confirm') or ''
+        User = get_user_model()
+
+        if not username:
+            self.add_error('portal_username', 'Enter a login username.')
+        elif User.objects.filter(username__iexact=username).exists():
+            self.add_error('portal_username', 'This username is already in use.')
+        if not email:
+            self.add_error('portal_email', 'Enter a login email address.')
+        elif User.objects.filter(email__iexact=email).exists():
+            self.add_error('portal_email', 'An account with this email already exists.')
+        if not password:
+            self.add_error('portal_password', 'Enter a login password.')
+        elif password != confirmation:
+            self.add_error('portal_password_confirm', 'The passwords do not match.')
+        elif username and email:
+            candidate = User(username=username, email=email, first_name=cleaned_data.get('full_name', ''))
+            try:
+                validate_password(password, user=candidate)
+            except ValidationError as error:
+                self.add_error('portal_password', error)
+
+        cleaned_data['portal_username'] = username
+        cleaned_data['portal_email'] = email
+        return cleaned_data
+
+    def save(self, commit=True):
+        child = super().save(commit=False)
+        if not commit:
+            return child
+
+        with transaction.atomic():
+            if self.cleaned_data.get('create_portal_account'):
+                User = get_user_model()
+                portal_user = User.objects.create_user(
+                    username=self.cleaned_data['portal_username'],
+                    email=self.cleaned_data['portal_email'],
+                    password=self.cleaned_data['portal_password'],
+                    first_name=child.full_name,
+                )
+                AccountProfile.objects.create(
+                    user=portal_user,
+                    role=AccountProfile.ROLE_CHILD,
+                )
+                child.portal_user = portal_user
+            child.save()
+            self.save_m2m()
+        return child
 
 
 class HealthRecordForm(forms.ModelForm):

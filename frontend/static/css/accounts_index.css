@@ -127,6 +127,27 @@ nav.scrolled {
     color: var(--emerald);
 }
 
+.nav-links .nav-student-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    border: 1px solid rgba(13, 107, 82, 0.28);
+    border-radius: 7px;
+    background: rgba(13, 107, 82, 0.06);
+    color: var(--emerald);
+    font-weight: 700;
+}
+
+.nav-links .nav-student-link:hover {
+    background: rgba(13, 107, 82, 0.12);
+}
+
+.nav-student-link span {
+    color: var(--gold);
+    font-size: 0.65rem;
+}
+
 .nav-cta {
     display: flex;
     align-items: center;
@@ -1418,6 +1439,17 @@ footer {
     color: var(--white);
     text-decoration: none;
     font-family: 'Cormorant Garamond', serif;
+}
+
+.mobile-menu .mobile-student-link {
+    padding: 12px 28px;
+    border: 1px solid rgba(200, 147, 58, 0.55);
+    border-radius: 10px;
+    background: rgba(200, 147, 58, 0.12);
+    color: var(--gold-lt);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
 }
 
 .mobile-menu .close-btn {

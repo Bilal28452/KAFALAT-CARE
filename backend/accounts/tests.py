@@ -9,6 +9,8 @@ from django.template.loader import get_template
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
+from children.models import Child
+
 from .models import AccountProfile
 
 
@@ -62,6 +64,82 @@ class AccountNavigationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="email"')
+
+
+class ChildPortalTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='child-portal-user',
+            email='child-portal@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=self.user, role=AccountProfile.ROLE_CHILD)
+        Child.objects.create(
+            child_id='CHILD-PORTAL-1',
+            full_name='Portal Student',
+            portal_user=self.user,
+        )
+        self.client.force_login(self.user)
+
+    def test_child_portal_does_not_offer_messages(self):
+        response = self.client.get(
+            reverse('child_portal_dashboard'),
+            {'section': 'messages'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['active_section'], 'overview')
+        self.assertNotContains(response, 'Messages')
+        self.assertNotIn(
+            'messages',
+            [item['id'] for item in response.context['nav_items']],
+        )
+
+        notifications = self.client.get(reverse('notification_list'))
+        self.assertContains(notifications, 'Child Portal')
+        self.assertNotContains(notifications, 'Messages')
+
+    def test_child_cannot_send_sponsorship_messages(self):
+        response = self.client.post(
+            reverse('sponsor_message_send', args=[1]),
+            {'body': 'Please reply to me.'},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_linked_child_can_sign_in_and_open_the_portal(self):
+        self.client.logout()
+
+        response = self.client.post(reverse('child_portal_login'), {
+            'email': self.user.email,
+            'password': 'test-password',
+        })
+
+        self.assertRedirects(response, reverse('child_portal_dashboard'))
+        self.assertEqual(
+            self.client.get(reverse('child_portal_dashboard')).status_code,
+            200,
+        )
+
+    def test_unlinked_child_account_gets_actionable_login_error(self):
+        unlinked_user = get_user_model().objects.create_user(
+            username='unlinked-child',
+            email='unlinked-child@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(
+            user=unlinked_user,
+            role=AccountProfile.ROLE_CHILD,
+        )
+        self.client.logout()
+
+        response = self.client.post(reverse('child_portal_login'), {
+            'email': unlinked_user.email,
+            'password': 'test-password',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'has not been linked to a child record')
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')

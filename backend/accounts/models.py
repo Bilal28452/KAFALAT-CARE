@@ -7,12 +7,14 @@ class AccountProfile(models.Model):
     ROLE_DONOR = 'donor'
     ROLE_SPONSOR = 'sponsor'
     ROLE_STAFF = 'staff'
+    ROLE_CHILD = 'child'
 
     ROLE_CHOICES = [
         (ROLE_ADMIN, 'Admin'),
         (ROLE_DONOR, 'Donor'),
         (ROLE_SPONSOR, 'Sponsor'),
         (ROLE_STAFF, 'Staff'),
+        (ROLE_CHILD, 'Child'),
     ]
 
     user = models.OneToOneField(

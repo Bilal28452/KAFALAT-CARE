@@ -58,6 +58,8 @@
                 <span class="badge bg-success">Sponsor</span>
               {% elif user.account_profile.role == 'donor' %}
                 <span class="badge bg-info">Donor</span>
+              {% elif user.account_profile.role == 'child' %}
+                <span class="badge bg-secondary">Child</span>
               {% endif %}
             </td>
           </tr>

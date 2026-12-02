@@ -38,6 +38,10 @@
           </a>
         </li>
         <li><hr class="dropdown-divider"></li>
+        {% elif request.user.account_profile.role == "child" %}
+        <li><a class="dropdown-item" href="{% url 'child_portal_dashboard' %}?section=profile_details"><i class="bi bi-person-circle me-2"></i> My Profile</a></li>
+        <li><a class="dropdown-item" href="{% url 'child_portal_dashboard' %}?section=change_password"><i class="bi bi-key me-2"></i> Change Password</a></li>
+        <li><hr class="dropdown-divider"></li>
         {% endif %}
         <li>
           <a class="dropdown-item" href="{% url 'logout' %}">

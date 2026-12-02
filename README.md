@@ -131,6 +131,15 @@ the child is assigned to them. Incoming messages for those conversations notify 
 selected Care Taker. These pages are read-only; incident reports are not instant
 emergency alerts.
 
+## Child portal login
+
+After running migrations, an administrator can create a child login from the child
+create/edit form or link an existing account with the **Child** role to that child
+record. A child account must be linked to a child record before sign-in is allowed.
+Children sign in at `/accounts/child/login/`; their portal is available at
+`/accounts/child/dashboard/`. Child accounts can view their own school, attendance,
+health-summary, and meal information, but cannot send messages.
+
 ## Tests
 
 ```powershell

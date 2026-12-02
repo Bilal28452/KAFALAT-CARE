@@ -1,17 +1,59 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.views.decorators.cache import never_cache
 
 from ..forms import AdminLoginForm, AdminSignupForm
 from ..models import AccountProfile
 
+
+class ProjectPasswordResetView(auth_views.PasswordResetView):
+    """Keep email reset standard, with an on-page link for local development."""
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if (
+            settings.DEBUG
+            and settings.EMAIL_BACKEND == 'django.core.mail.backends.console.EmailBackend'
+        ):
+            user = next(form.get_users(form.cleaned_data['email']), None)
+            if user:
+                uid = urlsafe_base64_encode(force_bytes(user.pk))
+                token = self.token_generator.make_token(user)
+                reset_path = reverse(
+                    'password_reset_confirm',
+                    kwargs={'uidb64': uid, 'token': token},
+                )
+                self.request.session['development_password_reset_url'] = (
+                    self.request.build_absolute_uri(reset_path)
+                )
+        return response
+
+
+class ProjectPasswordResetDoneView(auth_views.PasswordResetDoneView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['development_reset_url'] = self.request.session.pop(
+            'development_password_reset_url',
+            '',
+        )
+        return context
+
+
 def get_requested_role(request):
     role = request.GET.get('role')
-    valid_roles = {value for value, _ in AccountProfile.ROLE_CHOICES}
+    valid_roles = {
+        value for value, _ in AccountProfile.ROLE_CHOICES
+        if value != AccountProfile.ROLE_CHILD
+    }
     return role if role in valid_roles else AccountProfile.ROLE_ADMIN
 
 
@@ -27,6 +69,10 @@ def register(request):
 
     if request.method == 'POST':
         form = AdminSignupForm(request.POST)
+        form.fields['role'].choices = [
+            choice for choice in AccountProfile.ROLE_CHOICES
+            if choice[0] != AccountProfile.ROLE_CHILD
+        ]
         if form.is_valid():
             user = form.save()
             # Specify backend to avoid multiple backends error
@@ -46,6 +92,10 @@ def register(request):
         messages.error(request, 'Please correct the errors below.')
     else:
         form = AdminSignupForm(initial={'role': get_requested_role(request)})
+        form.fields['role'].choices = [
+            choice for choice in AccountProfile.ROLE_CHOICES
+            if choice[0] != AccountProfile.ROLE_CHILD
+        ]
 
     return render(request, 'accounts/admin_signup.html', {
         'form': form,

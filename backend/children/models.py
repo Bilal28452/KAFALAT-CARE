@@ -1,4 +1,5 @@
 from django.db import models
+from django.conf import settings
 from django.utils import timezone
 from django.core.validators import MinValueValidator
 
@@ -36,6 +37,14 @@ class Child(models.Model):
 
     child_id = models.CharField(max_length=20, unique=True)
     full_name = models.CharField(max_length=120)
+    portal_user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='child_portal_profile',
+        help_text='Optional login account assigned to this child.',
+    )
     photo = models.ImageField(upload_to='children/photos/', null=True, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=12, choices=GENDER_CHOICES, blank=True)

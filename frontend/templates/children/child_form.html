@@ -175,6 +175,45 @@
           <!-- Education & Contact -->
           <div class="form-section mb-4">
             <h5 class="form-section-title mb-3">Education & Contact</h5>
+
+            <div class="mb-3">
+              <label for="{{ form.portal_user.id_for_label }}" class="form-label">{{ form.portal_user.label }}</label>
+              {{ form.portal_user }}
+              <div class="form-text">{{ form.portal_user.help_text }}</div>
+              {% if form.portal_user.errors %}<div class="invalid-feedback d-block">{{ form.portal_user.errors.0 }}</div>{% endif %}
+            </div>
+
+            <div class="border rounded-3 p-3 mb-3">
+              <div class="form-check">
+                {{ form.create_portal_account }}
+                <label class="form-check-label fw-semibold" for="{{ form.create_portal_account.id_for_label }}">Create a portal login while adding this child</label>
+              </div>
+              <div class="form-text mt-1">If the account list above is empty, create the child's login here. The account will be linked automatically.</div>
+              <div id="childPortalAccountFields" class="row mt-2 {% if not form.create_portal_account.value %}d-none{% endif %}">
+                <div class="col-md-6 mb-3">
+                  <label for="{{ form.portal_username.id_for_label }}" class="form-label">{{ form.portal_username.label }}</label>
+                  {{ form.portal_username }}
+                  {% if form.portal_username.errors %}<div class="invalid-feedback d-block">{{ form.portal_username.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label for="{{ form.portal_email.id_for_label }}" class="form-label">{{ form.portal_email.label }}</label>
+                  {{ form.portal_email }}
+                  {% if form.portal_email.errors %}<div class="invalid-feedback d-block">{{ form.portal_email.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label for="{{ form.portal_password.id_for_label }}" class="form-label">{{ form.portal_password.label }}</label>
+                  {{ form.portal_password }}
+                  <div class="form-text">Use at least 8 characters.</div>
+                  {% if form.portal_password.errors %}<div class="invalid-feedback d-block">{{ form.portal_password.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label for="{{ form.portal_password_confirm.id_for_label }}" class="form-label">{{ form.portal_password_confirm.label }}</label>
+                  {{ form.portal_password_confirm }}
+                  {% if form.portal_password_confirm.errors %}<div class="invalid-feedback d-block">{{ form.portal_password_confirm.errors.0 }}</div>{% endif %}
+                </div>
+              </div>
+              {% if form.create_portal_account.errors %}<div class="text-danger small">{{ form.create_portal_account.errors.0 }}</div>{% endif %}
+            </div>
             
             <div class="row">
               <div class="col-md-6 mb-3">
@@ -295,6 +334,17 @@
         if (preview) preview.classList.remove('opacity-50');
       }
     });
+  });
+</script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const createAccount = document.getElementById('{{ form.create_portal_account.id_for_label }}');
+    const accountFields = document.getElementById('childPortalAccountFields');
+    if (createAccount && accountFields) {
+      createAccount.addEventListener('change', function () {
+        accountFields.classList.toggle('d-none', !createAccount.checked);
+      });
+    }
   });
 </script>
 {% endblock %}

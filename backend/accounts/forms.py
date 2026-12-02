@@ -49,10 +49,17 @@ class AdminLoginForm(forms.Form):
     password = forms.CharField(widget=forms.PasswordInput)
     remember = forms.BooleanField(required=False)
 
-    def __init__(self, request=None, *args, **kwargs):
+    def __init__(self, request=None, *args, allow_child=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.request = request
         self.user = None
+        if allow_child:
+            self.fields['role'].choices = [(AccountProfile.ROLE_CHILD, 'Child')]
+        else:
+            self.fields['role'].choices = [
+                choice for choice in AccountProfile.ROLE_CHOICES
+                if choice[0] != AccountProfile.ROLE_CHILD
+            ]
 
     def clean(self):
         cleaned_data = super().clean()
@@ -95,6 +102,12 @@ class AdminLoginForm(forms.Form):
 
         if profile.role != role:
             raise forms.ValidationError('The selected role does not match this account.')
+
+        if role == AccountProfile.ROLE_CHILD:
+            from children.models import Child
+
+            if not Child.objects.filter(portal_user=self.user).exists():
+                raise forms.ValidationError('This child login has not been linked to a child record yet. Please contact the administrator.')
 
         if role == AccountProfile.ROLE_STAFF:
             from staff_management.access import get_active_staff_member
