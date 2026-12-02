@@ -3,7 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import reverse_lazy
 from django.views.generic.base import RedirectView
 from sponsorships import views as sponsorship_views
-from accounts.views.auth_views import ProjectPasswordResetView, ProjectPasswordResetDoneView
+from accounts.views.auth_views import password_reset, password_reset_verify
 from accounts.views import (
     index, register, user_login, user_logout, dashboard,
     user_list, user_create, user_detail, user_update, user_delete,
@@ -25,20 +25,8 @@ urlpatterns = [
     path('admin_signup/', register, name='admin_signup'),
     path('admin_login/', user_login, name='admin_login'),
     path('login/', user_login, name='login'),
-    path('forgot-password/', ProjectPasswordResetView.as_view(
-        template_name='accounts/password_reset_form.html',
-        email_template_name='accounts/password_reset_email.txt',
-        html_email_template_name='accounts/password_reset_email.html',
-        subject_template_name='accounts/password_reset_subject.txt',
-        success_url=reverse_lazy('password_reset_done'),
-    ), name='password_reset'),
-    path('forgot-password/done/', ProjectPasswordResetDoneView.as_view(
-        template_name='accounts/password_reset_done.html',
-    ), name='password_reset_done'),
-    path('reset/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(
-        template_name='accounts/password_reset_confirm.html',
-        success_url=reverse_lazy('password_reset_complete'),
-    ), name='password_reset_confirm'),
+    path('forgot-password/', password_reset, name='password_reset'),
+    path('forgot-password/verify/', password_reset_verify, name='password_reset_verify'),
     path('reset/done/', auth_views.PasswordResetCompleteView.as_view(
         template_name='accounts/password_reset_complete.html',
     ), name='password_reset_complete'),

@@ -1,51 +1,146 @@
+import secrets
+from datetime import timedelta
+
+from django import forms
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth import login, logout
-from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.forms import PasswordChangeForm, PasswordResetForm, SetPasswordForm
+from django.core.mail import EmailMultiAlternatives
 from django.shortcuts import redirect, render
-from django.urls import reverse
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
+from django.template.loader import render_to_string
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from ..forms import AdminLoginForm, AdminSignupForm
 from ..models import AccountProfile
 
 
-class ProjectPasswordResetView(auth_views.PasswordResetView):
-    """Keep email reset standard, with an on-page link for local development."""
+PASSWORD_RESET_CHALLENGE_KEY = 'password_reset_code_challenge'
+PASSWORD_RESET_CODE_TTL = timedelta(minutes=10)
+PASSWORD_RESET_CODE_MAX_ATTEMPTS = 5
 
-    def form_valid(self, form):
-        response = super().form_valid(form)
-        if (
-            settings.DEBUG
-            and settings.EMAIL_BACKEND == 'django.core.mail.backends.console.EmailBackend'
-        ):
-            user = next(form.get_users(form.cleaned_data['email']), None)
+
+class PasswordResetCodeForm(SetPasswordForm):
+    verification_code = forms.RegexField(
+        regex=r'^[0-9]{6}$',
+        label='Verification code',
+        error_messages={'invalid': 'Enter the six-digit verification code.'},
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(user, *args, **kwargs)
+        self.order_fields(['verification_code', 'new_password1', 'new_password2'])
+
+
+@never_cache
+def password_reset(request):
+    if request.method == 'POST':
+        form = PasswordResetForm(request.POST)
+        if form.is_valid():
+            users = list(form.get_users(form.cleaned_data['email']))
+            user = users[0] if len(users) == 1 else None
+            code = f'{secrets.randbelow(1_000_000):06d}'
+
             if user:
-                uid = urlsafe_base64_encode(force_bytes(user.pk))
-                token = self.token_generator.make_token(user)
-                reset_path = reverse(
-                    'password_reset_confirm',
-                    kwargs={'uidb64': uid, 'token': token},
+                context = {'code': code}
+                subject = render_to_string(
+                    'accounts/password_reset_subject.txt',
+                    context,
+                ).strip()
+                message = render_to_string(
+                    'accounts/password_reset_email.txt',
+                    context,
                 )
-                self.request.session['development_password_reset_url'] = (
-                    self.request.build_absolute_uri(reset_path)
+                email = EmailMultiAlternatives(
+                    subject,
+                    message,
+                    settings.DEFAULT_FROM_EMAIL,
+                    [user.email],
                 )
-        return response
+                email.attach_alternative(
+                    render_to_string('accounts/password_reset_email.html', context),
+                    'text/html',
+                )
+                email.send()
+
+            request.session[PASSWORD_RESET_CHALLENGE_KEY] = {
+                'user_id': user.pk if user else None,
+                'email': user.email if user else '',
+                'code_hash': make_password(code),
+                'expires_at': int(
+                    (timezone.now() + PASSWORD_RESET_CODE_TTL).timestamp()
+                ),
+                'attempts': 0,
+            }
+            return redirect('password_reset_verify')
+    else:
+        form = PasswordResetForm()
+
+    return render(request, 'accounts/password_reset_form.html', {'form': form})
 
 
-class ProjectPasswordResetDoneView(auth_views.PasswordResetDoneView):
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['development_reset_url'] = self.request.session.pop(
-            'development_password_reset_url',
-            '',
-        )
-        return context
+@never_cache
+def password_reset_verify(request):
+    challenge = request.session.get(PASSWORD_RESET_CHALLENGE_KEY)
+    if not isinstance(challenge, dict):
+        messages.error(request, 'Request a new verification code to reset your password.')
+        return redirect('password_reset')
+
+    try:
+        expires_at = int(challenge['expires_at'])
+    except (KeyError, TypeError, ValueError):
+        request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
+        messages.error(request, 'Request a new verification code to reset your password.')
+        return redirect('password_reset')
+
+    if int(timezone.now().timestamp()) >= expires_at:
+        request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
+        messages.error(request, 'That verification code expired. Request a new one.')
+        return redirect('password_reset')
+
+    user = None
+    user_id = challenge.get('user_id')
+    if user_id is not None:
+        user = get_user_model()._default_manager.filter(pk=user_id).first()
+        if (
+            user is None
+            or not user.is_active
+            or not user.has_usable_password()
+            or user.email != challenge.get('email')
+        ):
+            request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
+            messages.error(request, 'Request a new verification code to reset your password.')
+            return redirect('password_reset')
+
+    form = PasswordResetCodeForm(user or get_user_model()(), request.POST or None)
+    if request.method == 'POST':
+        code = request.POST.get('verification_code', '')
+        if len(code) != 6 or any(character not in '0123456789' for character in code):
+            form.add_error('verification_code', 'Enter the six-digit verification code.')
+        elif not check_password(code, challenge.get('code_hash', '')) or user is None:
+            attempts = challenge.get('attempts', 0)
+            if not isinstance(attempts, int):
+                attempts = 0
+            attempts += 1
+            if attempts >= PASSWORD_RESET_CODE_MAX_ATTEMPTS:
+                request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
+                messages.error(request, 'Too many incorrect attempts. Request a new code.')
+                return redirect('password_reset')
+            challenge['attempts'] = attempts
+            request.session[PASSWORD_RESET_CHALLENGE_KEY] = challenge
+            form.add_error('verification_code', 'That code is incorrect. Check your email and try again.')
+        elif form.is_valid():
+            form.save()
+            request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
+            messages.success(request, 'Password updated. Sign in with your new password.')
+            return redirect('login')
+
+    return render(request, 'accounts/password_reset_verify.html', {'form': form})
 
 
 def get_requested_role(request):

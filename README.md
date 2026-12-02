@@ -32,11 +32,18 @@ Copy-Item .env.example .env
 Set `AI_SERVICE_API_KEY` in `.env` to a private value before using the integration.
 Both Django and Flask read this same setting.
 
-Sponsor notifications are stored in the application and are also sent by email when
-SMTP is configured. Set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
-`EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, and `DEFAULT_FROM_EMAIL` in `.env`.
-Without `EMAIL_HOST`, Django prints notification emails to the development console;
-it does not deliver them to inboxes.
+Password reset uses a six-digit email verification code for active accounts with a
+usable password, across account roles. Enter the code and new password in the app;
+the code expires after 10 minutes and is disabled after five incorrect attempts.
+For email delivery, configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+`EMAIL_HOST_PASSWORD`, and `EMAIL_USE_TLS` in `.env`. For Gmail, use
+`EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`, and `EMAIL_USE_TLS=true`; enable
+2-Step Verification and use a Google App Password, not your regular Google password.
+Leave `DEFAULT_FROM_EMAIL` blank to use `EMAIL_HOST_USER`, or set it to an address
+verified with your mail provider. Sponsor notifications are also emailed when SMTP
+is configured. Without complete SMTP settings, Django
+uses its development console backend and does not deliver messages to inboxes. SMTP
+is only enabled when the host, username, and password are all configured.
 
 ## Run
 

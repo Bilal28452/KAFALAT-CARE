@@ -1,5 +1,4 @@
 import re
-from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth import SESSION_KEY
@@ -59,11 +58,12 @@ class AccountNavigationTests(TestCase):
 
         self.assertContains(response, f'href="{reverse("admin_login")}?role=donor"')
 
-    def test_password_reset_link_opens_a_working_form(self):
+    def test_password_reset_page_opens_with_code_request_form(self):
         response = self.client.get(reverse('password_reset'))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="email"')
+        self.assertContains(response, 'Send verification code')
 
 
 class ChildPortalTests(TestCase):
@@ -144,34 +144,135 @@ class ChildPortalTests(TestCase):
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class PasswordResetFlowTests(TestCase):
-    def test_email_link_resets_the_password(self):
+    def _request_code(self, user):
+        response = self.client.post(reverse('password_reset'), {'email': user.email})
+
+        self.assertRedirects(response, reverse('password_reset_verify'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        code_match = re.search(r'(?<!\d)(\d{6})(?!\d)', mail.outbox[0].body)
+        self.assertIsNotNone(code_match)
+        return code_match.group(1)
+
+    def test_email_code_resets_the_password_without_a_link(self):
         user = get_user_model().objects.create_user(
             username='password-reset-user',
             email='password-reset@example.com',
             password='Old-password-123!',
         )
 
-        response = self.client.post(reverse('password_reset'), {'email': user.email})
-
-        self.assertRedirects(response, reverse('password_reset_done'))
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [user.email])
-        self.assertIn('Reset your KafalatCare password', mail.outbox[0].subject)
-        reset_path_match = re.search(r'/accounts/reset/\S+', mail.outbox[0].body)
-        self.assertIsNotNone(reset_path_match)
-        response = self.client.get(urlsplit(reset_path_match.group(0)).path)
-        self.assertEqual(response.status_code, 302)
-        response = self.client.get(response.url)
-        self.assertEqual(response.status_code, 200)
-
-        response = self.client.post(response.request['PATH_INFO'], {
+        code = self._request_code(user)
+        self.assertIn('password reset code', mail.outbox[0].subject.lower())
+        self.assertNotRegex(mail.outbox[0].body, r'https?://')
+        response = self.client.get(reverse('password_reset_verify'))
+        self.assertContains(response, 'name="verification_code"')
+        response = self.client.post(reverse('password_reset_verify'), {
+            'verification_code': code,
             'new_password1': 'New-strong-password-2026!',
             'new_password2': 'New-strong-password-2026!',
         }, follow=True)
 
-        self.assertContains(response, 'Password updated')
+        self.assertRedirects(response, reverse('login'))
+        self.assertContains(response, 'Password updated. Sign in with your new password.')
         user.refresh_from_db()
         self.assertTrue(user.check_password('New-strong-password-2026!'))
+        self.assertNotIn('password_reset_code_challenge', self.client.session)
+
+    def test_every_account_role_can_request_a_reset_email(self):
+        for index, (role, _) in enumerate(AccountProfile.ROLE_CHOICES):
+            user = get_user_model().objects.create_user(
+                username=f'reset-{role}',
+                email=f'reset-{role}@example.com',
+                password='Old-password-123!',
+            )
+            AccountProfile.objects.create(user=user, role=role)
+            if role == AccountProfile.ROLE_CHILD:
+                Child.objects.create(
+                    child_id=f'RESET-{index}',
+                    full_name=f'Reset User {index}',
+                    portal_user=user,
+                )
+
+            response = self.client.post(reverse('password_reset'), {'email': user.email})
+            self.assertRedirects(response, reverse('password_reset_verify'))
+            self.assertEqual(mail.outbox[-1].to, [user.email])
+            self.assertRegex(mail.outbox[-1].body, r'(?<!\d)\d{6}(?!\d)')
+            self.assertNotRegex(mail.outbox[-1].body, r'https?://')
+
+    def test_unknown_email_gets_generic_verification_screen_without_email(self):
+        response = self.client.post(
+            reverse('password_reset'),
+            {'email': 'unknown@example.com'},
+        )
+
+        self.assertRedirects(response, reverse('password_reset_verify'))
+        self.assertEqual(len(mail.outbox), 0)
+        response = self.client.get(reverse('password_reset_verify'))
+        self.assertContains(response, 'If an active account')
+        self.assertContains(response, 'name="verification_code"')
+
+    def test_expired_code_cannot_reset_password(self):
+        user = get_user_model().objects.create_user(
+            username='expired-reset-user',
+            email='expired-reset@example.com',
+            password='Old-password-123!',
+        )
+        code = self._request_code(user)
+        session = self.client.session
+        challenge = session['password_reset_code_challenge']
+        challenge['expires_at'] = 1
+        session['password_reset_code_challenge'] = challenge
+        session.save()
+
+        response = self.client.post(reverse('password_reset_verify'), {
+            'verification_code': code,
+            'new_password1': 'New-strong-password-2026!',
+            'new_password2': 'New-strong-password-2026!',
+        })
+
+        self.assertRedirects(response, reverse('password_reset'))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('Old-password-123!'))
+
+    def test_five_incorrect_codes_invalidate_the_challenge(self):
+        user = get_user_model().objects.create_user(
+            username='attempt-limit-user',
+            email='attempt-limit@example.com',
+            password='Old-password-123!',
+        )
+        correct_code = self._request_code(user)
+        wrong_code = f'{(int(correct_code) + 1) % 1_000_000:06d}'
+
+        for _ in range(5):
+            response = self.client.post(reverse('password_reset_verify'), {
+                'verification_code': wrong_code,
+                'new_password1': 'New-strong-password-2026!',
+                'new_password2': 'New-strong-password-2026!',
+            })
+
+        self.assertRedirects(response, reverse('password_reset'))
+        self.assertNotIn('password_reset_code_challenge', self.client.session)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('Old-password-123!'))
+
+    def test_duplicate_email_does_not_choose_an_arbitrary_account(self):
+        user = get_user_model().objects.create_user(
+            username='duplicate-email-one',
+            email='duplicate-reset@example.com',
+            password='Old-password-123!',
+        )
+        get_user_model().objects.create_user(
+            username='duplicate-email-two',
+            email=user.email,
+            password='Old-password-123!',
+        )
+
+        response = self.client.post(reverse('password_reset'), {'email': user.email})
+
+        self.assertRedirects(response, reverse('password_reset_verify'))
+        self.assertEqual(len(mail.outbox), 0)
+        response = self.client.get(reverse('password_reset_verify'))
+        self.assertContains(response, 'If an active account')
 
 
 class RememberMeTests(TestCase):
