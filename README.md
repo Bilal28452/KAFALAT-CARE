@@ -45,6 +45,16 @@ is configured. Without complete SMTP settings, Django
 uses its development console backend and does not deliver messages to inboxes. SMTP
 is only enabled when the host, username, and password are all configured.
 
+## Staff attendance QR scanner
+
+Each staff detail page displays a signed QR containing that staff member's unique
+staff ID and name. An administrator can print it and scan it from the Staff
+Attendance page. The first scan records check-in; the next scan for that staff
+member records check-out. The scanner records the current local date and requires
+a browser with camera access. QR decoding runs locally in the browser. Camera access
+works on `localhost` or an HTTPS deployment. The bundled jsQR 1.4.0 decoder is
+licensed under Apache-2.0; see `frontend/static/js/jsQR-LICENSE.txt`.
+
 ## Run
 
 From the repository root, start Django in one terminal:

@@ -1,12 +1,22 @@
-from django.db.models import Q
+import json
+from datetime import datetime
+from io import BytesIO
+
+import qrcode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect, get_object_or_404
+from django.core.signing import BadSignature
+from django.db import transaction
+from django.db.models import Q
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from datetime import datetime
+from django.views.decorators.http import require_POST
+from qrcode.image.svg import SvgPathImage
 
 from accounts.views.auth_views import is_admin_user
 from accounts.dashboard import record_audit_log
+from ..attendance_qr import create_staff_qr_token, load_staff_qr_token, staff_qr_name
 from ..coverage import sync_emergency_coverage
 from ..models import StaffCoverage, StaffMember, StaffAttendance
 
@@ -154,3 +164,144 @@ def staff_attendance(request):
         'section': 'staff'
     }
     return render(request, 'staff_management/staff_attendance.html', context)
+
+
+@login_required(login_url='admin_login')
+def staff_attendance_qr(request, pk):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Access denied.')
+        return redirect('index')
+
+    staff_member = get_object_or_404(
+        StaffMember.objects.select_related('user'),
+        pk=pk,
+    )
+    qr_code = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=4,
+    )
+    qr_code.add_data(create_staff_qr_token(staff_member))
+    qr_code.make(fit=True)
+    image = qr_code.make_image(image_factory=SvgPathImage)
+    output = BytesIO()
+    image.save(output)
+
+    response = HttpResponse(output.getvalue(), content_type='image/svg+xml')
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@login_required(login_url='admin_login')
+@require_POST
+def staff_attendance_scan(request):
+    if not is_admin_user(request.user):
+        return JsonResponse({'error': 'Access denied.'}, status=403)
+    if len(request.body) > 4096:
+        return JsonResponse({'error': 'QR data is too large.'}, status=400)
+
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Invalid scan request.'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Invalid scan request.'}, status=400)
+
+    token = data.get('code')
+    if not isinstance(token, str) or not token or len(token) > 2048:
+        return JsonResponse({'error': 'Invalid staff QR code.'}, status=400)
+
+    try:
+        identity = load_staff_qr_token(token)
+    except (BadSignature, TypeError, ValueError):
+        return JsonResponse({'error': 'This QR code is invalid.'}, status=400)
+    if (
+        not isinstance(identity, dict)
+        or type(identity.get('version')) is not int
+        or identity.get('version') != 1
+        or type(identity.get('staff_pk')) is not int
+        or not isinstance(identity.get('staff_id'), str)
+        or not isinstance(identity.get('name'), str)
+    ):
+        return JsonResponse({'error': 'This QR code is invalid.'}, status=400)
+
+    staff_member = StaffMember.objects.select_related('user').filter(
+        pk=identity['staff_pk'],
+        staff_id=identity['staff_id'],
+        employment_status='active',
+    ).first()
+    if staff_member is None:
+        return JsonResponse({'error': 'This QR code does not match an active staff member.'}, status=400)
+    if identity['name'] != staff_qr_name(staff_member):
+        return JsonResponse({'error': 'Staff details changed. Print a new QR code.'}, status=400)
+
+    local_now = timezone.localtime()
+    attendance_date = local_now.date()
+    scan_time = local_now.time().replace(tzinfo=None, microsecond=0)
+
+    with transaction.atomic():
+        attendance, created = StaffAttendance.objects.select_for_update().get_or_create(
+            staff=staff_member,
+            date=attendance_date,
+            defaults={
+                'status': 'present',
+                'check_in_time': scan_time,
+                'marked_by': request.user,
+            },
+        )
+
+        if created:
+            action = 'check_in'
+        elif attendance.status == 'leave':
+            return JsonResponse({
+                'error': 'Attendance is marked as leave. Update it manually before scanning.',
+            }, status=409)
+        elif attendance.check_in_time is None:
+            if attendance.status == 'absent':
+                attendance.status = 'present'
+            attendance.check_in_time = scan_time
+            attendance.marked_by = request.user
+            attendance.save(update_fields=[
+                'status',
+                'check_in_time',
+                'marked_by',
+                'updated_at',
+            ])
+            action = 'check_in'
+        elif attendance.check_out_time is None:
+            attendance.check_out_time = scan_time
+            attendance.marked_by = request.user
+            attendance.save(update_fields=['check_out_time', 'marked_by', 'updated_at'])
+            action = 'check_out'
+        else:
+            return JsonResponse({
+                'error': f'{staff_member.staff_id} already has both check-in and check-out recorded today.',
+            }, status=409)
+
+        if action == 'check_in':
+            sync_emergency_coverage(attendance, request.user)
+
+    action_label = 'Check-in' if action == 'check_in' else 'Check-out'
+    return JsonResponse({
+        'ok': True,
+        'action': action,
+        'message': (
+            f'{action_label} recorded for {staff_qr_name(staff_member)} '
+            f'({staff_member.staff_id}) at {scan_time.strftime("%H:%M")}.'
+        ),
+        'staff': {
+            'pk': staff_member.pk,
+            'staff_id': staff_member.staff_id,
+            'name': staff_qr_name(staff_member),
+        },
+        'status': attendance.status,
+        'check_in_time': (
+            attendance.check_in_time.strftime('%H:%M')
+            if attendance.check_in_time else ''
+        ),
+        'check_out_time': (
+            attendance.check_out_time.strftime('%H:%M')
+            if attendance.check_out_time else ''
+        ),
+        'date': attendance_date.isoformat(),
+    })

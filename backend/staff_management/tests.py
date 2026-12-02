@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from sponsorships.models import (
     SponsorshipMessage,
 )
 from .coverage import children_for_staff, education_records_for_teacher
+from .attendance_qr import create_staff_qr_token, load_staff_qr_token
 from .models import (
     CareIncident,
     DailyCareLog,
@@ -27,6 +29,129 @@ from .models import (
 
 
 User = get_user_model()
+
+
+class StaffQrAttendanceTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='qr-admin',
+            email='qr-admin@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=self.admin, role=AccountProfile.ROLE_ADMIN)
+        self.staff_user = User.objects.create_user(
+            username='qr-staff',
+            first_name='Ayesha',
+            last_name='Khan',
+            email='qr-staff@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=self.staff_user, role=AccountProfile.ROLE_STAFF)
+        self.staff = StaffMember.objects.create(
+            user=self.staff_user,
+            staff_id='QR-STAFF-001',
+            position='Teacher',
+            department='Education',
+        )
+        self.client.force_login(self.admin)
+
+    def scan(self, token):
+        return self.client.post(
+            reverse('staff_attendance_scan'),
+            data=json.dumps({'code': token}),
+            content_type='application/json',
+        )
+
+    def test_staff_qr_contains_signed_unique_id_and_name(self):
+        token = create_staff_qr_token(self.staff)
+        identity = load_staff_qr_token(token)
+
+        self.assertEqual(identity['staff_pk'], self.staff.pk)
+        self.assertEqual(identity['staff_id'], 'QR-STAFF-001')
+        self.assertEqual(identity['name'], 'Ayesha Khan')
+
+    def test_admin_can_view_qr_image_and_attendance_scanner(self):
+        qr_response = self.client.get(
+            reverse('staff_attendance_qr', args=[self.staff.pk]),
+        )
+        self.assertEqual(qr_response.status_code, 200)
+        self.assertEqual(qr_response['Content-Type'], 'image/svg+xml')
+        self.assertIn(b'<svg', qr_response.content)
+
+        detail_response = self.client.get(reverse('staff_detail', args=[self.staff.pk]))
+        self.assertContains(detail_response, 'Staff Attendance QR')
+        self.assertContains(
+            detail_response,
+            reverse('staff_attendance_qr', args=[self.staff.pk]),
+        )
+
+        attendance_response = self.client.get(reverse('staff_attendance'))
+        self.assertContains(attendance_response, 'QR Attendance Scanner')
+        self.assertContains(attendance_response, 'Check-in')
+        self.assertContains(attendance_response, 'Check-out')
+        self.assertContains(
+            attendance_response,
+            reverse('staff_attendance_qr', args=[self.staff.pk]),
+        )
+
+    def test_first_scan_checks_in_second_checks_out_and_third_is_rejected(self):
+        token = create_staff_qr_token(self.staff)
+
+        check_in_response = self.scan(token)
+        self.assertEqual(check_in_response.status_code, 200)
+        self.assertEqual(check_in_response.json()['action'], 'check_in')
+        self.assertEqual(check_in_response.json()['staff']['staff_id'], 'QR-STAFF-001')
+
+        attendance = StaffAttendance.objects.get(staff=self.staff)
+        self.assertEqual(attendance.status, 'present')
+        self.assertIsNotNone(attendance.check_in_time)
+        self.assertIsNone(attendance.check_out_time)
+        self.assertEqual(attendance.marked_by, self.admin)
+
+        check_out_response = self.scan(token)
+        self.assertEqual(check_out_response.status_code, 200)
+        self.assertEqual(check_out_response.json()['action'], 'check_out')
+        attendance.refresh_from_db()
+        self.assertIsNotNone(attendance.check_out_time)
+
+        duplicate_response = self.scan(token)
+        self.assertEqual(duplicate_response.status_code, 409)
+        self.assertEqual(StaffAttendance.objects.filter(staff=self.staff).count(), 1)
+
+    def test_invalid_or_stale_qr_cannot_mark_attendance(self):
+        token = create_staff_qr_token(self.staff)
+        invalid_response = self.scan(token + 'invalid')
+        self.assertEqual(invalid_response.status_code, 400)
+
+        self.staff_user.first_name = 'Updated'
+        self.staff_user.save(update_fields=['first_name'])
+        stale_response = self.scan(token)
+        self.assertEqual(stale_response.status_code, 400)
+        self.assertFalse(StaffAttendance.objects.filter(staff=self.staff).exists())
+
+    def test_inactive_staff_and_leave_records_are_not_checked_in(self):
+        token = create_staff_qr_token(self.staff)
+        self.staff.employment_status = 'inactive'
+        self.staff.save(update_fields=['employment_status'])
+        inactive_response = self.scan(token)
+        self.assertEqual(inactive_response.status_code, 400)
+
+        self.staff.employment_status = 'active'
+        self.staff.save(update_fields=['employment_status'])
+        StaffAttendance.objects.create(staff=self.staff, status='leave')
+        leave_response = self.scan(token)
+        self.assertEqual(leave_response.status_code, 409)
+        attendance = StaffAttendance.objects.get(staff=self.staff)
+        self.assertEqual(attendance.status, 'leave')
+        self.assertIsNone(attendance.check_in_time)
+
+    def test_non_admin_cannot_scan_staff_qr(self):
+        self.client.force_login(self.staff_user)
+
+        response = self.scan(create_staff_qr_token(self.staff))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(StaffAttendance.objects.filter(staff=self.staff).exists())
 
 
 class TeacherDashboardTests(TestCase):

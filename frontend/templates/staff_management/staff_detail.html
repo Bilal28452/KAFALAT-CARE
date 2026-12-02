@@ -111,6 +111,29 @@
           </a>
         </div>
       </div>
+
+      <div class="card shadow-sm mt-3 attendance-qr-card">
+        <div class="card-body text-center">
+          <h5 class="card-title">Staff Attendance QR</h5>
+          <img
+            src="{% url 'staff_attendance_qr' staff_member.pk %}"
+            alt="Attendance QR for {{ staff_member.staff_id }}"
+            width="220"
+            height="220"
+            class="img-fluid mb-2"
+          >
+          <p class="mb-1"><strong>{{ staff_member.staff_id }}</strong></p>
+          <p class="text-muted">{{ staff_member.user.get_full_name|default:staff_member.user.username }}</p>
+          <a
+            href="{% url 'staff_attendance_qr' staff_member.pk %}"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-outline-primary"
+          >
+            Open / print QR
+          </a>
+        </div>
+      </div>
     </div>
   </div>
 </div>
