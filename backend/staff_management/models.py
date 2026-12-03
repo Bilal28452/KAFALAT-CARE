@@ -19,6 +19,7 @@ class StaffMember(models.Model):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     staff_id = models.CharField(max_length=30, unique=True)
+    photo = models.ImageField(upload_to='staff/photos/', blank=True, null=True)
     position = models.CharField(max_length=100)
     department = models.CharField(max_length=100)
     shift = models.CharField(max_length=20, choices=SHIFT_CHOICES, default='morning')

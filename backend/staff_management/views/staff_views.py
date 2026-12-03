@@ -47,10 +47,14 @@ def staff_create(request):
         return redirect('index')
     
     if request.method == 'POST':
-        form = StaffMemberForm(request.POST)
+        form = StaffMemberForm(request.POST, request.FILES)
         if form.is_valid():
             staff_member = form.save()
-            messages.success(request, f'Staff member added successfully.')
+            generate_card = request.POST.get('submit_action') == 'generate_card'
+            if generate_card:
+                messages.success(request, 'Staff member added and staff card generated.')
+                return redirect('staff_card', pk=staff_member.pk)
+            messages.success(request, 'Staff member added successfully.')
             return redirect('staff_detail', pk=staff_member.pk)
         else:
             messages.error(request, 'Please correct the errors below.')
@@ -81,7 +85,7 @@ def staff_update(request, pk):
     staff_member = get_object_or_404(StaffMember, pk=pk)
     
     if request.method == 'POST':
-        form = StaffMemberForm(request.POST, instance=staff_member)
+        form = StaffMemberForm(request.POST, request.FILES, instance=staff_member)
         if form.is_valid():
             form.save()
             messages.success(request, f'Staff member updated successfully.')

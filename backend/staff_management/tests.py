@@ -1,8 +1,11 @@
 import json
+from io import BytesIO
 from datetime import timedelta
 from unittest.mock import patch
 
+from PIL import Image
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -80,8 +83,18 @@ class StaffQrAttendanceTests(TestCase):
 
         detail_response = self.client.get(reverse('staff_detail', args=[self.staff.pk]))
         self.assertContains(detail_response, 'Staff Attendance QR')
+        self.assertContains(detail_response, 'Show Staff Card')
         self.assertContains(
             detail_response,
+            reverse('staff_attendance_qr', args=[self.staff.pk]),
+        )
+        card_response = self.client.get(reverse('staff_card', args=[self.staff.pk]))
+        self.assertContains(card_response, 'Print Both Sides')
+        self.assertContains(card_response, self.staff.staff_id)
+        self.assertContains(card_response, 'Photo not available for Ayesha Khan')
+        self.assertContains(card_response, 'Employee card QR code')
+        self.assertContains(
+            card_response,
             reverse('staff_attendance_qr', args=[self.staff.pk]),
         )
 
@@ -89,10 +102,76 @@ class StaffQrAttendanceTests(TestCase):
         self.assertContains(attendance_response, 'QR Attendance Scanner')
         self.assertContains(attendance_response, 'Check-in')
         self.assertContains(attendance_response, 'Check-out')
+        self.assertContains(attendance_response, "This Week's Attendance by Staff")
+        self.assertContains(attendance_response, "This Month's Attendance by Staff")
         self.assertContains(
             attendance_response,
             reverse('staff_attendance_qr', args=[self.staff.pk]),
         )
+
+    def test_generate_staff_card_saves_new_staff_and_opens_printable_card(self):
+        new_user = User.objects.create_user(
+            username='qr-staff-new',
+            first_name='Sara',
+            last_name='Ali',
+            email='qr-staff-new@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=new_user, role=AccountProfile.ROLE_STAFF)
+
+        form_data = {
+            'user': new_user.pk,
+            'staff_id': 'QR-STAFF-002',
+            'position': 'Teacher',
+            'department': 'Education',
+            'shift': 'morning',
+            'salary': '50000',
+            'joining_date': timezone.localdate().isoformat(),
+            'employment_status': 'active',
+            'experience': '',
+            'qualification': '',
+            'specialization': '',
+            'medical_license': '',
+            'submit_action': 'generate_card',
+        }
+        missing_photo_response = self.client.post(reverse('staff_create'), form_data)
+        self.assertEqual(missing_photo_response.status_code, 200)
+        self.assertIn('photo', missing_photo_response.context['form'].errors)
+        self.assertFalse(StaffMember.objects.filter(staff_id='QR-STAFF-002').exists())
+
+        image_buffer = BytesIO()
+        Image.new('RGB', (8, 8), color='green').save(image_buffer, format='PNG')
+        photo = SimpleUploadedFile(
+            'staff-photo.png',
+            image_buffer.getvalue(),
+            content_type='image/png',
+        )
+        response = self.client.post(
+            reverse('staff_create'),
+            {**form_data, 'photo': photo},
+            follow=True,
+        )
+
+        staff_member = StaffMember.objects.get(staff_id='QR-STAFF-002')
+        self.addCleanup(staff_member.photo.delete, save=False)
+        self.assertRedirects(response, reverse('staff_card', args=[staff_member.pk]))
+        self.assertContains(response, 'Print Both Sides')
+        self.assertContains(response, 'QR-STAFF-002')
+        self.assertContains(response, staff_member.photo.url)
+        card_html = response.content.decode()
+        card_front = card_html.split(
+            '<article class="staff-card-face staff-card-front" aria-label="Employee card front">',
+            1,
+        )[1].split('</article>', 1)[0]
+        card_back = card_html.split(
+            '<article class="staff-card-face staff-card-back" aria-label="Employee card back">',
+            1,
+        )[1].split('</article>', 1)[0]
+        qr_url = reverse('staff_attendance_qr', args=[staff_member.pk])
+        self.assertIn(staff_member.photo.url, card_front)
+        self.assertNotIn(qr_url, card_front)
+        self.assertIn(qr_url, card_back)
+        self.assertEqual(card_back.count('<img'), 1)
 
     def test_first_scan_checks_in_second_checks_out_and_third_is_rejected(self):
         token = create_staff_qr_token(self.staff)
@@ -100,6 +179,8 @@ class StaffQrAttendanceTests(TestCase):
         check_in_response = self.scan(token)
         self.assertEqual(check_in_response.status_code, 200)
         self.assertEqual(check_in_response.json()['action'], 'check_in')
+        self.assertTrue(check_in_response.json()['attendance_created'])
+        self.assertEqual(check_in_response.json()['previous_status'], '')
         self.assertEqual(check_in_response.json()['staff']['staff_id'], 'QR-STAFF-001')
 
         attendance = StaffAttendance.objects.get(staff=self.staff)
@@ -107,16 +188,136 @@ class StaffQrAttendanceTests(TestCase):
         self.assertIsNotNone(attendance.check_in_time)
         self.assertIsNone(attendance.check_out_time)
         self.assertEqual(attendance.marked_by, self.admin)
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.staff_user,
+                title='Attendance marked',
+            ).count(),
+            1,
+        )
 
         check_out_response = self.scan(token)
         self.assertEqual(check_out_response.status_code, 200)
         self.assertEqual(check_out_response.json()['action'], 'check_out')
         attendance.refresh_from_db()
         self.assertIsNotNone(attendance.check_out_time)
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.staff_user,
+                title='Attendance marked',
+            ).count(),
+            2,
+        )
 
         duplicate_response = self.scan(token)
         self.assertEqual(duplicate_response.status_code, 409)
         self.assertEqual(StaffAttendance.objects.filter(staff=self.staff).count(), 1)
+
+    def test_staff_can_view_only_own_attendance_and_card(self):
+        today = timezone.localdate()
+        attendance = StaffAttendance.objects.create(
+            staff=self.staff,
+            date=today,
+            status='present',
+            check_in_time='09:00',
+        )
+        self.client.force_login(self.staff_user)
+
+        response = self.client.get(reverse('staff_my_attendance'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'My Attendance')
+        self.assertContains(response, self.staff.staff_id)
+        self.assertContains(response, '09:00')
+        self.assertContains(response, reverse('staff_my_attendance'))
+        self.assertContains(response, reverse('staff_my_card'))
+        self.assertContains(response, 'This Week')
+        self.assertContains(response, 'This Month')
+        self.assertEqual(
+            response.context['attendance_summaries'][0]['counts']['present'],
+            1,
+        )
+        self.assertEqual(attendance.staff_id, self.staff.pk)
+
+        card_response = self.client.get(reverse('staff_card', args=[self.staff.pk]))
+        self.assertContains(card_response, 'Print Both Sides')
+        self.assertContains(
+            self.client.get(reverse('staff_my_card')),
+            'Print Both Sides',
+        )
+        qr_response = self.client.get(
+            reverse('staff_attendance_qr', args=[self.staff.pk]),
+        )
+        self.assertEqual(qr_response.status_code, 200)
+
+        other_user = User.objects.create_user(
+            username='qr-staff-other',
+            email='qr-staff-other@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=other_user, role=AccountProfile.ROLE_STAFF)
+        other_staff = StaffMember.objects.create(
+            user=other_user,
+            staff_id='QR-STAFF-OTHER',
+            position='Caretaker',
+            department='Child Care',
+        )
+        self.assertEqual(
+            self.client.get(reverse('staff_card', args=[other_staff.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('staff_attendance_qr', args=[other_staff.pk]),
+            ).status_code,
+            403,
+        )
+
+    def test_admin_manual_attendance_mark_sends_in_app_notification(self):
+        response = self.client.post(
+            reverse('staff_attendance'),
+            {
+                f'status_{self.staff.pk}': 'present',
+                f'remarks_{self.staff.pk}': '',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        notification = Notification.objects.get(
+            recipient=self.staff_user,
+            title='Attendance marked',
+        )
+        self.assertIn('marked Present', notification.body)
+        self.assertEqual(notification.url, reverse('staff_my_attendance'))
+
+        self.client.post(
+            reverse('staff_attendance'),
+            {
+                f'status_{self.staff.pk}': 'present',
+                f'remarks_{self.staff.pk}': '',
+            },
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.staff_user,
+                title='Attendance marked',
+            ).count(),
+            1,
+        )
+
+    def test_scanning_corrected_absence_reports_status_change(self):
+        StaffAttendance.objects.create(
+            staff=self.staff,
+            date=timezone.localdate(),
+            status='absent',
+        )
+
+        response = self.scan(create_staff_qr_token(self.staff))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['attendance_created'])
+        self.assertEqual(response.json()['previous_status'], 'absent')
+        self.assertEqual(response.json()['status'], 'present')
 
     def test_invalid_or_stale_qr_cannot_mark_attendance(self):
         token = create_staff_qr_token(self.staff)

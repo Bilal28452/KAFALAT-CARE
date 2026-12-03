@@ -189,7 +189,7 @@ def sponsor_dashboard_context(request):
                 },
             ],
         },
-        {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': '/accounts/sponsor/profile/'},
+        {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': reverse('user_profile')},
         {'id': 'support', 'label': 'Contact Admin', 'icon': 'bi bi-life-preserver', 'url': reverse('support_ticket_list')},
     ]
 

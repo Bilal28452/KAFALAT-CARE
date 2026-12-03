@@ -13,10 +13,11 @@ from django.contrib.auth.forms import PasswordChangeForm, PasswordResetForm, Set
 from django.core.mail import EmailMultiAlternatives
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
-from ..forms import AdminLoginForm, AdminSignupForm
+from ..forms import AdminLoginForm, AdminSignupForm, UserProfileForm
 from ..models import AccountProfile
 
 
@@ -273,57 +274,165 @@ def resolve_redirect(request, default_url):
 
 
 
+def _account_settings_context(request, profile, section):
+    role = profile.role
+    page_title = 'My Profile' if section == 'profile' else 'Change Password'
+    employee_card_available = False
+    if role == AccountProfile.ROLE_STAFF:
+        from staff_management.models import StaffMember
+
+        employee_card_available = StaffMember.objects.filter(
+            user=request.user,
+        ).exists()
+
+    if role == AccountProfile.ROLE_DONOR:
+        from .donor_views import donor_dashboard_context
+
+        context = donor_dashboard_context(request)
+        context['active_section'] = 'profile'
+    elif role == AccountProfile.ROLE_SPONSOR:
+        from .sponsor_views import sponsor_dashboard_context
+
+        context = sponsor_dashboard_context(request)
+        context['active_section'] = 'profile'
+    elif role == AccountProfile.ROLE_CHILD:
+        from .child_portal_views import child_portal_nav_items
+
+        context = {
+            'nav_items': child_portal_nav_items(),
+            'active_section': (
+                'profile_details' if section == 'profile' else 'change_password'
+            ),
+            'admin_name': request.user.get_full_name() or request.user.username,
+            'admin_role': 'Child Portal',
+            'user_initials': (
+                ''.join(
+                    part[0] for part in
+                    (request.user.get_full_name() or request.user.username).split()[:2]
+                ).upper()
+                or 'ST'
+            ),
+            'show_dashboard_nav': True,
+        }
+    else:
+        from .nav_views import get_dashboard_nav_items
+
+        context = {
+            'nav_items': get_dashboard_nav_items(request),
+            'active_section': 'profile',
+        }
+
+    profile_home_url = reverse('dashboard')
+    if role == AccountProfile.ROLE_DONOR:
+        profile_home_url = reverse('donor_dashboard')
+    elif role == AccountProfile.ROLE_SPONSOR:
+        profile_home_url = reverse('sponsor_dashboard')
+    elif role == AccountProfile.ROLE_CHILD:
+        profile_home_url = reverse('child_portal_dashboard')
+    elif role == AccountProfile.ROLE_STAFF:
+        from staff_management.access import (
+            get_active_staff_member,
+            is_caretaker,
+            is_doctor,
+            is_teacher,
+        )
+        staff_member = get_active_staff_member(request.user)
+        if is_teacher(staff_member):
+            profile_home_url = reverse('teacher_dashboard')
+        elif is_doctor(staff_member):
+            profile_home_url = reverse('doctor_dashboard')
+        elif is_caretaker(staff_member):
+            profile_home_url = reverse('caretaker_dashboard')
+        else:
+            profile_home_url = reverse('staff_my_attendance')
+
+    context.update({
+        'account_role': role,
+        'profile_role_title': {
+            AccountProfile.ROLE_ADMIN: 'Administrator',
+            AccountProfile.ROLE_STAFF: 'Staff Member',
+            AccountProfile.ROLE_SPONSOR: 'Sponsor',
+            AccountProfile.ROLE_DONOR: 'Donor',
+            AccountProfile.ROLE_CHILD: 'Child',
+        }.get(role, profile.get_role_display()),
+        'profile_home_url': profile_home_url,
+        'employee_card_available': employee_card_available,
+        'page_title': page_title,
+        'section': 'profile',
+    })
+    if role in (AccountProfile.ROLE_DONOR, AccountProfile.ROLE_SPONSOR):
+        context['active_nav_item'] = next(
+            (item for item in context['nav_items'] if item['id'] == 'profile'),
+            None,
+        )
+    elif role == AccountProfile.ROLE_CHILD:
+        context['active_nav_item'] = {
+            'id': 'profile_details' if section == 'profile' else 'change_password',
+            'label': page_title,
+        }
+    return context
+
+
+def _get_account_profile(user):
+    profile = getattr(user, 'account_profile', None)
+    if profile is None and user.is_superuser:
+        profile, _ = AccountProfile.objects.get_or_create(
+            user=user,
+            defaults={'role': AccountProfile.ROLE_ADMIN},
+        )
+    return profile
+
+
 @login_required(login_url='admin_login')
 def user_profile(request):
-    """View and edit user profile"""
-    if not is_admin_user(request.user):
-        messages.error(request, 'Access denied.')
+    profile = _get_account_profile(request.user)
+    if profile is None:
+        messages.error(request, 'Your account profile is not available.')
         return redirect('index')
-    
+
     if request.method == 'POST':
         user = request.user
-        user.first_name = request.POST.get('first_name', '')
-        user.last_name = request.POST.get('last_name', '')
-        user.email = request.POST.get('email', '')
-        user.save()
-        
-        # Update profile info
-        if hasattr(user, 'account_profile'):
-            user.account_profile.phone = request.POST.get('phone', '')
-            user.account_profile.save()
-        
-        messages.success(request, 'Profile updated successfully!')
-        return redirect('user_profile')
-    
-    context = {
+        form = UserProfileForm(request.POST, user=user)
+        if form.is_valid():
+            user.first_name = form.cleaned_data['first_name']
+            user.last_name = form.cleaned_data['last_name']
+            user.email = form.cleaned_data['email']
+            user.save(update_fields=['first_name', 'last_name', 'email'])
+            profile.phone = form.cleaned_data['phone']
+            profile.cnic = form.cleaned_data['cnic']
+            profile.save(update_fields=['phone', 'cnic', 'updated_at'])
+            messages.success(request, 'Profile updated successfully.')
+            return redirect('user_profile')
+    else:
+        form = UserProfileForm(user=request.user)
+
+    context = _account_settings_context(request, profile, 'profile')
+    context.update({
         'user': request.user,
-        'section': 'profile'
-    }
+        'form': form,
+    })
     return render(request, 'accounts/user_profile.html', context)
 
 
 @login_required(login_url='admin_login')
 def user_change_password(request):
-    """Change user password"""
-    if not is_admin_user(request.user):
-        messages.error(request, 'Access denied.')
+    profile = _get_account_profile(request.user)
+    if profile is None:
+        messages.error(request, 'Your account profile is not available.')
         return redirect('index')
-    
+
     if request.method == 'POST':
         form = PasswordChangeForm(request.user, request.POST)
         if form.is_valid():
             user = form.save()
             update_session_auth_hash(request, user)
-            messages.success(request, 'Password changed successfully!')
+            messages.success(request, 'Password changed successfully.')
             return redirect('user_profile')
-        else:
-            for error in form.errors.values():
-                messages.error(request, error)
     else:
         form = PasswordChangeForm(request.user)
-    
-    context = {
-        'form': form,
-        'section': 'profile'
-    }
+
+    for field in form.fields.values():
+        field.widget.attrs.update({'class': 'form-control'})
+    context = _account_settings_context(request, profile, 'change_password')
+    context['form'] = form
     return render(request, 'accounts/user_change_password.html', context)

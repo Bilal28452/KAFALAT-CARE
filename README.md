@@ -47,13 +47,23 @@ is only enabled when the host, username, and password are all configured.
 
 ## Staff attendance QR scanner
 
-Each staff detail page displays a signed QR containing that staff member's unique
-staff ID and name. An administrator can print it and scan it from the Staff
-Attendance page. The first scan records check-in; the next scan for that staff
-member records check-out. The scanner records the current local date and requires
-a browser with camera access. QR decoding runs locally in the browser. Camera access
-works on `localhost` or an HTTPS deployment. The bundled jsQR 1.4.0 decoder is
-licensed under Apache-2.0; see `frontend/static/js/jsQR-LICENSE.txt`.
+Administrators upload an employee photo while adding a staff member and can
+generate a printable two-sided card. The front displays the employee photo and
+identification details; the reverse contains only that staff member's signed
+attendance QR. The first scan records check-in; the next scan records check-out.
+The Staff Attendance page shows the current day's
+attendance and per-staff weekly and monthly summaries. Staff can open **My
+Attendance** to review their own recent records and weekly/monthly totals; marking
+attendance creates an in-app notification for the staff member. The scanner records
+the current local date and requires a browser with camera access. QR decoding runs
+locally in the browser. Camera access works on `localhost` or an HTTPS deployment.
+The bundled jsQR 1.4.0 decoder is licensed under Apache-2.0; see
+`frontend/static/js/jsQR-LICENSE.txt`.
+
+## Account profile menu
+
+Every signed-in role can open **My Profile** and **Change Password** from the
+top-right account menu. Staff also have a **Show Employee Card** shortcut there.
 
 ## Run
 

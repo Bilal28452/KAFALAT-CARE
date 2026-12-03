@@ -1,0 +1,96 @@
+{% extends "core/base.html" %}
+
+{% block title %}My Attendance - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Staff Workspace · {{ staff_member.staff_id }}</div>
+    <h1 class="dashboard-title">My Attendance</h1>
+    <p class="dashboard-subtitle">Your check-in, check-out, and attendance history.</p>
+  </div>
+  <a href="{% url 'staff_card' staff_member.pk %}" class="btn btn-outline-primary">
+    <i class="bi bi-person-vcard me-1"></i> Show Staff Card
+  </a>
+</section>
+
+<div class="row g-4 mb-4">
+  {% for summary in attendance_summaries %}
+  <div class="col-12">
+    <section class="card shadow-sm border-0">
+      <div class="card-header bg-light">
+        <h2 class="h5 mb-0">{{ summary.title }}</h2>
+        <div class="small text-muted">{{ summary.start|date:"M d, Y" }} – {{ summary.end|date:"M d, Y" }}</div>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-6 col-md">
+            <div class="alert alert-success text-center mb-0"><strong>{{ summary.counts.present }}</strong><div>Present</div></div>
+          </div>
+          <div class="col-6 col-md">
+            <div class="alert alert-warning text-center mb-0"><strong>{{ summary.counts.late }}</strong><div>Late</div></div>
+          </div>
+          <div class="col-6 col-md">
+            <div class="alert alert-secondary text-center mb-0"><strong>{{ summary.counts.half_day }}</strong><div>Half Day</div></div>
+          </div>
+          <div class="col-6 col-md">
+            <div class="alert alert-danger text-center mb-0"><strong>{{ summary.counts.absent }}</strong><div>Absent</div></div>
+          </div>
+          <div class="col-6 col-md">
+            <div class="alert alert-info text-center mb-0"><strong>{{ summary.counts.leave }}</strong><div>On Leave</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card shadow-sm border-0">
+  <div class="card-header bg-light">
+    <h2 class="h5 mb-0">Attendance History</h2>
+    <div class="small text-muted">All your attendance records</div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Remarks</th></tr>
+      </thead>
+      <tbody>
+        {% for attendance in attendance_page %}
+        <tr>
+          <td>{{ attendance.date|date:"M d, Y" }}</td>
+          <td>{{ attendance.get_status_display }}</td>
+          <td>{{ attendance.check_in_time|time:"H:i"|default:"-" }}</td>
+          <td>{{ attendance.check_out_time|time:"H:i"|default:"-" }}</td>
+          <td>{{ attendance.remarks|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-4">No attendance records are available yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if attendance_page.has_other_pages %}
+  <div class="card-footer d-flex justify-content-between align-items-center">
+    <span class="text-muted">Page {{ attendance_page.number }} of {{ attendance_page.paginator.num_pages }}</span>
+    <div class="d-flex gap-2">
+      {% if attendance_page.has_previous %}
+      <a class="btn btn-sm btn-outline-secondary" href="?page={{ attendance_page.previous_page_number }}">Previous</a>
+      {% endif %}
+      {% if attendance_page.has_next %}
+      <a class="btn btn-sm btn-outline-secondary" href="?page={{ attendance_page.next_page_number }}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

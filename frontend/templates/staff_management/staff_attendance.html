@@ -129,6 +129,7 @@
               <td>{{ item.staff.position }}</td>
               <td width="180">
                 <select name="status_{{ item.staff.pk }}" class="form-select">
+                  <option value="" {% if not item.status %}selected{% endif %}>Not marked</option>
                   <option value="present" {% if item.status == 'present' %}selected{% endif %}>Present</option>
                   <option value="absent" {% if item.status == 'absent' %}selected{% endif %}>Absent</option>
                   <option value="late" {% if item.status == 'late' %}selected{% endif %}>Late</option>
@@ -228,6 +229,68 @@
   </div>
 </div>
 
+<div class="row g-4 mt-1">
+  <div class="col-12">
+    <section class="card shadow-sm border-0">
+      <div class="card-header bg-light">
+        <h2 class="h5 mb-0">This Week's Attendance by Staff</h2>
+        <div class="small text-muted">{{ week_start|date:"M d, Y" }} – {{ summary_end|date:"M d, Y" }}</div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Staff</th><th>Staff ID</th><th>Present</th><th>Late</th><th>Half Day</th><th>Absent</th><th>On Leave</th><th>Total</th></tr>
+          </thead>
+          <tbody>
+            {% for item in weekly_summary %}
+            <tr data-weekly-summary-pk="{{ item.pk }}">
+              <td>{{ item.name }}</td><td>{{ item.staff_id }}</td>
+              <td data-summary-status="present">{{ item.counts.present }}</td>
+              <td data-summary-status="late">{{ item.counts.late }}</td>
+              <td data-summary-status="half_day">{{ item.counts.half_day }}</td>
+              <td data-summary-status="absent">{{ item.counts.absent }}</td>
+              <td data-summary-status="leave">{{ item.counts.leave }}</td>
+              <td data-summary-total>{{ item.total }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-center text-muted py-4">No staff members are available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="col-12">
+    <section class="card shadow-sm border-0">
+      <div class="card-header bg-light">
+        <h2 class="h5 mb-0">This Month's Attendance by Staff</h2>
+        <div class="small text-muted">{{ month_start|date:"M d, Y" }} – {{ summary_end|date:"M d, Y" }}</div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Staff</th><th>Staff ID</th><th>Present</th><th>Late</th><th>Half Day</th><th>Absent</th><th>On Leave</th><th>Total</th></tr>
+          </thead>
+          <tbody>
+            {% for item in monthly_summary %}
+            <tr data-monthly-summary-pk="{{ item.pk }}">
+              <td>{{ item.name }}</td><td>{{ item.staff_id }}</td>
+              <td data-summary-status="present">{{ item.counts.present }}</td>
+              <td data-summary-status="late">{{ item.counts.late }}</td>
+              <td data-summary-status="half_day">{{ item.counts.half_day }}</td>
+              <td data-summary-status="absent">{{ item.counts.absent }}</td>
+              <td data-summary-status="leave">{{ item.counts.leave }}</td>
+              <td data-summary-total>{{ item.total }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-center text-muted py-4">No staff members are available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
 
 {% endblock %}
 

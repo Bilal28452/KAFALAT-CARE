@@ -1,24 +1,81 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import qrcode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.signing import BadSignature
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
-from django.http import HttpResponse, JsonResponse
+from django.db.models import Count, Q
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from qrcode.image.svg import SvgPathImage
 
 from accounts.views.auth_views import is_admin_user
 from accounts.dashboard import record_audit_log
+from sponsorships.notifications import notify_users
 from ..attendance_qr import create_staff_qr_token, load_staff_qr_token, staff_qr_name
 from ..coverage import sync_emergency_coverage
 from ..models import StaffCoverage, StaffMember, StaffAttendance
+
+
+def _attendance_status_counts(attendances):
+    counts = {status: 0 for status, _ in StaffAttendance.STATUS_CHOICES}
+    for row in attendances.values('status').annotate(total=Count('pk')):
+        counts[row['status']] = row['total']
+    return counts
+
+
+def _staff_attendance_summary(start_date, end_date):
+    counts_by_staff = {}
+    rows = StaffAttendance.objects.filter(
+        date__range=(start_date, end_date),
+    ).values('staff_id', 'status').annotate(total=Count('pk'))
+    for row in rows:
+        counts_by_staff.setdefault(row['staff_id'], {})[row['status']] = row['total']
+
+    summary = []
+    for staff_member in StaffMember.objects.select_related('user').all():
+        counts = {
+            status: counts_by_staff.get(staff_member.pk, {}).get(status, 0)
+            for status, _ in StaffAttendance.STATUS_CHOICES
+        }
+        summary.append({
+            'pk': staff_member.pk,
+            'staff_id': staff_member.staff_id,
+            'name': staff_qr_name(staff_member),
+            'counts': counts,
+            'total': sum(counts.values()),
+        })
+    return summary
+
+
+def _notify_attendance_marked(staff_member, attendance, action=None):
+    if not staff_member.user_id:
+        return
+
+    if action:
+        body = (
+            f'Your {action.replace("_", "-")} for {attendance.date:%b %d, %Y} '
+            f'was recorded at {getattr(attendance, action + "_time").strftime("%H:%M")}.'
+        )
+    else:
+        body = (
+            f'Your attendance for {attendance.date:%b %d, %Y} was marked '
+            f'{attendance.get_status_display()}.'
+        )
+    notify_users(
+        [staff_member.user],
+        'Attendance marked',
+        body,
+        reverse('staff_my_attendance'),
+        send_email=False,
+    )
 
 
 @login_required(login_url='admin_login')
@@ -116,6 +173,10 @@ def staff_attendance(request):
         for staff in all_staff:
             status = request.POST.get(f'status_{staff.pk}')
             if status:
+                previous_attendance = StaffAttendance.objects.filter(
+                    staff=staff,
+                    date=date_obj,
+                ).only('status').first()
                 attendance, _ = StaffAttendance.objects.update_or_create(
                     staff=staff,
                     date=date_obj,
@@ -125,6 +186,11 @@ def staff_attendance(request):
                         'remarks': request.POST.get(f'remarks_{staff.pk}', '')
                     }
                 )
+                if (
+                    previous_attendance is None
+                    or previous_attendance.status != attendance.status
+                ):
+                    _notify_attendance_marked(staff, attendance)
                 if date_obj == today:
                     open_count = sync_emergency_coverage(attendance, request.user)
                     if status == 'leave':
@@ -142,6 +208,8 @@ def staff_attendance(request):
     
     # Get unique departments for filter
     departments = StaffMember.objects.values_list('department', flat=True).distinct()
+    week_start = today - timedelta(days=today.weekday())
+    month_start = today.replace(day=1)
     
     context = {
         'staff_list': staff_list,
@@ -161,21 +229,102 @@ def staff_attendance(request):
         'half_day_count': half_day_count,
         'total_staff': total_staff,
         'marked_count': marked_count,
-        'section': 'staff'
+        'section': 'staff',
+        'weekly_summary': _staff_attendance_summary(week_start, today),
+        'monthly_summary': _staff_attendance_summary(month_start, today),
+        'week_start': week_start,
+        'month_start': month_start,
+        'summary_end': today,
     }
     return render(request, 'staff_management/staff_attendance.html', context)
 
 
 @login_required(login_url='admin_login')
-def staff_attendance_qr(request, pk):
-    if not is_admin_user(request.user):
-        messages.error(request, 'Access denied.')
-        return redirect('index')
+def staff_my_attendance(request):
+    staff_member = get_object_or_404(
+        StaffMember.objects.select_related('user'),
+        user=request.user,
+    )
+    today = timezone.localdate()
+    week_start = today - timedelta(days=today.weekday())
+    month_start = today.replace(day=1)
+    attendance_page = Paginator(
+        StaffAttendance.objects.filter(staff=staff_member).order_by('-date'),
+        25,
+    ).get_page(request.GET.get('page'))
 
+    weekly_counts = _attendance_status_counts(
+        StaffAttendance.objects.filter(
+            staff=staff_member,
+            date__range=(week_start, today),
+        )
+    )
+    monthly_counts = _attendance_status_counts(
+        StaffAttendance.objects.filter(
+            staff=staff_member,
+            date__range=(month_start, today),
+        )
+    )
+
+    return render(request, 'staff_management/staff_my_attendance.html', {
+        'staff_member': staff_member,
+        'attendance_page': attendance_page,
+        'attendance_summaries': [
+            {
+                'title': 'This Week',
+                'start': week_start,
+                'end': today,
+                'counts': weekly_counts,
+            },
+            {
+                'title': 'This Month',
+                'start': month_start,
+                'end': today,
+                'counts': monthly_counts,
+            },
+        ],
+    })
+
+
+@login_required(login_url='admin_login')
+def staff_card(request, pk):
     staff_member = get_object_or_404(
         StaffMember.objects.select_related('user'),
         pk=pk,
     )
+    is_admin = is_admin_user(request.user)
+    if not is_admin and staff_member.user_id != request.user.pk:
+        return HttpResponseForbidden('Access denied.')
+
+    return render(request, 'staff_management/staff_card.html', {
+        'staff_member': staff_member,
+        'staff_name': staff_qr_name(staff_member),
+        'is_staff_owner': staff_member.user_id == request.user.pk and not is_admin,
+    })
+
+
+@login_required(login_url='admin_login')
+def staff_my_card(request):
+    staff_member = get_object_or_404(
+        StaffMember.objects.select_related('user'),
+        user=request.user,
+    )
+    return render(request, 'staff_management/staff_card.html', {
+        'staff_member': staff_member,
+        'staff_name': staff_qr_name(staff_member),
+        'is_staff_owner': True,
+    })
+
+
+@login_required(login_url='admin_login')
+def staff_attendance_qr(request, pk):
+    staff_member = get_object_or_404(
+        StaffMember.objects.select_related('user'),
+        pk=pk,
+    )
+    if not is_admin_user(request.user) and staff_member.user_id != request.user.pk:
+        return HttpResponseForbidden('Access denied.')
+
     qr_code = qrcode.QRCode(
         error_correction=qrcode.constants.ERROR_CORRECT_M,
         box_size=8,
@@ -249,6 +398,7 @@ def staff_attendance_scan(request):
                 'marked_by': request.user,
             },
         )
+        previous_status = '' if created else attendance.status
 
         if created:
             action = 'check_in'
@@ -281,6 +431,7 @@ def staff_attendance_scan(request):
         if action == 'check_in':
             sync_emergency_coverage(attendance, request.user)
 
+    _notify_attendance_marked(staff_member, attendance, action)
     action_label = 'Check-in' if action == 'check_in' else 'Check-out'
     return JsonResponse({
         'ok': True,
@@ -295,6 +446,8 @@ def staff_attendance_scan(request):
             'name': staff_qr_name(staff_member),
         },
         'status': attendance.status,
+        'attendance_created': created,
+        'previous_status': previous_status,
         'check_in_time': (
             attendance.check_in_time.strftime('%H:%M')
             if attendance.check_in_time else ''

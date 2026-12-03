@@ -69,6 +69,8 @@ def child_portal_nav_items():
                 {'id': 'dietary_notes', 'label': 'Dietary Notes', 'icon': 'bi bi-card-text', 'url': f'{portal_url}dietary_notes'},
             ],
         },
+        {'id': 'profile_details', 'label': 'My Profile', 'icon': 'bi bi-person-circle', 'url': reverse('user_profile')},
+        {'id': 'change_password', 'label': 'Change Password', 'icon': 'bi bi-key', 'url': reverse('user_change_password')},
     ]
 
 
