@@ -1,9 +1,11 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
+from accounts.cnic import normalize_cnic
 from children.models import Child
 
 
@@ -19,7 +21,7 @@ class Sponsorship(models.Model):
     sponsor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     sponsor_code = models.CharField(max_length=30, unique=True)
     sponsor_name = models.CharField(max_length=140)
-    cnic = models.CharField(max_length=20, blank=True)
+    cnic = models.CharField(max_length=20)
     phone = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)
     child = models.ForeignKey(Child, on_delete=models.SET_NULL, null=True, blank=True, related_name='sponsorships')
@@ -67,6 +69,13 @@ class Sponsorship(models.Model):
                 name='one_current_sponsorship_per_sponsor',
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        try:
+            self.cnic = normalize_cnic(self.cnic, required=True)
+        except ValidationError as error:
+            raise ValidationError({'cnic': error})
 
     def __str__(self):
         return f'{self.sponsor_name} -> {self.child or "Unassigned"}'

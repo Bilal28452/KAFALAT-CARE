@@ -22,6 +22,8 @@ load_dotenv(REPO_ROOT / '.env')
 
 AI_SERVICE_URL = os.getenv('AI_SERVICE_URL', 'http://127.0.0.1:5000')
 AI_SERVICE_API_KEY = os.getenv('AI_SERVICE_API_KEY', '')
+CHATBOT_RATE_LIMIT_PER_MINUTE = int(os.getenv('CHATBOT_RATE_LIMIT_PER_MINUTE', '10'))
+CHATBOT_RATE_LIMIT_PER_DAY = int(os.getenv('CHATBOT_RATE_LIMIT_PER_DAY', '100'))
 
 SAFEPAY_ENV = os.getenv('SAFEPAY_ENV', 'sandbox').strip().lower()
 SAFEPAY_API_KEY = os.getenv('SAFEPAY_API_KEY', '')

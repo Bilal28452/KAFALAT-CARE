@@ -486,7 +486,7 @@ class EducationResultForm(forms.ModelForm):
         labels = {
             'child': 'Child',
             'course': 'Course',
-            'teacher': 'Teacher (Staff Member)',
+            'teacher': 'Teacher who recorded this result',
             'term': 'Term',
             'score': 'Score (0-100)',
             'remarks': 'Remarks',
@@ -500,6 +500,7 @@ class EducationResultForm(forms.ModelForm):
             position__icontains='teacher',
         ).select_related('user').order_by('staff_id')
         self.fields['teacher'].empty_label = "Select a teacher"
+        self.fields['teacher'].help_text = 'Select the teacher responsible for this result.'
 
     def clean_score(self):
         score = self.cleaned_data.get('score')

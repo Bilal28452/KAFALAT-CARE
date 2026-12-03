@@ -280,7 +280,7 @@ class EducationResult(models.Model):
         'staff_management.StaffMember', 
         on_delete=models.SET_NULL, 
         null=True, 
-        blank=True, 
+        blank=False,
         related_name='education_results'
     )
     term = models.CharField(max_length=80, choices=TERM_CHOICES, blank=True)

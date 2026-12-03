@@ -1,0 +1,58 @@
+{% load static %}
+<div class="kc-chatbot" id="kc-chatbot" data-chat-url="{% url 'chatbot_message' %}" data-summarize-url="{% url 'chatbot_document_summary' %}" data-can-summarize="{% if user.is_authenticated %}true{% else %}false{% endif %}">
+  <section class="kc-chatbot__panel" id="kc-chatbot-panel" role="dialog" aria-labelledby="kc-chatbot-title" aria-hidden="true" hidden>
+    <header class="kc-chatbot__header">
+      <div class="kc-chatbot__brand">
+        <span class="kc-chatbot__avatar" aria-hidden="true"><i class="bi bi-stars"></i></span>
+        <div>
+          <h2 class="kc-chatbot__title" id="kc-chatbot-title">KafalatCare assistant</h2>
+          <span class="kc-chatbot__availability"><span></span> Here to help</span>
+        </div>
+      </div>
+      <button class="kc-chatbot__close" type="button" aria-label="Close chat" title="Close chat">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </header>
+
+    <div class="kc-chatbot__messages" id="kc-chatbot-messages" aria-live="polite" aria-relevant="additions">
+      <div class="kc-chatbot__welcome">
+        <span class="kc-chatbot__welcome-icon" aria-hidden="true"><i class="bi bi-chat-heart"></i></span>
+        <h3>Welcome to KafalatCare</h3>
+        <p>Ask about KafalatCare or general questions in English, Urdu, or Roman Urdu.</p>
+        <span class="kc-chatbot__time">Just now</span>
+      </div>
+
+      <div class="kc-chatbot__suggestions" aria-label="Suggested messages">
+        <button type="button" class="kc-chatbot__suggestion">Where can I find my dashboard?</button>
+        <button type="button" class="kc-chatbot__suggestion">How do I get help?</button>
+      </div>
+    </div>
+
+    <form class="kc-chatbot__composer" id="kc-chatbot-form">
+      {% csrf_token %}
+      <label class="kc-chatbot__sr-only" for="kc-chatbot-input">Write a message</label>
+      <input id="kc-chatbot-document" type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <button class="kc-chatbot__attach" id="kc-chatbot-attach" type="button" aria-label="Attach a document" title="Attach a document">
+        <i class="bi bi-paperclip" aria-hidden="true"></i>
+      </button>
+      <input id="kc-chatbot-input" name="message" type="text" maxlength="1000" placeholder="Write a message..." autocomplete="off">
+      <button class="kc-chatbot__send" type="submit" aria-label="Send message" title="Send message">
+        <i class="bi bi-arrow-up" aria-hidden="true"></i>
+      </button>
+      <div class="kc-chatbot__file-status" id="kc-chatbot-file-status" aria-live="polite" hidden>
+        <span class="kc-chatbot__file-name" id="kc-chatbot-file-name"></span>
+        <button class="kc-chatbot__file-remove" id="kc-chatbot-file-remove" type="button" aria-label="Remove attached document">Remove</button>
+      </div>
+      <label class="kc-chatbot__document-consent" id="kc-chatbot-document-consent" for="kc-chatbot-consent" hidden>
+        <input id="kc-chatbot-consent" type="checkbox" value="true">
+        <span>I agree to send extracted document text to Gemini for summarization. Free-tier text may be used by Google to improve its products. I will not upload passwords, CNIC, payment details, or private child/health information.</span>
+      </label>
+      <p class="kc-chatbot__note">Chat and extracted document text are sent to Gemini Free; Google may use them to improve its products. Uploaded files are processed temporarily and are not saved to your KafalatCare account. Never upload passwords, CNIC, payment details, or private child/health information.</p>
+    </form>
+  </section>
+
+  <button class="kc-chatbot__launcher" type="button" aria-label="Open KafalatCare assistant" aria-controls="kc-chatbot-panel" aria-expanded="false">
+    <img class="kc-chatbot__mascot" src="{% static 'chatbot/chat-bot.png' %}" alt="">
+    <i class="bi bi-x-lg kc-chatbot__launcher-close" aria-hidden="true"></i>
+  </button>
+</div>

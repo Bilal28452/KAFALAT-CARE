@@ -1,8 +1,10 @@
 from decimal import Decimal
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
+from accounts.cnic import normalize_cnic
 
 class StaffMember(models.Model):
     STATUS_CHOICES = [
@@ -34,8 +36,27 @@ class StaffMember(models.Model):
     class Meta:
         ordering = ['staff_id']
 
+    def clean(self):
+        super().clean()
+        if not self.user_id:
+            raise ValidationError({'user': 'Link this staff record to a staff account with a valid CNIC.'})
+
+        profile = getattr(self.user, 'account_profile', None)
+        if profile is None or profile.role != 'staff':
+            raise ValidationError({'user': 'Select a staff account with a valid CNIC.'})
+        try:
+            normalize_cnic(profile.cnic, required=True)
+        except ValidationError as error:
+            raise ValidationError({'user': error})
+
     def __str__(self):
-        return f'{self.staff_id} - {self.user.get_full_name() if self.user else "No User"}'
+        return f'{self.staff_id} - {self.full_name}'
+
+    @property
+    def full_name(self):
+        if not self.user_id:
+            return self.staff_id
+        return self.user.get_full_name().strip() or self.user.get_username()
 
 
 class StaffAttendance(models.Model):

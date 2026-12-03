@@ -1,4 +1,6 @@
 from django import forms
+from django.core.exceptions import ValidationError
+from accounts.cnic import normalize_cnic
 from accounts.models import AccountProfile
 from staff_management.models import StaffMember
 
@@ -8,6 +10,19 @@ from children.models import Child
 
 class SponsorshipForm(forms.ModelForm):
     """Form for creating and updating Sponsorship records"""
+
+    cnic = forms.CharField(
+        max_length=20,
+        required=True,
+        label='CNIC',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'CNIC (e.g., 12345-1234567-1)',
+            'required': 'required',
+            'maxlength': '15',
+            'inputmode': 'numeric',
+        }),
+    )
 
     support_interests = forms.MultipleChoiceField(
         choices=Child.SUPPORT_NEED_CHOICES,
@@ -110,6 +125,12 @@ class SponsorshipForm(forms.ModelForm):
         else:
             # When editing, show all children but mark current child
             self.fields['child'].queryset = Child.objects.all()
+
+    def clean_cnic(self):
+        try:
+            return normalize_cnic(self.cleaned_data.get('cnic'), required=True)
+        except ValidationError as error:
+            raise forms.ValidationError(error.messages)
 
     def clean_sponsor_code(self):
         sponsor_code = self.cleaned_data.get('sponsor_code')

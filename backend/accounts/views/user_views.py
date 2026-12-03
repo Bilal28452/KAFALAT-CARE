@@ -4,7 +4,9 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Q
 from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
 
+from ..cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 from .auth_views import is_admin_user
 from ..models import AccountProfile
 
@@ -91,30 +93,39 @@ def user_create(request):
         cnic = request.POST.get('cnic')
         role = request.POST.get('role')
         is_active = request.POST.get('is_active') == 'on'
+
+        try:
+            if role not in {value for value, _ in AccountProfile.ROLE_CHOICES}:
+                raise ValidationError('Select a valid account role.')
+            cnic = normalize_cnic(cnic, required=role in CNIC_REQUIRED_ROLES)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            cnic = None
         
-        if password != confirm_password:
-            messages.error(request, 'Passwords do not match.')
-        elif User.objects.filter(username=username).exists():
-            messages.error(request, 'Username already exists.')
-        elif User.objects.filter(email=email).exists():
-            messages.error(request, 'Email already exists.')
-        else:
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=password,
-                first_name=first_name,
-                last_name=last_name,
-                is_active=is_active
-            )
-            AccountProfile.objects.create(
-                user=user,
-                phone=phone,
-                cnic=cnic,
-                role=role
-            )
-            messages.success(request, f'User {user.username} created successfully.')
-            return redirect('user_detail', pk=user.pk)
+        if cnic is not None:
+            if password != confirm_password:
+                messages.error(request, 'Passwords do not match.')
+            elif User.objects.filter(username=username).exists():
+                messages.error(request, 'Username already exists.')
+            elif User.objects.filter(email=email).exists():
+                messages.error(request, 'Email already exists.')
+            else:
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                    first_name=first_name,
+                    last_name=last_name,
+                    is_active=is_active
+                )
+                AccountProfile.objects.create(
+                    user=user,
+                    phone=phone,
+                    cnic=cnic,
+                    role=role
+                )
+                messages.success(request, f'User {user.username} created successfully.')
+                return redirect('user_detail', pk=user.pk)
     
     context = {
         'section': 'users',
@@ -141,24 +152,33 @@ def user_update(request, pk):
         cnic = request.POST.get('cnic')
         role = request.POST.get('role')
         is_active = request.POST.get('is_active') == 'on'
+
+        try:
+            if role not in {value for value, _ in AccountProfile.ROLE_CHOICES}:
+                raise ValidationError('Select a valid account role.')
+            cnic = normalize_cnic(cnic, required=role in CNIC_REQUIRED_ROLES)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            cnic = None
         
-        user.username = username
-        user.email = email
-        user.first_name = first_name
-        user.last_name = last_name
-        user.is_active = is_active
-        user.save()
-        
-        if hasattr(user, 'account_profile'):
-            user.account_profile.phone = phone
-            user.account_profile.cnic = cnic
-            user.account_profile.role = role
-            user.account_profile.save()
-        else:
-            AccountProfile.objects.create(user=user, phone=phone, cnic=cnic, role=role)
-        
-        messages.success(request, f'User {user.username} updated successfully.')
-        return redirect('user_detail', pk=user.pk)
+        if cnic is not None:
+            user.username = username
+            user.email = email
+            user.first_name = first_name
+            user.last_name = last_name
+            user.is_active = is_active
+            user.save()
+
+            if hasattr(user, 'account_profile'):
+                user.account_profile.phone = phone
+                user.account_profile.cnic = cnic
+                user.account_profile.role = role
+                user.account_profile.save()
+            else:
+                AccountProfile.objects.create(user=user, phone=phone, cnic=cnic, role=role)
+
+            messages.success(request, f'User {user.username} updated successfully.')
+            return redirect('user_detail', pk=user.pk)
     
     context = {
         'user': user,

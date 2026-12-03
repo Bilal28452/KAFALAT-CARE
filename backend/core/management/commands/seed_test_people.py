@@ -2,10 +2,12 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.cnic import normalize_cnic
 from accounts.models import AccountProfile
 from children.models import Child, EducationRecord, HealthRecord
 from staff_management.models import StaffMember
@@ -221,6 +223,7 @@ class Command(BaseCommand):
         User = get_user_model()
         staff_members = []
         today = timezone.localdate()
+        role_cnic_prefix = {'teacher': 1_000_000, 'caretaker': 2_000_000, 'doctor': 3_000_000}[role_key]
         for index, (full_name, qualification) in enumerate(people, start=1):
             first_name, last_name = full_name.split(' ', 1)
             username = f'demo_{role_key}_{index:02d}'
@@ -249,10 +252,21 @@ class Command(BaseCommand):
 
             profile, _ = AccountProfile.objects.get_or_create(
                 user=user,
-                defaults={'role': AccountProfile.ROLE_STAFF},
+                defaults={
+                    'role': AccountProfile.ROLE_STAFF,
+                    'cnic': f'99999-{role_cnic_prefix + index:07d}-{index % 10}',
+                },
             )
             if profile.role != AccountProfile.ROLE_STAFF:
                 raise CommandError(f'Demo username {username} already has a non-staff account role.')
+            demo_cnic = f'99999-{role_cnic_prefix + index:07d}-{index % 10}'
+            try:
+                normalized_cnic = normalize_cnic(profile.cnic, required=True)
+            except ValidationError:
+                normalized_cnic = demo_cnic
+            if profile.cnic != normalized_cnic:
+                profile.cnic = normalized_cnic
+                profile.save(update_fields=['cnic', 'updated_at'])
 
             staff_id = f'DEMO-ST-{role_key[:3].upper()}-{index:03d}'
             salary_base = {'teacher': 65000, 'caretaker': 48000, 'doctor': 115000}[role_key]

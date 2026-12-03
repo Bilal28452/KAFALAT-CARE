@@ -1,7 +1,9 @@
 from django import forms
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import UserCreationForm
+from django.core.exceptions import ValidationError
 
+from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 from .models import AccountProfile
 
 
@@ -24,6 +26,18 @@ class AdminSignupForm(UserCreationForm):
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('An account with this email already exists.')
         return email
+
+    def clean(self):
+        cleaned_data = super().clean()
+        role = cleaned_data.get('role')
+        try:
+            cleaned_data['cnic'] = normalize_cnic(
+                cleaned_data.get('cnic'),
+                required=role in CNIC_REQUIRED_ROLES,
+            )
+        except ValidationError as error:
+            self.add_error('cnic', error)
+        return cleaned_data
 
     def save(self, commit=True):
         user = super().save(commit=False)

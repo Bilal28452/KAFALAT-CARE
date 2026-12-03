@@ -15,12 +15,16 @@ def education_result_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    results = EducationResult.objects.select_related('child', 'course', 'teacher').all()
+    results = EducationResult.objects.select_related('child', 'course', 'teacher__user').all()
     search_query = request.GET.get('search', '')
     if search_query:
         results = results.filter(
             Q(child__full_name__icontains=search_query) |
-            Q(course__title__icontains=search_query)
+            Q(course__title__icontains=search_query) |
+            Q(teacher__staff_id__icontains=search_query) |
+            Q(teacher__user__first_name__icontains=search_query) |
+            Q(teacher__user__last_name__icontains=search_query) |
+            Q(teacher__user__username__icontains=search_query)
         )
 
     record_audit_log(request, 'VIEW', 'Education Results', details='Viewed education results list')
@@ -53,7 +57,10 @@ def education_result_detail(request, pk):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    result = get_object_or_404(EducationResult.objects.select_related('child', 'course', 'teacher'), pk=pk)
+    result = get_object_or_404(
+        EducationResult.objects.select_related('child', 'course', 'teacher__user'),
+        pk=pk,
+    )
     record_audit_log(request, 'VIEW', 'Education Results', record_id=str(result.pk), details=f'Viewed result for {result.child.full_name}')
     return render(request, 'children/education_result_detail.html', {'result': result})
 
