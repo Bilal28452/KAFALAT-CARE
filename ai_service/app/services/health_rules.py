@@ -140,11 +140,25 @@ def analyze_health_records(payload):
         ))
 
     alerts.sort(key=lambda a: SEVERITY_ORDER[a["severity"]])
+    highest_severity = alerts[0]["severity"] if alerts else "none"
+    if highest_severity == "high":
+        summary = "The recorded patterns include a high-priority health concern."
+        recommendation = "Arrange a prompt assessment by the assigned doctor. Seek urgent care if the child is severely unwell."
+    elif highest_severity == "medium":
+        summary = "The records include a pattern that should be reviewed by the care team."
+        recommendation = "Review the records and arrange a routine doctor visit if the concern continues or worsens."
+    else:
+        summary = "No high-priority pattern was identified in the available records."
+        recommendation = "These records alone do not indicate a doctor visit; keep routine checkups and seek care if new symptoms appear."
+
     return {
         "child_id": payload["child_id"],
         "alerts": alerts,
         "alert_count": len(alerts),
+        "risk_level": highest_severity,
+        "summary": summary,
+        "recommendation": recommendation,
         "analyzed_records": len(records),
         "latest_record_date": latest["date"].isoformat(),
-        "note": "AI Suggested. Staff make the final decision.",
+        "note": "Rule-based guidance from recorded health data, not a diagnosis. The care team makes the final decision.",
     }

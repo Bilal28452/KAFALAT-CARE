@@ -1,8 +1,8 @@
 # KafalatCare
 
 KafalatCare is organized into a Django backend, a Django-rendered frontend, and a
-separate Flask AI service. The AI service analyzes health-record patterns when an
-authorized staff member requests an analysis from a child's Health Timeline.
+separate Flask AI service. The AI service analyzes health-record patterns, gives
+staff review guidance, and raises in-app alerts for high-priority child health cases.
 
 ## Project layout
 
@@ -29,8 +29,10 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Set `AI_SERVICE_API_KEY` in `.env` to a private value before using the integration.
-Both Django and Flask read this same setting.
+Set `AI_SERVICE_API_KEY` in `.env` to a long random value before using the AI
+integration. The Django and Flask services on the same computer must use the same
+value. Every classmate should create their own local `.env`; never share or commit
+the real `.env` file. The placeholder from `.env.example` is for setup only.
 
 Password reset uses a six-digit email verification code for active accounts with a
 usable password, across account roles. Enter the code and new password in the app;
@@ -84,12 +86,23 @@ python -m ai_service.run
 Django is available at `http://127.0.0.1:8000/`. The AI health check is
 `http://127.0.0.1:5000/health`.
 
-## Health-pattern analysis
+## Health-pattern analysis and alerts
 
-On a child's **Health Timeline**, staff can click **Analyze Health Patterns**. Django
-sends that child's saved temperatures, symptoms, and parseable kilogram weights to
-the rule-based service. Results are suggestions for staff review, not a medical
-diagnosis.
+Administrators can analyze any child's records. Doctors can analyze their assigned
+patients from **My Patients**, and Care Takers can analyze assigned children from
+**Health Tracking**. Open **Health Summary & Analysis** and click **Analyze Health
+Patterns** to review the saved temperatures, symptoms, and parseable kilogram
+weights. Care Takers see a limited summary; diagnoses and treatment notes remain
+restricted to Doctors and administrators.
+
+When a child's priority is set to **High** or **Urgent**, or a saved health record is
+marked **High** or **Critical**, the app creates in-app notifications for
+administrators and the child's assigned or covering Doctor and Care Taker. Saving
+or updating a health record also runs the health rules; high-severity findings
+create the same notifications. The app shows a summary and doctor-review guidance
+after manual analysis. This is transparent, rule-based guidance from saved records,
+not a diagnosis or a machine-learning prediction. The care team makes the final
+decision.
 
 ## Sponsor workflow
 

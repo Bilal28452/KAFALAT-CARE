@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.dashboard import record_audit_log
 from sponsorships.notifications import notify_users
 from children.forms import DoctorHealthRecordForm
+from children.health_analysis import analyze_and_notify_if_serious
 from children.models import HealthRecord
 from ..coverage import (
     children_for_staff,
@@ -264,6 +265,7 @@ def doctor_health_record_create(request, pk):
             health_record.child = patient
             health_record.doctor_name = request.user.get_full_name() or staff_member.staff_id
             health_record.save()
+            analyze_and_notify_if_serious(patient, record=health_record)
             record_audit_log(
                 request,
                 'CREATE',
@@ -299,6 +301,7 @@ def doctor_health_record_update(request, pk):
         form = DoctorHealthRecordForm(request.POST, instance=health_record)
         if form.is_valid():
             health_record = form.save()
+            analyze_and_notify_if_serious(health_record.child, record=health_record)
             record_audit_log(
                 request,
                 'UPDATE',

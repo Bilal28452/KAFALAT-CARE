@@ -1,10 +1,6 @@
 import logging
-import re
-
-import requests
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.conf import settings
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -13,15 +9,15 @@ from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
 from ..models import Child, HealthRecord
 from ..forms import HealthRecordForm
+from ..health_analysis import (
+    HealthAnalysisUnavailable,
+    analyze_and_notify_if_serious,
+    analyze_child_health,
+    can_access_child_health,
+    notify_on_serious_health_result,
+)
 
 logger = logging.getLogger(__name__)
-
-
-def _weight_in_kg(value):
-    match = re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*(?:kg|kgs|kilograms?)?\s*', value, re.IGNORECASE)
-    if not match:
-        return None
-    return float(match.group(1).replace(',', '.'))
 
 
 @login_required(login_url='admin_login')
@@ -35,6 +31,7 @@ def health_record_create(request):
         form = HealthRecordForm(request.POST)
         if form.is_valid():
             health_record = form.save()
+            analyze_and_notify_if_serious(health_record.child, record=health_record)
             record_audit_log(
                 request, 'CREATE', 'Health Records',
                 record_id=str(health_record.pk),
@@ -82,6 +79,7 @@ def health_record_update(request, pk):
         form = HealthRecordForm(request.POST, instance=health_record)
         if form.is_valid():
             health_record = form.save()
+            analyze_and_notify_if_serious(health_record.child, record=health_record)
             record_audit_log(
                 request, 'UPDATE', 'Health Records',
                 record_id=str(health_record.pk),
@@ -125,71 +123,24 @@ def health_record_delete(request, pk):
 @login_required(login_url='admin_login')
 @require_POST
 def analyze_child_health_patterns(request, pk):
-    if not is_admin_user(request.user):
-        messages.error(request, 'Access denied.')
+    child = get_object_or_404(Child, pk=pk)
+    allowed, _viewer_role = can_access_child_health(request.user, child)
+    if not allowed:
+        messages.error(request, 'This analysis is only available to the administrator and assigned doctor or caretaker.')
         return redirect('index')
 
-    child = get_object_or_404(Child, pk=pk)
-    records = list(child.health_records.order_by('last_checkup', 'pk'))
-    if not records:
-        messages.error(request, 'Add a health record before analyzing patterns.')
-        return redirect('child_health_timeline', pk=child.pk)
-    if not settings.AI_SERVICE_API_KEY:
-        logger.error('AI health-pattern analysis is unavailable because its API key is not configured.')
-        messages.error(
-            request,
-            'Health pattern analysis is not configured. Set the same AI_SERVICE_API_KEY for Django and the AI service, then restart both.',
-        )
-        return redirect('child_health_timeline', pk=child.pk)
-
-    payload_records = []
-    skipped_weights = 0
-    for record in records:
-        weight_kg = _weight_in_kg(record.weight) if record.weight else None
-        if record.weight and weight_kg is None:
-            skipped_weights += 1
-        payload_records.append({
-            'date': record.last_checkup.isoformat(),
-            'weight_kg': weight_kg,
-            'temperature_c': float(record.temperature_c) if record.temperature_c is not None else None,
-            'symptoms': [
-                symptom.strip()
-                for symptom in re.split(r'[,;\n]+', record.symptoms)
-                if symptom.strip()
-            ],
-        })
-
-    headers = {}
-    if settings.AI_SERVICE_API_KEY:
-        headers['X-API-Key'] = settings.AI_SERVICE_API_KEY
-
     try:
-        response = requests.post(
-            f'{settings.AI_SERVICE_URL.rstrip("/")}/health-pattern',
-            json={'child_id': child.child_id, 'records': payload_records},
-            headers=headers,
-            timeout=(3, 10),
-        )
-        response.raise_for_status()
-        result = response.json()
-        if not isinstance(result, dict) or not isinstance(result.get('alerts'), list):
-            raise ValueError('The AI service returned an invalid response.')
-    except ValueError:
-        logger.exception('AI health-pattern response was invalid for child %s', child.pk)
-        messages.error(request, 'The AI service returned an invalid response. Please try again later.')
+        result, skipped_weights = analyze_child_health(child)
+    except HealthAnalysisUnavailable as exc:
+        logger.warning('Health pattern analysis was unavailable for child %s: %s', child.pk, exc)
+        messages.error(request, str(exc))
         return redirect('child_health_timeline', pk=child.pk)
-    except requests.HTTPError as exc:
-        status_code = exc.response.status_code if exc.response is not None else 'unknown'
-        logger.exception('AI health-pattern request returned HTTP %s for child %s', status_code, child.pk)
-        messages.error(
-            request,
-            f'The AI service returned HTTP {status_code}. Check the shared API key and health data.',
-        )
+    except Exception:
+        logger.exception('AI health-pattern analysis failed for child %s', child.pk)
+        messages.error(request, 'The AI service could not analyze these records. Please try again later.')
         return redirect('child_health_timeline', pk=child.pk)
-    except requests.RequestException:
-        logger.exception('AI health-pattern request failed for child %s', child.pk)
-        messages.error(request, 'Could not reach the AI service. Check that it is running, then try again.')
-        return redirect('child_health_timeline', pk=child.pk)
+
+    notify_on_serious_health_result(child, result)
 
     session_key = f'health_pattern_result_{child.pk}'
     request.session[session_key] = result
