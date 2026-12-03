@@ -55,7 +55,8 @@ The Staff Attendance page shows the current day's
 attendance and per-staff weekly and monthly summaries. Staff can open **My
 Attendance** to review their own recent records and weekly/monthly totals; marking
 attendance creates an in-app notification for the staff member. The scanner records
-the current local date and requires a browser with camera access. QR decoding runs
+the current Asia/Karachi date and time; weekly and monthly summaries open from
+their respective buttons. The scanner requires a browser with camera access. QR decoding runs
 locally in the browser. Camera access works on `localhost` or an HTTPS deployment.
 The bundled jsQR 1.4.0 decoder is licensed under Apache-2.0; see
 `frontend/static/js/jsQR-LICENSE.txt`.

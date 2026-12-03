@@ -42,7 +42,7 @@ def children_section():
                 child.date_of_birth or '',
                 child.get_gender_display() if child.gender else '',
                 badge(child.get_health_status_display(), HEALTH_BADGES.get(child.health_status, 'success')),
-                child.education_level,
+                child.get_education_level_display() if child.education_level else '',
                 badge(child.get_sponsor_status_display(), 'success' if child.sponsor_status == 'sponsored' else 'warning'),
                 sponsorship.sponsor_name if sponsorship else 'Unassigned',
                 child.admission_date,

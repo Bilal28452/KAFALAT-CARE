@@ -1,6 +1,6 @@
 import json
 from io import BytesIO
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from PIL import Image
@@ -104,7 +104,10 @@ class StaffQrAttendanceTests(TestCase):
         self.assertContains(attendance_response, 'Check-out')
         self.assertContains(attendance_response, "This Week's Attendance by Staff")
         self.assertContains(attendance_response, "This Month's Attendance by Staff")
-        self.assertContains(
+        self.assertContains(attendance_response, 'Show Weekly Summary')
+        self.assertContains(attendance_response, 'Show Monthly Summary')
+        self.assertNotContains(attendance_response, 'Open QR')
+        self.assertNotContains(
             attendance_response,
             reverse('staff_attendance_qr', args=[self.staff.pk]),
         )
@@ -175,41 +178,58 @@ class StaffQrAttendanceTests(TestCase):
 
     def test_first_scan_checks_in_second_checks_out_and_third_is_rejected(self):
         token = create_staff_qr_token(self.staff)
+        local_timezone = timezone.get_fixed_timezone(300)
+        local_times = [
+            datetime(2026, 12, 3, 9, 15, tzinfo=local_timezone),
+            datetime(2026, 12, 3, 17, 45, tzinfo=local_timezone),
+        ]
+        with patch(
+            'staff_management.views.attendance_views.timezone.localtime',
+            side_effect=local_times,
+        ):
+            check_in_response = self.scan(token)
+            self.assertEqual(check_in_response.status_code, 200)
+            self.assertEqual(check_in_response.json()['action'], 'check_in')
+            self.assertEqual(check_in_response.json()['check_in_time'], '09:15')
+            self.assertTrue(check_in_response.json()['attendance_created'])
+            self.assertEqual(check_in_response.json()['previous_status'], '')
+            self.assertEqual(
+                check_in_response.json()['staff']['staff_id'],
+                'QR-STAFF-001',
+            )
 
-        check_in_response = self.scan(token)
-        self.assertEqual(check_in_response.status_code, 200)
-        self.assertEqual(check_in_response.json()['action'], 'check_in')
-        self.assertTrue(check_in_response.json()['attendance_created'])
-        self.assertEqual(check_in_response.json()['previous_status'], '')
-        self.assertEqual(check_in_response.json()['staff']['staff_id'], 'QR-STAFF-001')
+            attendance = StaffAttendance.objects.get(staff=self.staff)
+            self.assertEqual(attendance.status, 'present')
+            self.assertEqual(attendance.check_in_time.strftime('%H:%M'), '09:15')
+            self.assertIsNone(attendance.check_out_time)
+            self.assertEqual(attendance.marked_by, self.admin)
+            self.assertEqual(
+                Notification.objects.filter(
+                    recipient=self.staff_user,
+                    title='Attendance marked',
+                ).count(),
+                1,
+            )
 
-        attendance = StaffAttendance.objects.get(staff=self.staff)
-        self.assertEqual(attendance.status, 'present')
-        self.assertIsNotNone(attendance.check_in_time)
-        self.assertIsNone(attendance.check_out_time)
-        self.assertEqual(attendance.marked_by, self.admin)
-        self.assertEqual(
-            Notification.objects.filter(
-                recipient=self.staff_user,
-                title='Attendance marked',
-            ).count(),
-            1,
-        )
+            check_out_response = self.scan(token)
+            self.assertEqual(check_out_response.status_code, 200)
+            self.assertEqual(check_out_response.json()['action'], 'check_out')
+            self.assertEqual(check_out_response.json()['check_out_time'], '17:45')
+            attendance.refresh_from_db()
+            self.assertEqual(attendance.check_out_time.strftime('%H:%M'), '17:45')
+            self.assertEqual(
+                Notification.objects.filter(
+                    recipient=self.staff_user,
+                    title='Attendance marked',
+                ).count(),
+                2,
+            )
 
-        check_out_response = self.scan(token)
-        self.assertEqual(check_out_response.status_code, 200)
-        self.assertEqual(check_out_response.json()['action'], 'check_out')
-        attendance.refresh_from_db()
-        self.assertIsNotNone(attendance.check_out_time)
-        self.assertEqual(
-            Notification.objects.filter(
-                recipient=self.staff_user,
-                title='Attendance marked',
-            ).count(),
-            2,
-        )
-
-        duplicate_response = self.scan(token)
+        with patch(
+            'staff_management.views.attendance_views.timezone.localtime',
+            return_value=local_times[1],
+        ):
+            duplicate_response = self.scan(token)
         self.assertEqual(duplicate_response.status_code, 409)
         self.assertEqual(StaffAttendance.objects.filter(staff=self.staff).count(), 1)
 

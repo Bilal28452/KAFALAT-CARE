@@ -4,6 +4,23 @@ from django.utils import timezone
 from django.core.validators import MinValueValidator
 
 
+EDUCATION_LEVEL_CHOICES = [
+    ('montessori', 'Montessori'),
+    ('nursery', 'Nursery'),
+    ('prep', 'Prep'),
+    ('class_1', 'Class 1'),
+    ('class_2', 'Class 2'),
+    ('class_3', 'Class 3'),
+    ('class_4', 'Class 4'),
+    ('class_5', 'Class 5'),
+    ('class_6', 'Class 6'),
+    ('class_7', 'Class 7'),
+    ('class_8', 'Class 8'),
+    ('class_9', 'Class 9'),
+    ('class_10', 'Class 10'),
+]
+
+
 class Child(models.Model):
     GENDER_CHOICES = [
         ('male', 'Male'),
@@ -97,6 +114,10 @@ class Child(models.Model):
     def __str__(self):
         return f'{self.child_id} - {self.full_name}'
 
+    def get_education_level_display(self):
+        levels = dict(EDUCATION_LEVEL_CHOICES)
+        return levels.get(self.education_level, self.education_level or '')
+
     @property
     def age(self):
         if not self.date_of_birth:
@@ -180,18 +201,7 @@ class HealthRecord(models.Model):
 class EducationRecord(models.Model):
     """Basic education information - ONE record per child"""
     
-    GRADE_LEVEL_CHOICES = [
-        ('class_1', 'Class 1'),
-        ('class_2', 'Class 2'),
-        ('class_3', 'Class 3'),
-        ('class_4', 'Class 4'),
-        ('class_5', 'Class 5'),
-        ('class_6', 'Class 6'),
-        ('class_7', 'Class 7'),
-        ('class_8', 'Class 8'),
-        ('class_9', 'Class 9'),
-        ('class_10', 'Class 10'),
-    ]
+    GRADE_LEVEL_CHOICES = EDUCATION_LEVEL_CHOICES
     
     ACADEMIC_YEAR_CHOICES = [
         ('2023-2024', '2023-2024'),

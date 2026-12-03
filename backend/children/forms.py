@@ -5,11 +5,18 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from accounts.models import AccountProfile
-from .models import Child, HealthRecord, EducationRecord, Course, EducationResult
+from .models import Child, HealthRecord, EducationRecord, Course, EducationResult, EDUCATION_LEVEL_CHOICES
 
 
 class ChildForm(forms.ModelForm):
     """Form for creating and updating Child records"""
+
+    education_level = forms.ChoiceField(
+        label='Class / Education Level',
+        required=False,
+        choices=[('', 'Select a class or level')] + EDUCATION_LEVEL_CHOICES,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
 
     create_portal_account = forms.BooleanField(
         required=False,
@@ -81,10 +88,7 @@ class ChildForm(forms.ModelForm):
                 'step': '0.01',
                 'placeholder': 'Optional monthly estimate in PKR',
             }),
-            'education_level': forms.TextInput(attrs={
-                'class': 'form-control',
-                'placeholder': 'e.g., Grade 5'
-            }),
+            'education_level': forms.Select(attrs={'class': 'form-select'}),
             'sponsor_status': forms.Select(attrs={
                 'class': 'form-select'
             }),
@@ -136,6 +140,13 @@ class ChildForm(forms.ModelForm):
         self.fields['portal_user'].label = 'Child Portal Account'
         self.fields['portal_user'].help_text = 'Select a Child-role account to let it sign in and view this child’s school information.'
         self.fields['portal_user'].widget.attrs.update({'class': 'form-select'})
+        existing_level = self.instance.education_level if self.instance.pk else ''
+        valid_levels = {value for value, _ in EDUCATION_LEVEL_CHOICES}
+        if existing_level and existing_level not in valid_levels:
+            # Keep older free-text values selectable while new admissions use the shared list.
+            self.fields['education_level'].choices = list(self.fields['education_level'].choices) + [
+                (existing_level, f'{existing_level} (existing value)'),
+            ]
         self.fields['create_portal_account'].widget.attrs.update({'class': 'form-check-input'})
         for field_name in ('portal_username', 'portal_email', 'portal_password', 'portal_password_confirm'):
             self.fields[field_name].widget.attrs.update({'class': 'form-control'})
@@ -429,8 +440,8 @@ class EducationRecordForm(forms.ModelForm):
         # Only show staff members who are teachers
         from staff_management.models import StaffMember
         self.fields['class_teacher'].queryset = StaffMember.objects.filter(
-            position__icontains='Teacher'
-        )
+            position__icontains='teacher',
+        ).select_related('user').order_by('staff_id')
         # Add empty label
         self.fields['class_teacher'].empty_label = "Select a teacher"
 
@@ -486,8 +497,8 @@ class EducationResultForm(forms.ModelForm):
         # Only show staff members who are teachers
         from staff_management.models import StaffMember
         self.fields['teacher'].queryset = StaffMember.objects.filter(
-            position__icontains='Teacher'
-        )
+            position__icontains='teacher',
+        ).select_related('user').order_by('staff_id')
         self.fields['teacher'].empty_label = "Select a teacher"
 
     def clean_score(self):

@@ -1,0 +1,124 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ definition.title }} - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .report-page { max-width: 1500px; margin: 0 auto; }
+  .report-card { border: 1px solid #e4ece8; border-radius: 16px; box-shadow: 0 8px 24px rgba(20, 57, 45, .05); }
+  .report-kicker { color: #bd811d; font-size: .75rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+  .report-title { color: #08745b; font-size: clamp(1.65rem, 3vw, 2.2rem); font-weight: 700; margin: .25rem 0; }
+  .report-metric { height: 100%; border: 1px solid #dce9e3; border-radius: 12px; padding: 1rem; background: #f8fbf9; }
+  .report-metric-label { color: #64756e; font-size: .8rem; margin-bottom: .4rem; }
+  .report-metric-value { color: #075b48; font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere; }
+  .report-table-wrap { max-height: 68vh; }
+  .report-table thead th { position: sticky; top: 0; z-index: 1; background: #0b5d49; color: #fff; white-space: nowrap; }
+  .report-table td { vertical-align: middle; }
+  .report-filter-label { font-size: .82rem; font-weight: 600; margin-bottom: .35rem; }
+  @media print { .report-no-print, .admin-sidebar, .admin-topbar { display: none !important; } .admin-main { margin: 0 !important; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="report-page">
+  <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3">
+    <div>
+      <div class="report-kicker">Admin Workspace · Reports</div>
+      <h1 class="report-title">{{ definition.title }}</h1>
+      <p class="dashboard-subtitle mb-0">{{ definition.description }}</p>
+    </div>
+    <a href="{% url 'dashboard' %}?section=reports" class="btn btn-outline-success d-inline-flex align-items-center gap-2 report-no-print">
+      <i class="bi bi-arrow-left"></i> All reports
+    </a>
+  </section>
+
+  <section class="card report-card mb-4 report-no-print">
+    <div class="card-body p-4">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-sliders2 text-success"></i>
+        <h2 class="h5 mb-0">Report filters</h2>
+      </div>
+      <form method="get" action="{% url 'reports:report_detail' definition.slug %}" class="row g-3 align-items-end">
+        {% for field in filter_form %}
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label class="form-label report-filter-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        {% for error in filter_form.non_field_errors %}<div class="col-12"><div class="text-danger small">{{ error }}</div></div>{% endfor %}
+        <div class="col-12 d-flex gap-2 flex-wrap">
+          <button type="submit" class="btn btn-success"><i class="bi bi-arrow-repeat me-1"></i> Generate report</button>
+          <a href="{% url 'reports:report_detail' definition.slug %}" class="btn btn-outline-secondary">Reset filters</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  {% if report_data %}
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
+    <div class="text-muted small">{{ report_data.filter_description }} · {{ report_data.rows|length }} records · Generated {{ generated_at|date:"M j, Y H:i" }}</div>
+    <div class="d-flex gap-2 flex-wrap report-no-print">
+      {% for format in export_formats %}
+      <a class="btn btn-outline-success btn-sm" href="{% url 'reports:report_download' definition.slug format %}{% if filter_query %}?{{ filter_query }}{% endif %}">
+        <i class="bi {% if format == 'pdf' %}bi-file-earmark-pdf{% elif format == 'csv' %}bi-filetype-csv{% else %}bi-file-earmark-spreadsheet{% endif %} me-1"></i>
+        Download {{ format|upper }}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <section class="row g-3 mb-4" aria-label="Report summary">
+    {% for item in report_data.summary %}
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="report-metric">
+        <div class="report-metric-label">{{ item.label }}</div>
+        <div class="report-metric-value">{{ item.value }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="card report-card">
+    <div class="card-header bg-white border-0 px-4 pt-4 pb-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <div>
+        <h2 class="h5 mb-1">Report data</h2>
+        <p class="text-muted small mb-0">The downloads contain every matching row; this table is paginated for review.</p>
+      </div>
+      <span class="badge text-bg-light">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    </div>
+    <div class="table-responsive report-table-wrap">
+      <table class="table table-hover table-striped mb-0 report-table">
+        <thead><tr>{% for column in report_data.columns %}<th scope="col">{{ column.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in table_rows %}
+          <tr>{% for value in row.cells %}<td>{{ value|default_if_none:"" }}</td>{% endfor %}</tr>
+          {% empty %}
+          <tr><td colspan="{{ report_data.columns|length }}" class="text-center text-muted py-5">No records match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="card-footer bg-white border-0 px-4 py-3 d-flex align-items-center justify-content-between report-no-print">
+      <div class="small text-muted">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}</div>
+      <nav aria-label="Report pages" class="d-flex gap-2">
+        {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+      </nav>
+    </div>
+    {% endif %}
+  </section>
+  {% else %}
+  <div class="alert alert-warning" role="alert">Please fix the filters to generate this report.</div>
+  {% endif %}
+</div>
+{% endblock %}

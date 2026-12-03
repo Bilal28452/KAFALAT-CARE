@@ -144,7 +144,7 @@ class Command(BaseCommand):
                 'date_of_birth': date_of_birth,
                 'gender': gender,
                 'health_status': health_statuses[(index - 1) % len(health_statuses)],
-                'education_level': f'Class {((index - 1) % 10) + 1}',
+                'education_level': f'class_{((index - 1) % 10) + 1}',
                 'priority_level': priority,
                 'support_needs': need_categories,
                 'needs_summary': needs_summary,

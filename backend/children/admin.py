@@ -1,10 +1,33 @@
+from django import forms
 from django.contrib import admin
 
-from .models import Child, EducationRecord, HealthRecord, Course, EducationResult
+from .models import Child, EducationRecord, HealthRecord, Course, EducationResult, EDUCATION_LEVEL_CHOICES
+
+
+class ChildAdminForm(forms.ModelForm):
+    education_level = forms.ChoiceField(
+        label='Class / Education Level',
+        required=False,
+        choices=[('', 'Select a class or level')] + EDUCATION_LEVEL_CHOICES,
+    )
+
+    class Meta:
+        model = Child
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = self.instance.education_level if self.instance.pk else ''
+        valid = {value for value, _ in EDUCATION_LEVEL_CHOICES}
+        if current and current not in valid:
+            self.fields['education_level'].choices = list(self.fields['education_level'].choices) + [
+                (current, f'{current} (existing value)'),
+            ]
 
 
 @admin.register(Child)
 class ChildAdmin(admin.ModelAdmin):
+    form = ChildAdminForm
     list_display = ('child_id', 'full_name', 'portal_user', 'gender', 'health_status', 'priority_level', 'sponsor_status', 'admission_date')
     list_filter = ('gender', 'health_status', 'priority_level', 'sponsor_status', 'admission_date')
     search_fields = ('child_id', 'full_name', 'emergency_contact', 'portal_user__username', 'portal_user__email')

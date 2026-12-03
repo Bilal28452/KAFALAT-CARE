@@ -14,6 +14,7 @@ from sponsorships.communication_context import communication_activity
 from staff_management import dashboard as staff_dashboard
 from staff_management.access import get_active_staff_member, is_caretaker, is_doctor, is_teacher
 from ..models import AccountProfile
+from reports.catalog import REPORT_DEFINITIONS
 
 
 def determine_active_section(request):
@@ -21,6 +22,9 @@ def determine_active_section(request):
 
     if path.startswith('/support/admin/'):
         return 'support'
+
+    if path.startswith('/reports/'):
+        return 'reports'
     
     # Staff paths FIRST (to avoid conflicts with children)
     if path.startswith('/staff/attendance') or path.startswith('/staff_management/attendance'):
@@ -116,14 +120,12 @@ def dashboard_context(request):
         ],
         'management_sections': management_sections,
         'reports': [
-            {'label': 'Monthly Progress Report', 'icon': 'bi bi-file-earmark-pdf', 'url': '#'},
-            {'label': 'Children Demographics', 'icon': 'bi bi-pie-chart', 'url': '?section=children'},
-            {'label': 'Health Summary Report', 'icon': 'bi bi-heart-pulse', 'url': '?section=health'},
-            {'label': 'Education Performance', 'icon': 'bi bi-graph-up', 'url': '?section=education'},
-            {'label': 'Financial Report', 'icon': 'bi bi-cash-coin', 'url': '?section=donations'},
-            {'label': 'Sponsorship Impact', 'icon': 'bi bi-heart', 'url': '?section=sponsorships'},
-            {'label': 'Staff Performance', 'icon': 'bi bi-person-badge', 'url': '?section=staff'},
-            {'label': 'Annual Summary', 'icon': 'bi bi-calendar-check', 'url': '#'},
+            {
+                'label': report.title,
+                'icon': report.icon,
+                'url': reverse('reports:report_detail', kwargs={'report_slug': report.slug}),
+            }
+            for report in REPORT_DEFINITIONS
         ],
         'ai_tools': [
             {'label': 'Child Risk Detection', 'icon': 'bi bi-shield-check', 'url': '#'},
