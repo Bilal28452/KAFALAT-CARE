@@ -14,6 +14,9 @@ urlpatterns = [
     path('admin/incidents/', admin_incident_views.admin_care_incidents, name='admin_care_incidents'),
     path('admin/incidents/<int:pk>/review/', admin_incident_views.admin_care_incident_review, name='admin_care_incident_review'),
     path('attendance/scan/', attendance_views.staff_attendance_scan, name='staff_attendance_scan'),
+    path('attendance/mine/', attendance_views.staff_my_attendance, name='staff_my_attendance'),
+    path('my-card/', attendance_views.staff_my_card, name='staff_my_card'),
+    path('<int:pk>/card/', attendance_views.staff_card, name='staff_card'),
     path('<int:pk>/attendance-qr.svg', attendance_views.staff_attendance_qr, name='staff_attendance_qr'),
     # Staff workspaces
     path('doctor/dashboard/', doctor_views.doctor_dashboard, name='doctor_dashboard'),

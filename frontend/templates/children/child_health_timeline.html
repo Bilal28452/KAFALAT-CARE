@@ -18,9 +18,19 @@
     <p class="dashboard-subtitle">A chronological view of checkups, follow-ups, and health actions for this child.</p>
   </div>
   <div class="d-flex gap-2 flex-wrap">
+    {% if viewer_role == 'doctor' %}
+    <a href="{% url 'doctor_patient_detail' child.pk %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+      <i class="bi bi-arrow-left"></i> Back to Patient
+    </a>
+    {% elif viewer_role == 'caretaker' %}
+    <a href="{% url 'caretaker_health_tracking' %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+      <i class="bi bi-arrow-left"></i> Back to Health Tracking
+    </a>
+    {% else %}
     <a href="{% url 'child_detail' child.pk %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
       <i class="bi bi-arrow-left"></i> Back to Child
     </a>
+    {% endif %}
     {% if health_records %}
     <form method="post" action="{% url 'health_pattern_analyze' child.pk %}">
       {% csrf_token %}
@@ -29,9 +39,15 @@
       </button>
     </form>
     {% endif %}
+    {% if viewer_role == 'admin' %}
     <a href="{% url 'health_record_create' %}?child={{ child.pk }}" class="btn btn-success d-inline-flex align-items-center gap-2">
       <i class="bi bi-plus-circle"></i> Add Health Record
     </a>
+    {% elif viewer_role == 'doctor' %}
+    <a href="{% url 'doctor_health_record_create' child.pk %}" class="btn btn-success d-inline-flex align-items-center gap-2">
+      <i class="bi bi-plus-circle"></i> Add Health Record
+    </a>
+    {% endif %}
   </div>
 </section>
 
@@ -40,6 +56,13 @@
   <div class="card-body">
     <h5 class="card-title">Health Pattern Analysis</h5>
     <p class="text-muted">Suggestions based on the saved health records for this child.</p>
+    <div class="alert {% if health_pattern_result.risk_level == 'high' %}alert-danger{% elif health_pattern_result.risk_level == 'medium' %}alert-warning{% else %}alert-success{% endif %}" role="status">
+      <strong>{{ health_pattern_result.summary }}</strong>
+      <div class="mt-1">{{ health_pattern_result.recommendation }}</div>
+    </div>
+    {% if health_pattern_result.analyzed_records %}
+    <p class="small text-muted">Reviewed {{ health_pattern_result.analyzed_records }} health record(s) through {{ health_pattern_result.latest_record_date }}.</p>
+    {% endif %}
     {% for warning in health_pattern_warnings %}
     <div class="alert alert-warning" role="alert">{{ warning }}</div>
     {% endfor %}
@@ -51,6 +74,27 @@
           {{ alert.severity|title }} priority
         </span>
         <p class="mb-0">{{ alert.message }}</p>
+        {% if alert.evidence %}
+        <details class="small mt-2">
+          <summary>Evidence for staff review</summary>
+          <ul class="mt-2 mb-0">
+            {% if alert.code == 'FEVER' %}
+            <li>Record date: {{ alert.evidence.date }}</li>
+            <li>Temperature: {{ alert.evidence.temperature_c }} °C</li>
+            {% elif alert.code == 'FEVER_WITH_RESPIRATORY' %}
+            <li>Temperature: {{ alert.evidence.temperature_c }} °C</li>
+            <li>Symptoms: {{ alert.evidence.symptoms|join:', ' }}</li>
+            {% elif alert.code == 'PERSISTENT_FEVER' %}
+            <li>Fever-record dates: {{ alert.evidence.dates|join:', ' }}</li>
+            {% elif alert.code == 'WEIGHT_LOSS' %}
+            <li>Weight: {{ alert.evidence.from_kg }} kg to {{ alert.evidence.to_kg }} kg</li>
+            <li>Change: {{ alert.evidence.drop_percent }}% since {{ alert.evidence.peak_date }}</li>
+            {% elif alert.code == 'REPEATED_ILLNESS' %}
+            <li>{{ alert.evidence.illness_records }} illness records in {{ alert.evidence.window_days }} days</li>
+            {% endif %}
+          </ul>
+        </details>
+        {% endif %}
       </div>
       {% endfor %}
     </div>
@@ -102,7 +146,7 @@
           {% endif %}
         </div>
 
-        {% if health_records %}
+        {% if health_records and can_view_detailed_health_records %}
         <div class="timeline-list">
           {% for record in health_records %}
           <div class="timeline-item d-flex gap-3 py-4 border-bottom">
@@ -144,9 +188,26 @@
               </div>
               <p class="mt-3 mb-1 text-muted">{{ record.treatment_plan|truncatechars:120|default:'No treatment notes yet.' }}</p>
               <div class="d-flex flex-wrap gap-2 mt-3">
+                {% if viewer_role == 'admin' %}
                 <a href="{% url 'health_record_detail' record.pk %}" class="btn btn-outline-primary btn-sm">View details</a>
                 <a href="{% url 'health_record_update' record.pk %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                {% endif %}
               </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% elif health_records %}
+        <div class="list-group list-group-flush">
+          {% for record in health_records %}
+          <div class="list-group-item px-0">
+            <div class="d-flex justify-content-between gap-3">
+              <div>
+                <strong>{{ record.get_record_type_display }}</strong>
+                <div class="small text-muted">Checkup: {{ record.last_checkup|date:'M d, Y' }}</div>
+                {% if record.follow_up_due %}<div class="small">Follow-up due: {{ record.follow_up_due|date:'M d, Y' }}</div>{% endif %}
+              </div>
+              <span class="badge {% if record.priority_level == 'critical' or record.priority_level == 'high' %}bg-danger{% else %}bg-secondary{% endif %} align-self-start">{{ record.get_priority_level_display }}</span>
             </div>
           </div>
           {% endfor %}
@@ -154,7 +215,11 @@
         {% else %}
         <div class="text-center py-5">
           <p class="mb-3 text-muted">No health records have been created for this child yet.</p>
+          {% if viewer_role == 'admin' %}
           <a href="{% url 'health_record_create' %}?child={{ child.pk }}" class="btn btn-primary">Add first health record</a>
+          {% elif viewer_role == 'doctor' %}
+          <a href="{% url 'doctor_health_record_create' child.pk %}" class="btn btn-primary">Add first health record</a>
+          {% endif %}
         </div>
         {% endif %}
       </div>

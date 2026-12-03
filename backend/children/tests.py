@@ -39,10 +39,13 @@ class HealthPatternIntegrationTests(TestCase):
     @patch('children.views.health_views.requests.post')
     def test_analysis_sends_saved_health_data_and_shows_alerts(self, post):
         post.return_value.json.return_value = {
+            'analyzed_records': 1,
+            'latest_record_date': '2026-03-10',
             'alerts': [{
                 'code': 'FEVER',
                 'severity': 'medium',
                 'message': 'Fever recorded; staff review is recommended.',
+                'evidence': {'date': '2026-03-10', 'temperature_c': 38.4},
             }],
             'note': 'AI Suggested. Staff make the final decision.',
         }
@@ -54,6 +57,8 @@ class HealthPatternIntegrationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Fever recorded; staff review is recommended.')
+        self.assertContains(response, 'Reviewed 1 health record(s) through 2026-03-10.')
+        self.assertContains(response, 'Temperature: 38.4 °C')
         post.assert_called_once()
         self.assertEqual(post.call_args.args[0], 'http://ai.test/health-pattern')
         self.assertEqual(post.call_args.kwargs['headers'], {'X-API-Key': 'test-key'})
@@ -67,6 +72,7 @@ class HealthPatternIntegrationTests(TestCase):
             }],
         })
 
+    @override_settings(AI_SERVICE_API_KEY='test-key')
     @patch('children.views.health_views.requests.post', side_effect=requests.ConnectionError)
     def test_service_unavailable_is_reported_to_staff(self, post):
         response = self.client.post(
@@ -75,3 +81,14 @@ class HealthPatternIntegrationTests(TestCase):
         )
 
         self.assertContains(response, 'Could not reach the AI service.')
+
+    @override_settings(AI_SERVICE_API_KEY='')
+    @patch('children.views.health_views.requests.post')
+    def test_missing_ai_service_key_is_reported_without_request(self, post):
+        response = self.client.post(
+            reverse('health_pattern_analyze', args=[self.child.pk]),
+            follow=True,
+        )
+
+        self.assertContains(response, 'Health pattern analysis is not configured.')
+        post.assert_not_called()

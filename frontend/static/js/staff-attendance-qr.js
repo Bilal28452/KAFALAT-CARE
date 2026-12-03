@@ -40,6 +40,40 @@ document.addEventListener('DOMContentLoaded', function () {
     if (checkOut) checkOut.textContent = data.check_out_time || '-';
   }
 
+  function updatePeriodSummary(period, data) {
+    if (data.action !== 'check_in') return;
+
+    const row = document.querySelector(
+      '[data-' + period + '-summary-pk="' + data.staff.pk + '"]'
+    );
+    if (!row) return;
+
+    const changes = {};
+    if (data.attendance_created) {
+      changes.present = 1;
+    } else if (data.previous_status !== data.status) {
+      changes[data.previous_status] = -1;
+      changes[data.status] = 1;
+    }
+
+    Object.keys(changes).forEach(function (statusName) {
+      if (!statusName) return;
+      const cell = row.querySelector(
+        '[data-summary-status="' + statusName + '"]'
+      );
+      if (cell) {
+        cell.textContent = Math.max(0, Number(cell.textContent) + changes[statusName]);
+      }
+    });
+
+    if (data.attendance_created || data.previous_status !== data.status) {
+      const total = row.querySelector('[data-summary-total]');
+      if (total && data.attendance_created) {
+        total.textContent = Number(total.textContent) + 1;
+      }
+    }
+  }
+
   async function submitScannedCode(code) {
     try {
       const response = await fetch(scanUrl, {
@@ -56,6 +90,8 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       updateAttendanceRow(data);
+      updatePeriodSummary('weekly', data);
+      updatePeriodSummary('monthly', data);
       result.textContent = data.staff.name + ' (' + data.staff.staff_id + ')';
       showStatus(data.message, 'success');
     } catch (error) {

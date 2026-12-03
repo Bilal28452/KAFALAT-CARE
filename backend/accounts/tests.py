@@ -66,6 +66,99 @@ class AccountNavigationTests(TestCase):
         self.assertContains(response, 'Send verification code')
 
 
+class SharedAccountProfileTests(TestCase):
+    def test_every_account_role_has_shared_profile_and_password_pages(self):
+        user_model = get_user_model()
+        for role, _ in AccountProfile.ROLE_CHOICES:
+            user = user_model.objects.create_user(
+                username=f'profile-{role}',
+                email=f'profile-{role}@example.com',
+                password='test-password',
+                first_name='Profile',
+                last_name=role.title(),
+            )
+            AccountProfile.objects.create(user=user, role=role)
+            if role == AccountProfile.ROLE_STAFF:
+                from staff_management.models import StaffMember
+
+                StaffMember.objects.create(
+                    user=user,
+                    staff_id='PROFILE-STAFF',
+                    position='Teacher',
+                    department='Education',
+                )
+
+            self.client.force_login(user)
+            profile_response = self.client.get(reverse('user_profile'))
+            self.assertEqual(profile_response.status_code, 200, role)
+            self.assertContains(profile_response, 'My Profile')
+            self.assertContains(
+                profile_response,
+                f'href="{reverse("user_profile")}"',
+            )
+            self.assertContains(
+                profile_response,
+                f'href="{reverse("user_change_password")}"',
+            )
+            self.assertContains(profile_response, 'Logout')
+            if role == AccountProfile.ROLE_STAFF:
+                self.assertContains(profile_response, 'Show Employee Card')
+                self.assertContains(
+                    profile_response,
+                    f'href="{reverse("staff_my_card")}"',
+                )
+
+            password_response = self.client.get(reverse('user_change_password'))
+            self.assertEqual(password_response.status_code, 200, role)
+            self.assertContains(password_response, 'Change Password')
+
+    def test_profile_saves_contact_fields_and_rejects_duplicate_email(self):
+        user_model = get_user_model()
+        user = user_model.objects.create_user(
+            username='profile-owner',
+            email='profile-owner@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        other_user = user_model.objects.create_user(
+            username='profile-other',
+            email='profile-other@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=other_user, role=AccountProfile.ROLE_DONOR)
+        self.client.force_login(user)
+
+        invalid_response = self.client.post(reverse('user_profile'), {
+            'first_name': 'Updated',
+            'last_name': 'Name',
+            'email': other_user.email,
+            'phone': '03001234567',
+            'cnic': '12345-1234567-1',
+        })
+
+        self.assertEqual(invalid_response.status_code, 200)
+        self.assertContains(invalid_response, 'An account with this email already exists.')
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'profile-owner@example.com')
+
+        valid_response = self.client.post(reverse('user_profile'), {
+            'first_name': 'Updated',
+            'last_name': 'Name',
+            'email': 'updated-profile@example.com',
+            'phone': '03001234567',
+            'cnic': '12345-1234567-1',
+        })
+
+        self.assertRedirects(valid_response, reverse('user_profile'))
+        user.refresh_from_db()
+        user.account_profile.refresh_from_db()
+        self.assertEqual(user.first_name, 'Updated')
+        self.assertEqual(user.last_name, 'Name')
+        self.assertEqual(user.email, 'updated-profile@example.com')
+        self.assertEqual(user.account_profile.phone, '03001234567')
+        self.assertEqual(user.account_profile.cnic, '12345-1234567-1')
+
+
 class ChildPortalTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -198,6 +291,26 @@ class PasswordResetFlowTests(TestCase):
             self.assertEqual(mail.outbox[-1].to, [user.email])
             self.assertRegex(mail.outbox[-1].body, r'(?<!\d)\d{6}(?!\d)')
             self.assertNotRegex(mail.outbox[-1].body, r'https?://')
+
+    def test_staff_without_a_usable_password_can_reset_with_their_email(self):
+        user = get_user_model().objects.create_user(
+            username='staff-without-password',
+            email='staff-reset@example.com',
+            password=None,
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        self.assertFalse(user.has_usable_password())
+
+        code = self._request_code(user)
+        response = self.client.post(reverse('password_reset_verify'), {
+            'verification_code': code,
+            'new_password1': 'New-staff-password-2026!',
+            'new_password2': 'New-staff-password-2026!',
+        }, follow=True)
+
+        self.assertRedirects(response, reverse('login'))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('New-staff-password-2026!'))
 
     def test_unknown_email_gets_generic_verification_screen_without_email(self):
         response = self.client.post(

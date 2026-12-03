@@ -70,7 +70,7 @@ def donor_dashboard_context(request):
         {'id': 'donations', 'label': 'My Donations', 'icon': 'bi bi-gift', 'url': '/accounts/donor/dashboard/?section=donations'},
         {'id': 'receipts', 'label': 'Receipts', 'icon': 'bi bi-receipt', 'url': '/accounts/donor/dashboard/?section=receipts'},
         {'id': 'impact', 'label': 'Impact', 'icon': 'bi bi-heart-pulse', 'url': '/accounts/donor/dashboard/?section=impact'},
-        {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': '/accounts/donor/profile/'},
+        {'id': 'profile', 'label': 'Profile', 'icon': 'bi bi-person-circle', 'url': reverse('user_profile')},
         {'id': 'support', 'label': 'Contact Admin', 'icon': 'bi bi-life-preserver', 'url': reverse('support_ticket_list')},
     ]
     active_section = request.GET.get('section', 'overview')

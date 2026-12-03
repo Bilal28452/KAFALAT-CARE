@@ -23,6 +23,9 @@
     <a href="{% url 'doctor_health_record_create' patient.pk %}" class="btn btn-success">
       <i class="bi bi-plus-circle me-1"></i> Add Health Record
     </a>
+    <a href="{% url 'child_health_timeline' patient.pk %}" class="btn btn-outline-primary">
+      <i class="bi bi-activity me-1"></i> Health Summary & Analysis
+    </a>
   </div>
 </section>
 

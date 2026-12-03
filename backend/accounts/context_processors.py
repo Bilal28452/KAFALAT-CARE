@@ -1,9 +1,10 @@
 from .views import get_dashboard_nav_items, get_dashboard_management_sections, determine_active_section
+from .models import AccountProfile
 from sponsorships.communication_context import communication_badges
 
 
 def dashboard_nav(request):
-    nav_items = get_dashboard_nav_items()
+    nav_items = get_dashboard_nav_items(request)
     active_section = determine_active_section(request)
     active_nav_item = next((item for item in nav_items if item['id'] == active_section), nav_items[0])
     # Pass request to get_dashboard_management_sections
@@ -12,9 +13,22 @@ def dashboard_nav(request):
     if request.user.is_authenticated:
         admin_name = request.user.get_full_name() or request.user.username or 'Admin'
         initials = ''.join(part[0] for part in admin_name.split()[:2]).upper() or 'AD'
+        profile = getattr(request.user, 'account_profile', None)
+        account_role = profile.role if profile else (
+            AccountProfile.ROLE_ADMIN if request.user.is_superuser else ''
+        )
     else:
         admin_name = 'Guest'
         initials = 'GU'
+        account_role = ''
+
+    role_labels = {
+        AccountProfile.ROLE_ADMIN: 'Administrator',
+        AccountProfile.ROLE_STAFF: 'Staff Member',
+        AccountProfile.ROLE_SPONSOR: 'Sponsor',
+        AccountProfile.ROLE_DONOR: 'Donor',
+        AccountProfile.ROLE_CHILD: 'Child',
+    }
     
     path = request.path
     show_dashboard_nav = any(
@@ -32,6 +46,7 @@ def dashboard_nav(request):
         'active_management_section': active_management_section,
         'page_title': active_nav_item['label'],
         'admin_name': admin_name,
-        'admin_role': 'Administrator',
+        'admin_role': role_labels.get(account_role, 'Administrator'),
+        'account_role': account_role,
         'user_initials': initials[:2],
     }

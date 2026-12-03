@@ -3,11 +3,25 @@
 {% block title %}My Profile - KafalatCare{% endblock %}
 
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if account_role == 'donor' %}
+    {% include "accounts/dashboard/_donor_sidebar.html" %}
+  {% elif account_role == 'sponsor' %}
+    {% include "accounts/dashboard/_sponsor_sidebar.html" %}
+  {% elif account_role == 'child' %}
+    {% include "accounts/dashboard/_child_portal_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
-  {% include "accounts/dashboard/_topbar.html" %}
+  {% if account_role == 'donor' %}
+    {% include "accounts/dashboard/_donor_topbar.html" %}
+  {% elif account_role == 'sponsor' %}
+    {% include "accounts/dashboard/_sponsor_topbar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_topbar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -17,7 +31,7 @@
     <h1 class="dashboard-title">My Profile</h1>
     <p class="dashboard-subtitle">View and update your personal information</p>
   </div>
-  <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+  <a href="{{ profile_home_url }}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
     <i class="bi bi-arrow-left"></i> Back to Dashboard
   </a>
 </section>
@@ -30,13 +44,7 @@
           {{ user.get_full_name|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}
         </div>
         <h4>{{ user.get_full_name|default:user.username }}</h4>
-        <p class="text-muted">
-          {% if user.account_profile.role == 'admin' %}Administrator
-          {% elif user.account_profile.role == 'staff' %}Staff Member
-          {% elif user.account_profile.role == 'sponsor' %}Sponsor
-          {% elif user.account_profile.role == 'donor' %}Donor
-          {% else %}{{ user.account_profile.role|title }}{% endif %}
-        </p>
+        <p class="text-muted">{{ profile_role_title }}</p>
         <hr>
         <div class="list-group list-group-flush text-start">
           <div class="list-group-item d-flex justify-content-between align-items-center">
@@ -49,7 +57,9 @@
           </div>
           <div class="list-group-item d-flex justify-content-between align-items-center">
             <span><i class="bi bi-shield-check me-2"></i>Status</span>
-            <span class="badge bg-success">Active</span>
+            <span class="badge {% if user.is_active %}bg-success{% else %}bg-danger{% endif %}">
+              {% if user.is_active %}Active{% else %}Inactive{% endif %}
+            </span>
           </div>
         </div>
       </div>
@@ -68,11 +78,13 @@
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">First Name</label>
-              <input type="text" name="first_name" class="form-control" value="{{ user.first_name|default:'' }}">
+              {{ form.first_name }}
+              {% for error in form.first_name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </div>
             <div class="col-md-6 mb-3">
               <label class="form-label">Last Name</label>
-              <input type="text" name="last_name" class="form-control" value="{{ user.last_name|default:'' }}">
+              {{ form.last_name }}
+              {% for error in form.last_name.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </div>
           </div>
 
@@ -84,14 +96,21 @@
             </div>
             <div class="col-md-6 mb-3">
               <label class="form-label">Email Address</label>
-              <input type="email" name="email" class="form-control" value="{{ user.email|default:'' }}" required>
+              {{ form.email }}
+              {% for error in form.email.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </div>
           </div>
 
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">Phone Number</label>
-              <input type="text" name="phone" class="form-control" value="{{ user.account_profile.phone|default:'' }}">
+              {{ form.phone }}
+              {% for error in form.phone.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">CNIC</label>
+              {{ form.cnic }}
+              {% for error in form.cnic.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </div>
           </div>
 
@@ -99,7 +118,7 @@
 
           <div class="mb-3">
             <label class="form-label">Role</label>
-            <input type="text" class="form-control" value="{% if user.account_profile.role == 'admin' %}Administrator{% elif user.account_profile.role == 'staff' %}Staff Member{% elif user.account_profile.role == 'sponsor' %}Sponsor{% elif user.account_profile.role == 'donor' %}Donor{% endif %}" disabled>
+            <input type="text" class="form-control" value="{{ profile_role_title }}" disabled>
           </div>
 
           <div class="d-flex gap-2 pt-3">
@@ -109,6 +128,11 @@
             <a href="{% url 'user_change_password' %}" class="btn btn-outline-secondary">
               <i class="bi bi-key"></i> Change Password
             </a>
+            {% if employee_card_available %}
+            <a href="{% url 'staff_my_card' %}" class="btn btn-outline-primary">
+              <i class="bi bi-person-vcard"></i> Show Employee Card
+            </a>
+            {% endif %}
           </div>
         </form>
       </div>

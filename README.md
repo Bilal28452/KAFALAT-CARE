@@ -1,8 +1,8 @@
 # KafalatCare
 
 KafalatCare is organized into a Django backend, a Django-rendered frontend, and a
-separate Flask AI service. The AI service analyzes health-record patterns when an
-authorized staff member requests an analysis from a child's Health Timeline.
+separate Flask AI service. The AI service analyzes health-record patterns, gives
+staff review guidance, and raises in-app alerts for high-priority child health cases.
 
 ## Project layout
 
@@ -29,8 +29,10 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Set `AI_SERVICE_API_KEY` in `.env` to a private value before using the integration.
-Both Django and Flask read this same setting.
+Set `AI_SERVICE_API_KEY` in `.env` to a long random value before using the AI
+integration. The Django and Flask services on the same computer must use the same
+value. Every classmate should create their own local `.env`; never share or commit
+the real `.env` file. The placeholder from `.env.example` is for setup only.
 
 Password reset uses a six-digit email verification code for active accounts with a
 usable password, across account roles. Enter the code and new password in the app;
@@ -47,13 +49,24 @@ is only enabled when the host, username, and password are all configured.
 
 ## Staff attendance QR scanner
 
-Each staff detail page displays a signed QR containing that staff member's unique
-staff ID and name. An administrator can print it and scan it from the Staff
-Attendance page. The first scan records check-in; the next scan for that staff
-member records check-out. The scanner records the current local date and requires
-a browser with camera access. QR decoding runs locally in the browser. Camera access
-works on `localhost` or an HTTPS deployment. The bundled jsQR 1.4.0 decoder is
-licensed under Apache-2.0; see `frontend/static/js/jsQR-LICENSE.txt`.
+Administrators upload an employee photo while adding a staff member and can
+generate a printable two-sided card. The front displays the employee photo and
+identification details; the reverse contains only that staff member's signed
+attendance QR. The first scan records check-in; the next scan records check-out.
+The Staff Attendance page shows the current day's
+attendance and per-staff weekly and monthly summaries. Staff can open **My
+Attendance** to review their own recent records and weekly/monthly totals; marking
+attendance creates an in-app notification for the staff member. The scanner records
+the current Asia/Karachi date and time; weekly and monthly summaries open from
+their respective buttons. The scanner requires a browser with camera access. QR decoding runs
+locally in the browser. Camera access works on `localhost` or an HTTPS deployment.
+The bundled jsQR 1.4.0 decoder is licensed under Apache-2.0; see
+`frontend/static/js/jsQR-LICENSE.txt`.
+
+## Account profile menu
+
+Every signed-in role can open **My Profile** and **Change Password** from the
+top-right account menu. Staff also have a **Show Employee Card** shortcut there.
 
 ## Run
 
@@ -61,8 +74,12 @@ From the repository root, start Django in one terminal:
 
 ```powershell
 python backend\manage.py migrate
+python backend\manage.py createsuperuser
 python backend\manage.py runserver
 ```
+
+Create the superuser once for a fresh local database. At the login page, choose
+**Admin** and sign in with that account.
 
 In another terminal, start the AI service:
 
@@ -73,12 +90,23 @@ python -m ai_service.run
 Django is available at `http://127.0.0.1:8000/`. The AI health check is
 `http://127.0.0.1:5000/health`.
 
-## Health-pattern analysis
+## Health-pattern analysis and alerts
 
-On a child's **Health Timeline**, staff can click **Analyze Health Patterns**. Django
-sends that child's saved temperatures, symptoms, and parseable kilogram weights to
-the rule-based service. Results are suggestions for staff review, not a medical
-diagnosis.
+Administrators can analyze any child's records. Doctors can analyze their assigned
+patients from **My Patients**, and Care Takers can analyze assigned children from
+**Health Tracking**. Open **Health Summary & Analysis** and click **Analyze Health
+Patterns** to review the saved temperatures, symptoms, and parseable kilogram
+weights. Care Takers see a limited summary; diagnoses and treatment notes remain
+restricted to Doctors and administrators.
+
+When a child's priority is set to **High** or **Urgent**, or a saved health record is
+marked **High** or **Critical**, the app creates in-app notifications for
+administrators and the child's assigned or covering Doctor and Care Taker. Saving
+or updating a health record also runs the health rules; high-severity findings
+create the same notifications. The app shows a summary and doctor-review guidance
+after manual analysis. This is transparent, rule-based guidance from saved records,
+not a diagnosis or a machine-learning prediction. The care team makes the final
+decision.
 
 ## Sponsor workflow
 

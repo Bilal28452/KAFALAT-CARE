@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from children.health_analysis import can_access_child_health, notify_on_serious_health_result
 from ..models import Child
 from ..forms import ChildForm
 
@@ -56,6 +57,7 @@ def child_create(request):
         form = ChildForm(request.POST, request.FILES)
         if form.is_valid():
             child = form.save()
+            notify_on_serious_health_result(child, {'alerts': []})
             record_audit_log(
                 request, 'CREATE', 'Children',
                 record_id=child.child_id,
@@ -110,6 +112,7 @@ def child_update(request, pk):
         form = ChildForm(request.POST, request.FILES, instance=child)
         if form.is_valid():
             child = form.save()
+            notify_on_serious_health_result(child, {'alerts': []})
             record_audit_log(
                 request, 'UPDATE', 'Children',
                 record_id=child.child_id,
@@ -152,11 +155,11 @@ def child_delete(request, pk):
 
 @login_required(login_url='admin_login')
 def child_health_timeline(request, pk):
-    if not is_admin_user(request.user):
-        messages.error(request, 'Access denied.')
-        return redirect('index')
-
     child = get_object_or_404(Child, pk=pk)
+    allowed, viewer_role = can_access_child_health(request.user, child)
+    if not allowed:
+        messages.error(request, 'This health timeline is only available to the administrator and assigned doctor or caretaker.')
+        return redirect('index')
     health_records = child.health_records.order_by('last_checkup', 'pk')
     today = timezone.localdate()
 
@@ -179,6 +182,8 @@ def child_health_timeline(request, pk):
     context = {
         'child': child,
         'health_records': health_records,
+        'viewer_role': viewer_role,
+        'can_view_detailed_health_records': viewer_role in {'admin', 'doctor'},
         'pending_followups': pending_followups,
         'overdue_followups': overdue_followups,
         'upcoming_followups': upcoming_followups,

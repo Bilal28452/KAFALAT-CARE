@@ -1,0 +1,294 @@
+{% extends "core/base.html" %}
+
+{% block title %}Staff Card - {{ staff_name }} - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<style>
+  .staff-card-preview {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 2rem;
+  }
+  .staff-card-side {
+    width: 270px;
+  }
+  .staff-card-side-label {
+    margin-bottom: .65rem;
+    color: #64746d;
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .staff-card-face {
+    position: relative;
+    box-sizing: border-box;
+    width: 270px;
+    height: 430px;
+    overflow: hidden;
+    border: 1px solid #d5e0dc;
+    border-radius: 20px;
+    box-shadow: 0 16px 38px rgba(16, 54, 43, .2);
+  }
+  .staff-card-front {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 27px 22px 22px;
+    color: #fff;
+    text-align: center;
+    background:
+      linear-gradient(138deg, transparent 0 28%, rgba(3, 73, 51, .72) 28.2% 55%, transparent 55.2%),
+      linear-gradient(38deg, #075b42 0 42%, #08704f 42.2% 71%, #0c805c 71.2%);
+  }
+  .staff-card-front::before {
+    position: absolute;
+    top: -90px;
+    right: -85px;
+    width: 230px;
+    height: 230px;
+    border-radius: 32px;
+    background: rgba(31, 151, 111, .36);
+    content: "";
+    transform: rotate(45deg);
+  }
+  .staff-card-brand,
+  .staff-card-portrait,
+  .staff-card-identity {
+    position: relative;
+    z-index: 1;
+  }
+  .staff-card-brand {
+    align-self: stretch;
+    margin-bottom: 24px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .2em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .staff-card-brand span {
+    display: block;
+    margin-top: 3px;
+    color: rgba(255, 255, 255, .72);
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: .16em;
+  }
+  .staff-card-portrait {
+    display: block;
+    width: 112px;
+    height: 112px;
+    flex: 0 0 112px;
+    border: 5px solid rgba(255, 255, 255, .95);
+    border-radius: 50%;
+    background: #e7f1ed;
+    box-shadow: 0 7px 20px rgba(0, 0, 0, .24);
+    object-fit: cover;
+  }
+  .staff-card-portrait-placeholder {
+    display: grid;
+    place-items: center;
+    color: #176b55;
+    font-size: 60px;
+  }
+  .staff-card-identity {
+    width: 100%;
+    margin-top: 22px;
+  }
+  .staff-card-name {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .staff-card-position {
+    margin: 0;
+    color: rgba(255, 255, 255, .82);
+    font-size: 12px;
+  }
+  .staff-card-id {
+    display: inline-block;
+    margin-top: 19px;
+    padding: 6px 12px;
+    border: 1px solid rgba(255, 255, 255, .55);
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .staff-card-back {
+    display: grid;
+    place-items: center;
+    background: #fff;
+  }
+  .staff-card-qr {
+    display: block;
+    width: 205px;
+    height: 205px;
+    object-fit: contain;
+  }
+  @media print {
+    @page {
+      size: 54mm 86mm;
+      margin: 0;
+    }
+    html,
+    body {
+      width: 54mm !important;
+      min-width: 54mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+    }
+    body * {
+      visibility: hidden !important;
+    }
+    #staff-card-print,
+    #staff-card-print * {
+      visibility: visible !important;
+    }
+    #staff-card-print {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: block;
+      width: 54mm;
+      margin: 0;
+      padding: 0;
+    }
+    .staff-card-side {
+      width: 54mm;
+      margin: 0;
+      padding: 0;
+    }
+    .staff-card-side-label,
+    .no-print {
+      display: none !important;
+    }
+    .staff-card-face {
+      width: 54mm;
+      height: 86mm;
+      margin: 0;
+      border: 0;
+      border-radius: 3mm;
+      box-shadow: none !important;
+      break-after: page;
+      page-break-after: always;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    .staff-card-face:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+    .staff-card-front {
+      padding: 5mm 4mm;
+    }
+    .staff-card-brand {
+      margin-bottom: 4mm;
+      font-size: 7pt;
+    }
+    .staff-card-brand span {
+      font-size: 5.5pt;
+    }
+    .staff-card-portrait {
+      width: 20mm;
+      height: 20mm;
+      flex-basis: 20mm;
+      border-width: 1mm;
+    }
+    .staff-card-portrait-placeholder {
+      font-size: 30pt;
+    }
+    .staff-card-identity {
+      margin-top: 4mm;
+    }
+    .staff-card-name {
+      font-size: 11pt;
+    }
+    .staff-card-position {
+      font-size: 7pt;
+    }
+    .staff-card-id {
+      margin-top: 4mm;
+      padding: 1.5mm 3mm;
+      font-size: 6pt;
+    }
+    .staff-card-qr {
+      width: 42mm;
+      height: 42mm;
+    }
+  }
+</style>
+
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4 no-print">
+  <div>
+    <div class="dashboard-kicker">Staff Management</div>
+    <h1 class="dashboard-title">Employee Card</h1>
+    <p class="dashboard-subtitle">Front and back are shown below. Print the two pages double-sided.</p>
+  </div>
+  <div class="d-flex gap-2">
+    {% if is_staff_owner %}
+      <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-secondary">My Attendance</a>
+    {% else %}
+      <a href="{% url 'staff_detail' staff_member.pk %}" class="btn btn-outline-secondary">Back to Staff</a>
+    {% endif %}
+    <button type="button" class="btn btn-primary" onclick="window.print()">
+      <i class="bi bi-printer"></i> Print Both Sides
+    </button>
+  </div>
+</section>
+
+<div id="staff-card-print" class="staff-card-preview">
+  <section class="staff-card-side">
+    <div class="staff-card-side-label no-print">Front</div>
+    <article class="staff-card-face staff-card-front" aria-label="Employee card front">
+      <div class="staff-card-brand">
+        KafalatCare
+        <span>Employee identification</span>
+      </div>
+      {% if staff_member.photo %}
+        <img
+          src="{{ staff_member.photo.url }}"
+          alt="Employee photo for {{ staff_name }}"
+          class="staff-card-portrait"
+        >
+      {% else %}
+        <div
+          class="staff-card-portrait staff-card-portrait-placeholder"
+          role="img"
+          aria-label="Photo not available for {{ staff_name }}"
+        ><i class="bi bi-person-fill" aria-hidden="true"></i></div>
+      {% endif %}
+      <div class="staff-card-identity">
+        <h2 class="staff-card-name">{{ staff_name }}</h2>
+        <p class="staff-card-position">{{ staff_member.position }} · {{ staff_member.department }}</p>
+        <span class="staff-card-id">ID {{ staff_member.staff_id }}</span>
+      </div>
+    </article>
+  </section>
+  <section class="staff-card-side">
+    <div class="staff-card-side-label no-print">Back</div>
+    <article class="staff-card-face staff-card-back" aria-label="Employee card back">
+      <img
+        src="{% url 'staff_attendance_qr' staff_member.pk %}"
+        alt="Employee card QR code"
+        class="staff-card-qr"
+      >
+    </article>
+  </section>
+</div>
+{% endblock %}

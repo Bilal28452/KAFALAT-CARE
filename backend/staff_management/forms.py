@@ -470,12 +470,16 @@ class StaffMemberForm(forms.ModelForm):
     class Meta:
         model = StaffMember
         fields = [
-            'user', 'staff_id', 'position', 'department', 'shift',
+            'user', 'staff_id', 'photo', 'position', 'department', 'shift',
             'salary', 'joining_date', 'experience', 'qualification',
             'specialization', 'medical_license', 'employment_status'
         ]
         widgets = {
             'user': forms.Select(attrs={'class': 'form-control'}),
+            'photo': forms.ClearableFileInput(attrs={
+                'class': 'form-control',
+                'accept': 'image/*',
+            }),
             'staff_id': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'e.g., ST001'
@@ -531,6 +535,7 @@ class StaffMemberForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['user'].required = True
+        self.fields['photo'].required = self.instance.pk is None
         existing_staff_users = StaffMember.objects.filter(user__isnull=False)
         if self.instance.pk:
             existing_staff_users = existing_staff_users.exclude(pk=self.instance.pk)

@@ -57,6 +57,50 @@ class AdminSignupForm(UserCreationForm):
         return user
 
 
+class UserProfileForm(forms.Form):
+    first_name = forms.CharField(
+        max_length=150,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    last_name = forms.CharField(
+        max_length=150,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    email = forms.EmailField(
+        widget=forms.EmailInput(attrs={'class': 'form-control'}),
+    )
+    phone = forms.CharField(
+        max_length=30,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    cnic = forms.CharField(
+        max_length=20,
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        initial = kwargs.pop('initial', {})
+        initial.update({
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'email': user.email,
+            'phone': user.account_profile.phone,
+            'cnic': user.account_profile.cnic,
+        })
+        super().__init__(*args, initial=initial, **kwargs)
+
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError('An account with this email already exists.')
+        return email
+
+
 class AdminLoginForm(forms.Form):
     email = forms.EmailField(label='Email Address')
     role = forms.ChoiceField(choices=AccountProfile.ROLE_CHOICES)
