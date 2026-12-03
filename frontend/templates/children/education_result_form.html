@@ -58,8 +58,9 @@
                 {% if form.course.errors %}<div class="invalid-feedback d-block">{{ form.course.errors.0 }}</div>{% endif %}
               </div>
               <div class="col-md-6 mb-3">
-                <label class="form-label" for="{{ form.teacher.id_for_label }}">{{ form.teacher.label }}</label>
+                <label class="form-label" for="{{ form.teacher.id_for_label }}">{{ form.teacher.label }} <span class="text-danger">*</span></label>
                 {{ form.teacher }}
+                {% if form.teacher.help_text %}<div class="form-text">{{ form.teacher.help_text }}</div>{% endif %}
                 {% if form.teacher.errors %}<div class="invalid-feedback d-block">{{ form.teacher.errors.0 }}</div>{% endif %}
               </div>
             </div>

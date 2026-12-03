@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
+from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Sum
@@ -17,6 +18,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from accounts.dashboard import record_audit_log
+from accounts.cnic import normalize_cnic
 from accounts.forms import AdminLoginForm, AdminSignupForm
 from accounts.models import AccountProfile
 from children.models import Child
@@ -56,7 +58,13 @@ class SponsorApplicationForm(forms.Form):
     )
     start_date = forms.DateField(initial=timezone.localdate, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}))
     phone = forms.CharField(max_length=30, label='Phone Number', widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '+92 XXX XXXXXXX'}))
-    cnic = forms.CharField(max_length=20, label='CNIC', widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '12345-1234567-1'}))
+    cnic = forms.CharField(max_length=20, label='CNIC', widget=forms.TextInput(attrs={
+        'class': 'form-control',
+        'placeholder': '12345-1234567-1',
+        'maxlength': '15',
+        'pattern': r'[0-9]{5}-?[0-9]{7}-?[0-9]',
+        'inputmode': 'numeric',
+    }))
     terms_accepted = forms.BooleanField(
         required=True,
         label='I agree to the sponsorship terms and privacy policy',
@@ -670,13 +678,19 @@ def sponsor_profile(request):
         return redirect('index')
 
     if request.method == 'POST':
+        try:
+            cnic = normalize_cnic(request.POST.get('cnic'), required=True)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect('sponsor_profile')
+
         request.user.first_name = request.POST.get('first_name', '')
         request.user.last_name = request.POST.get('last_name', '')
         request.user.email = request.POST.get('email', '')
         request.user.save()
         profile = request.user.account_profile
         profile.phone = request.POST.get('phone', '')
-        profile.cnic = request.POST.get('cnic', '')
+        profile.cnic = cnic
         profile.save()
         messages.success(request, 'Profile updated successfully.')
         return redirect('sponsor_profile')

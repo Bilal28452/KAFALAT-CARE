@@ -89,8 +89,9 @@
                 <input type="text" name="phone" class="form-control" value="{{ user.account_profile.phone|default:'' }}">
               </div>
               <div class="col-md-6 mb-3">
-                <label class="form-label">CNIC</label>
-                <input type="text" name="cnic" class="form-control" value="{{ user.account_profile.cnic|default:'' }}" placeholder="12345-1234567-1">
+                <label class="form-label">CNIC <span class="text-danger" data-cnic-required-mark hidden>*</span></label>
+                <input type="text" name="cnic" class="form-control" value="{{ user.account_profile.cnic|default:'' }}" placeholder="12345-1234567-1" maxlength="15" pattern="[0-9]{5}-?[0-9]{7}-?[0-9]" inputmode="numeric">
+                <div class="form-text">Required for Staff and Sponsor accounts.</div>
               </div>
             </div>
           </div>
@@ -167,7 +168,7 @@
           <li class="mb-2"><strong>Staff:</strong> Can manage children and records</li>
           <li class="mb-2"><strong>Sponsor:</strong> Can sponsor and track children</li>
           <li class="mb-2"><strong>Donor:</strong> Can make donations</li>
-          <li class="mb-2"><strong>CNIC:</strong> Required for sponsor verification</li>
+          <li class="mb-2"><strong>CNIC:</strong> Required for Staff and Sponsor accounts</li>
         </ul>
       </div>
     </div>
@@ -202,6 +203,17 @@
 <script>
   // CNIC auto-formatting
   const cnicInput = document.querySelector('input[name="cnic"]');
+  const roleInput = document.querySelector('select[name="role"]');
+  const cnicRequiredMark = document.querySelector('[data-cnic-required-mark]');
+  function updateCnicRequirement() {
+    const required = roleInput && ['staff', 'sponsor'].includes(roleInput.value);
+    if (cnicInput) cnicInput.required = required;
+    if (cnicRequiredMark) cnicRequiredMark.hidden = !required;
+  }
+  if (roleInput) {
+    roleInput.addEventListener('change', updateCnicRequirement);
+    updateCnicRequirement();
+  }
   if (cnicInput) {
     cnicInput.addEventListener('input', function(e) {
       let value = e.target.value.replace(/-/g, '');

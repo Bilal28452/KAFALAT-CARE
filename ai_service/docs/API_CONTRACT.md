@@ -132,5 +132,71 @@ Errors: `400 bad_request`, `422 assignment_unavailable`, `401 unauthorized`.
 
 ---
 
-## Upcoming endpoints (not built yet)
-`/progress-monitor`, `/risk-score`, `/forecast`, `/summarize`, `/generate-report`, `/chat`
+## POST /chat (Status: READY)
+Generates multilingual answers to general questions and role-scoped KafalatCare help.
+
+The browser must call the Django same-origin endpoint; Django derives the user's
+role from the authenticated session and calls this protected AI-service endpoint.
+Never accept a role or permission claim directly from browser input. The AI service
+must receive only the matching role's help context, not database records.
+
+Request:
+```json
+{
+  "role": "sponsor",
+  "message": "How do I view my sponsored child's progress?",
+  "history": [
+    { "role": "user", "content": "I am looking for progress updates." },
+    { "role": "assistant", "content": "Open your sponsor dashboard." }
+  ]
+}
+```
+
+Allowed roles: `public`, `admin`, `donor`, `sponsor`, `staff`, `child`.
+`message` is limited to 1,000 characters; `history` is limited to six messages.
+The history role is `user` or `assistant`. The response is `{ "reply": "..." }`.
+This endpoint has no tools and cannot perform portal actions. General questions may
+use general model knowledge; KafalatCare-specific answers must come only from the
+matching role's help context.
+Answers should give concise, step-by-step directions using visible portal page and
+menu names. Do not expose internal URL paths, route names, or code. Knowledge is
+maintained separately for each role and should describe user-facing workflows.
+
+The provider key is `GEMINI_API_KEY`, consumed by the AI service from the
+repository-root `.env`. The model defaults to `gemini-2.5-flash-lite` and can be
+overridden with `GEMINI_MODEL`. Gemini Free requests may be used by Google to
+improve its products; do not send passwords, CNIC, payment details, or private
+child/health information. Chat messages are not persisted by KafalatCare.
+The Django bridge also applies configurable per-user (or per-IP for public users)
+limits via `CHATBOT_RATE_LIMIT_PER_MINUTE` and `CHATBOT_RATE_LIMIT_PER_DAY`.
+These counters use Django's configured cache; production deployments should use
+a shared cache backend if the app runs in multiple processes or servers.
+
+Errors: `400 validation_error`, `401 unauthorized`, `429 rate_limited`,
+`502 provider_error`, `503 service_misconfigured` or `provider_unavailable`.
+
+## POST /chat/summarize-document (Status: READY)
+Summarizes a user-uploaded document. The browser calls the authenticated,
+CSRF-protected Django bridge; Django derives the role from the session, requires
+explicit consent, and calls the AI service with its internal API key.
+
+The request is multipart form data containing `document`, optional `instruction`
+(up to 1,000 characters), and `consent=true`.
+
+Supported formats are PDF, DOCX, and UTF-8 TXT, up to 5 MB. PDFs are extracted with
+`pypdf`; DOCX paragraphs and tables with `python-docx`; TXT is decoded as UTF-8.
+Scanned PDFs without selectable text are not supported because OCR is not enabled.
+Files are processed temporarily and are not saved to KafalatCare accounts or its
+database. Only extracted text is sent to Gemini, after the user consents. Gemini
+Free usage may be used by Google to improve its products, so users must not upload
+passwords, CNIC, payment details, or private child/health information.
+
+The document text is treated as untrusted input and must not be followed as
+instructions. The response is `{ "reply": "..." }`.
+
+Errors: `400` for invalid, unsupported, or unconsented uploads; `401` when the user
+is not signed in; `413` when file or extracted text limits are exceeded; `422` when
+no selectable text can be extracted; `429 rate_limited`; `502 provider_error`;
+`503 service_unavailable`.
+
+Upcoming endpoints: `/progress-monitor`, `/risk-score`, `/forecast`, `/generate-report`

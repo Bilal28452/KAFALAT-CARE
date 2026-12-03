@@ -1,0 +1,201 @@
+import json
+import hashlib
+import logging
+
+import requests
+from django.conf import settings
+from django.core.cache import cache
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
+
+from accounts.models import AccountProfile
+
+logger = logging.getLogger(__name__)
+MAX_BODY_SIZE = 10_000
+MAX_MESSAGE_LENGTH = 1000
+MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_ITEM_LENGTH = 1000
+PUBLIC_ROLE = "public"
+ALLOWED_ROLES = {
+    AccountProfile.ROLE_ADMIN,
+    AccountProfile.ROLE_DONOR,
+    AccountProfile.ROLE_SPONSOR,
+    AccountProfile.ROLE_STAFF,
+    AccountProfile.ROLE_CHILD,
+    PUBLIC_ROLE,
+}
+
+
+def _increment_window(key, timeout):
+    if cache.add(key, 1, timeout=timeout):
+        return 1
+    try:
+        return cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, timeout=timeout)
+        return 1
+
+
+def _is_rate_limited(request):
+    if request.user.is_authenticated:
+        identity = f"user:{request.user.pk}"
+    else:
+        identity = f"ip:{request.META.get('REMOTE_ADDR', 'unknown')}"
+    identity_hash = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    minute_limit = getattr(settings, "CHATBOT_RATE_LIMIT_PER_MINUTE", 10)
+    day_limit = getattr(settings, "CHATBOT_RATE_LIMIT_PER_DAY", 100)
+    minute_count = _increment_window(f"chatbot:{identity_hash}:minute", 60)
+    day_count = _increment_window(f"chatbot:{identity_hash}:day", 86400)
+    return minute_count > minute_limit or day_count > day_limit
+
+
+def _role_for_request(request):
+    if not request.user.is_authenticated:
+        return PUBLIC_ROLE
+    if request.user.is_superuser:
+        return AccountProfile.ROLE_ADMIN
+    profile = AccountProfile.objects.filter(user=request.user).only("role").first()
+    if profile and profile.role in ALLOWED_ROLES:
+        return profile.role
+    return PUBLIC_ROLE
+
+
+def _validate_chat_payload(payload):
+    if not isinstance(payload, dict):
+        return None
+
+    message = payload.get("message")
+    if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE_LENGTH:
+        return None
+
+    history = payload.get("history", [])
+    if not isinstance(history, list) or len(history) > MAX_HISTORY_MESSAGES:
+        return None
+
+    validated_history = []
+    for item in history:
+        if not isinstance(item, dict):
+            return None
+        role = item.get("role")
+        content = item.get("content")
+        if (
+            not isinstance(role, str)
+            or role not in {"user", "assistant"}
+            or not isinstance(content, str)
+            or not content.strip()
+            or len(content) > MAX_HISTORY_ITEM_LENGTH
+        ):
+            return None
+        validated_history.append({"role": role, "content": content.strip()})
+
+    return {"message": message.strip(), "history": validated_history}
+
+
+@require_POST
+@csrf_protect
+@never_cache
+def chatbot_message(request):
+    content_length = request.META.get("CONTENT_LENGTH")
+    try:
+        content_length = int(content_length or 0)
+    except ValueError:
+        return JsonResponse(
+            {"error": "bad_request", "message": "The chat request has an invalid size."},
+            status=400,
+        )
+    if content_length > MAX_BODY_SIZE:
+        return JsonResponse(
+            {"error": "request_too_large", "message": "The chat request is too large."},
+            status=413,
+        )
+    if request.content_type != "application/json":
+        return JsonResponse(
+            {"error": "bad_request", "message": "A JSON request is required."},
+            status=400,
+        )
+
+    try:
+        body = request.body
+        if len(body) > MAX_BODY_SIZE:
+            return JsonResponse(
+                {"error": "request_too_large", "message": "The chat request is too large."},
+                status=413,
+            )
+        payload = json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse(
+            {"error": "bad_request", "message": "The chat request is not valid JSON."},
+            status=400,
+        )
+
+    validated_payload = _validate_chat_payload(payload)
+    if validated_payload is None:
+        return JsonResponse(
+            {"error": "validation_error", "message": "The chat message or history is invalid."},
+            status=400,
+        )
+
+    api_key = settings.AI_SERVICE_API_KEY.strip()
+    if not api_key:
+        return JsonResponse(
+            {"error": "service_misconfigured", "message": "The assistant is not configured yet."},
+            status=503,
+        )
+    if _is_rate_limited(request):
+        return JsonResponse(
+            {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
+            status=429,
+        )
+
+    validated_payload["role"] = _role_for_request(request)
+    try:
+        response = requests.post(
+            f"{settings.AI_SERVICE_URL.rstrip('/')}/chat",
+            json=validated_payload,
+            headers={"X-API-Key": api_key},
+            timeout=(3, 35),
+        )
+    except requests.Timeout:
+        logger.warning("Chatbot AI service request timed out")
+        return JsonResponse(
+            {"error": "service_timeout", "message": "The assistant took too long to respond."},
+            status=504,
+        )
+    except requests.RequestException:
+        logger.warning("Chatbot AI service request failed")
+        return JsonResponse(
+            {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
+            status=503,
+        )
+
+    if response.status_code == 429:
+        return JsonResponse(
+            {"error": "rate_limited", "message": "The assistant has reached its current usage limit."},
+            status=429,
+        )
+    if response.status_code != 200:
+        logger.warning("Chatbot AI service returned HTTP status %s", response.status_code)
+        return JsonResponse(
+            {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
+            status=503,
+        )
+
+    try:
+        result = response.json()
+    except requests.JSONDecodeError:
+        logger.warning("Chatbot AI service returned invalid JSON")
+        return JsonResponse(
+            {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
+            status=502,
+        )
+
+    reply = result.get("reply") if isinstance(result, dict) else None
+    if not isinstance(reply, str) or not reply.strip():
+        logger.warning("Chatbot AI service response did not contain a reply")
+        return JsonResponse(
+            {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
+            status=502,
+        )
+    return JsonResponse({"reply": reply.strip()})

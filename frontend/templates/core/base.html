@@ -19,6 +19,7 @@
   <link href="{% static 'css/admin_dashboard.css' %}" rel="stylesheet">
   <link href="{% static 'css/dark-theme.css' %}" rel="stylesheet">
   <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
+  <link href="{% static 'chatbot/chatbot.css' %}" rel="stylesheet">
   {% block extra_css %}{% endblock %}
 </head>
 
@@ -70,6 +71,8 @@
   </div>
   {% endblock %}
 
+  {% include "chatbot/widget.html" %}
+
   <script src="{% static 'js/jquery-3.6.0.min.js' %}"></script>
   <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
   <script src="{% static 'js/select2.min.js' %}"></script>
@@ -77,6 +80,7 @@
   <script src="{% static 'js/script.js' %}"></script>
   <script src="{% static 'js/password-visibility.js' %}"></script>
   <script src="{% static 'js/dark-theme.js' %}"></script>
+  <script src="{% static 'chatbot/chatbot.js' %}"></script>
   <script>
 // Keep sidebar submenu open based on current URL
     document.addEventListener('DOMContentLoaded', function() {

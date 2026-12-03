@@ -121,8 +121,9 @@ review the evidence and decide what support is appropriate.
 
 ## Sponsor workflow
 
-Sponsors must provide a phone number and 13-digit CNIC and accept the displayed
-minimum-one-month sponsorship terms when submitting a request. After admin approval
+Staff and sponsor accounts must provide a valid 13-digit CNIC. Sponsors must also
+provide a phone number and accept the displayed minimum-one-month sponsorship terms
+when submitting a request. After admin approval
 and matching, the sponsor must complete the first installment through Safepay.
 Child identity, education and care details, progress tracking, and staff messaging
 remain private until a verified Safepay webhook confirms that first payment. After

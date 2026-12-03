@@ -534,13 +534,15 @@ class StaffMemberForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['user'].required = True
         self.fields['photo'].required = self.instance.pk is None
         existing_staff_users = StaffMember.objects.filter(user__isnull=False)
         if self.instance.pk:
             existing_staff_users = existing_staff_users.exclude(pk=self.instance.pk)
         self.fields['user'].queryset = User.objects.filter(
             is_active=True,
-            account_profile__role='staff'
+            account_profile__role='staff',
+            account_profile__cnic__gt='',
         ).exclude(id__in=existing_staff_users.values_list('user_id', flat=True))
         self.fields['user'].empty_label = "Select a staff user..."
         self.fields['user'].label = "Select Staff User (Only users with Staff role)"

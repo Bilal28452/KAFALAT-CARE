@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
+
 
 class AccountProfile(models.Model):
     ROLE_ADMIN = 'admin'
@@ -27,6 +29,13 @@ class AccountProfile(models.Model):
     cnic = models.CharField(max_length=20, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        super().clean()
+        self.cnic = normalize_cnic(
+            self.cnic,
+            required=self.role in CNIC_REQUIRED_ROLES,
+        )
 
     def __str__(self):
         return f'{self.user.email or self.user.username} ({self.get_role_display()})'
