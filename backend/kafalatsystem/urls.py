@@ -32,6 +32,7 @@ urlpatterns = [
     path('staff/', include('staff_management.urls')),
     path('meals/', include('meals.urls')),
     path('support/', include('support.urls')),
+    path('reports/', include('reports.urls')),
 ]
 
 if settings.DEBUG:

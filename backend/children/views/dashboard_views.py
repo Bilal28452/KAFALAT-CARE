@@ -23,6 +23,8 @@ def education_dashboard(request):
     child_scores = {}
     results = EducationResult.objects.select_related('child', 'course').all()
     for result in results:
+        if result.score is None:
+            continue
         if result.child_id not in child_scores:
             child_scores[result.child_id] = []
         child_scores[result.child_id].append(result.score)
@@ -61,14 +63,8 @@ def education_dashboard(request):
     children_without_records = Child.objects.filter(education_record__isnull=True).order_by('child_id')[:5]
     
     # Grade overview
-    grade_display = {
-        'class_1': 'Class 1', 'class_2': 'Class 2', 'class_3': 'Class 3',
-        'class_4': 'Class 4', 'class_5': 'Class 5', 'class_6': 'Class 6',
-        'class_7': 'Class 7', 'class_8': 'Class 8', 'class_9': 'Class 9', 'class_10': 'Class 10'
-    }
-    
     grade_overview = []
-    for grade in ['class_1', 'class_2', 'class_3', 'class_4', 'class_5', 'class_6', 'class_7', 'class_8']:
+    for grade, grade_label in EducationRecord.GRADE_LEVEL_CHOICES:
         records = education_records.filter(grade_level=grade)
         if records.exists():
             total_score = 0
@@ -84,7 +80,7 @@ def education_dashboard(request):
             avg_score = total_score / score_count if score_count > 0 else 0
             
             grade_overview.append({
-                'grade_level': grade_display.get(grade, grade),
+                'grade_level': grade_label,
                 'student_count': records.count(),
                 'record_count': records.count(),
                 'avg_score': avg_score,
@@ -124,6 +120,8 @@ def education_class_overview(request):
     child_scores = {}
     results = EducationResult.objects.all()
     for result in results:
+        if result.score is None:
+            continue
         if result.child_id not in child_scores:
             child_scores[result.child_id] = []
         child_scores[result.child_id].append(result.score)
@@ -132,14 +130,8 @@ def education_class_overview(request):
     for child_id, scores in child_scores.items():
         child_avg_scores[child_id] = sum(scores) / len(scores) if scores else 0
 
-    grade_display = {
-        'class_1': 'Class 1', 'class_2': 'Class 2', 'class_3': 'Class 3',
-        'class_4': 'Class 4', 'class_5': 'Class 5', 'class_6': 'Class 6',
-        'class_7': 'Class 7', 'class_8': 'Class 8', 'class_9': 'Class 9', 'class_10': 'Class 10'
-    }
-    
     class_summary = []
-    for grade in ['class_1', 'class_2', 'class_3', 'class_4', 'class_5', 'class_6', 'class_7', 'class_8']:
+    for grade, grade_label in EducationRecord.GRADE_LEVEL_CHOICES:
         records = education_records.filter(grade_level=grade)
         if records.exists():
             total_score = 0
@@ -152,7 +144,7 @@ def education_class_overview(request):
             avg_score = total_score / score_count if score_count > 0 else 0
             
             class_summary.append({
-                'grade': grade_display.get(grade, grade),
+                'grade': grade_label,
                 'student_count': records.count(),
                 'record_count': records.count(),
                 'avg_score': avg_score,

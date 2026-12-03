@@ -219,6 +219,8 @@
               <div class="col-md-6 mb-3">
                 <label for="{{ form.education_level.id_for_label }}" class="form-label">{{ form.education_level.label }}</label>
                 {{ form.education_level }}
+                <div class="form-text">Choose Montessori, Nursery, Prep, or Class 1 through Class 10.</div>
+                {% if form.education_level.errors %}<div class="invalid-feedback d-block">{{ form.education_level.errors.0 }}</div>{% endif %}
               </div>
               
               <div class="col-md-6 mb-3">
