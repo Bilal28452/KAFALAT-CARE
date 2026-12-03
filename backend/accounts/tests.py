@@ -292,6 +292,26 @@ class PasswordResetFlowTests(TestCase):
             self.assertRegex(mail.outbox[-1].body, r'(?<!\d)\d{6}(?!\d)')
             self.assertNotRegex(mail.outbox[-1].body, r'https?://')
 
+    def test_staff_without_a_usable_password_can_reset_with_their_email(self):
+        user = get_user_model().objects.create_user(
+            username='staff-without-password',
+            email='staff-reset@example.com',
+            password=None,
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        self.assertFalse(user.has_usable_password())
+
+        code = self._request_code(user)
+        response = self.client.post(reverse('password_reset_verify'), {
+            'verification_code': code,
+            'new_password1': 'New-staff-password-2026!',
+            'new_password2': 'New-staff-password-2026!',
+        }, follow=True)
+
+        self.assertRedirects(response, reverse('login'))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('New-staff-password-2026!'))
+
     def test_unknown_email_gets_generic_verification_screen_without_email(self):
         response = self.client.post(
             reverse('password_reset'),

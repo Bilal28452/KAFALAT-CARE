@@ -43,7 +43,12 @@ def password_reset(request):
     if request.method == 'POST':
         form = PasswordResetForm(request.POST)
         if form.is_valid():
-            users = list(form.get_users(form.cleaned_data['email']))
+            users = list(
+                get_user_model()._default_manager.filter(
+                    email__iexact=form.cleaned_data['email'],
+                    is_active=True,
+                )
+            )
             user = users[0] if len(users) == 1 else None
             code = f'{secrets.randbelow(1_000_000):06d}'
 
@@ -111,7 +116,6 @@ def password_reset_verify(request):
         if (
             user is None
             or not user.is_active
-            or not user.has_usable_password()
             or user.email != challenge.get('email')
         ):
             request.session.pop(PASSWORD_RESET_CHALLENGE_KEY, None)
