@@ -74,8 +74,12 @@ From the repository root, start Django in one terminal:
 
 ```powershell
 python backend\manage.py migrate
+python backend\manage.py createsuperuser
 python backend\manage.py runserver
 ```
+
+Create the superuser once for a fresh local database. At the login page, choose
+**Admin** and sign in with that account.
 
 In another terminal, start the AI service:
 
