@@ -47,6 +47,7 @@ def get_dashboard_nav_items(request=None):
                 {'label': 'Attendance', 'icon': 'bi bi-calendar-check', 'url': reverse('attendance')},
                 {'label': 'Results', 'icon': 'bi bi-clipboard-data', 'url': reverse('education_result_list')},
                 {'label': 'Class Overview', 'icon': 'bi bi-people', 'url': reverse('education_class_overview')},
+                {'label': 'Progress Monitoring', 'icon': 'bi bi-graph-up-arrow', 'url': reverse('education_progress_monitoring')},
             ],
             'is_active': current_path in education_submenu_urls or current_path.startswith('/children/')
         },

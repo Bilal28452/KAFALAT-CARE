@@ -131,7 +131,7 @@ def dashboard_context(request):
             {'label': 'Child Risk Detection', 'icon': 'bi bi-shield-check', 'url': '#'},
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
             {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': '?section=health'},
-            {'label': 'Education Trend Prediction', 'icon': 'bi bi-graph-up', 'url': '?section=education'},
+            {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
             {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': '?section=donations'},
             {'label': 'Smart Document Search', 'icon': 'bi bi-search', 'url': '?section=overview'},
             {'label': 'Automated Report Generator', 'icon': 'bi bi-file-earmark-text', 'url': '?section=reports'},

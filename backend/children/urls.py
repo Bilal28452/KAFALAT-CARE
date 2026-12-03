@@ -26,6 +26,7 @@ urlpatterns = [
     
     # Education Dashboard
     path('education/dashboard/', views.education_dashboard, name='education_dashboard'),
+    path('education/progress-monitoring/', views.education_progress_monitoring, name='education_progress_monitoring'),
     path('education/class-overview/', views.education_class_overview, name='education_class_overview'),
     path('attendance/', views.education_attendance, name='attendance'),
     
