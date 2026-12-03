@@ -40,6 +40,9 @@
   <div class="card-body">
     <h5 class="card-title">Health Pattern Analysis</h5>
     <p class="text-muted">Suggestions based on the saved health records for this child.</p>
+    {% if health_pattern_result.analyzed_records %}
+    <p class="small text-muted">Reviewed {{ health_pattern_result.analyzed_records }} health record(s) through {{ health_pattern_result.latest_record_date }}.</p>
+    {% endif %}
     {% for warning in health_pattern_warnings %}
     <div class="alert alert-warning" role="alert">{{ warning }}</div>
     {% endfor %}
@@ -51,6 +54,27 @@
           {{ alert.severity|title }} priority
         </span>
         <p class="mb-0">{{ alert.message }}</p>
+        {% if alert.evidence %}
+        <details class="small mt-2">
+          <summary>Evidence for staff review</summary>
+          <ul class="mt-2 mb-0">
+            {% if alert.code == 'FEVER' %}
+            <li>Record date: {{ alert.evidence.date }}</li>
+            <li>Temperature: {{ alert.evidence.temperature_c }} °C</li>
+            {% elif alert.code == 'FEVER_WITH_RESPIRATORY' %}
+            <li>Temperature: {{ alert.evidence.temperature_c }} °C</li>
+            <li>Symptoms: {{ alert.evidence.symptoms|join:', ' }}</li>
+            {% elif alert.code == 'PERSISTENT_FEVER' %}
+            <li>Fever-record dates: {{ alert.evidence.dates|join:', ' }}</li>
+            {% elif alert.code == 'WEIGHT_LOSS' %}
+            <li>Weight: {{ alert.evidence.from_kg }} kg to {{ alert.evidence.to_kg }} kg</li>
+            <li>Change: {{ alert.evidence.drop_percent }}% since {{ alert.evidence.peak_date }}</li>
+            {% elif alert.code == 'REPEATED_ILLNESS' %}
+            <li>{{ alert.evidence.illness_records }} illness records in {{ alert.evidence.window_days }} days</li>
+            {% endif %}
+          </ul>
+        </details>
+        {% endif %}
       </div>
       {% endfor %}
     </div>

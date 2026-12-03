@@ -134,6 +134,13 @@ def analyze_child_health_patterns(request, pk):
     if not records:
         messages.error(request, 'Add a health record before analyzing patterns.')
         return redirect('child_health_timeline', pk=child.pk)
+    if not settings.AI_SERVICE_API_KEY:
+        logger.error('AI health-pattern analysis is unavailable because its API key is not configured.')
+        messages.error(
+            request,
+            'Health pattern analysis is not configured. Set the same AI_SERVICE_API_KEY for Django and the AI service, then restart both.',
+        )
+        return redirect('child_health_timeline', pk=child.pk)
 
     payload_records = []
     skipped_weights = 0
