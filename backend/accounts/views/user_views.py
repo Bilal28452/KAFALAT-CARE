@@ -60,6 +60,11 @@ def user_list(request):
         'status_filter': status_filter,
         'roles': roles,
         'total_users': users.count(),
+        'pending_approval_count': User.objects.filter(
+            is_active=False,
+            last_login__isnull=True,
+            account_profile__isnull=False,
+        ).count(),
         'section': 'users'
     }
     return render(request, 'accounts/users/user_list.html', context)

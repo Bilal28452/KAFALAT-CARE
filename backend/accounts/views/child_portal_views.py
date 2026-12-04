@@ -90,7 +90,8 @@ def child_portal_login(request):
                 request.session.set_expiry(0)
             messages.success(request, 'Signed in to the Child Portal.')
             return redirect('child_portal_dashboard')
-        messages.error(request, 'Please check your email and password.')
+        if not form.awaiting_approval:
+            messages.error(request, 'Please check your email and password.')
     else:
         form = AdminLoginForm(
             request,

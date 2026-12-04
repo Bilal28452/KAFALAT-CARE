@@ -40,6 +40,14 @@
       </div>
     </div>
   </div>
+  <div class="col-md-3">
+    <a href="{% url 'user_list' %}?status=inactive" class="card bg-warning text-dark shadow-sm text-decoration-none">
+      <div class="card-body text-center">
+        <h3 class="mb-0">{{ pending_approval_count }}</h3>
+        <small>Awaiting Approval - Review</small>
+      </div>
+    </a>
+  </div>
 </div>
 
 <!-- Filter Section -->
@@ -124,8 +132,10 @@
             <td>
               {% if user.is_active %}
                 <span class="badge bg-success">Active</span>
+              {% elif not user.last_login %}
+                <span class="badge bg-warning text-dark">Awaiting Approval</span>
               {% else %}
-                <span class="badge bg-danger">Inactive</span>
+                <span class="badge bg-secondary">Inactive</span>
               {% endif %}
             </td>
             <td>{{ user.last_login|date:"Y-m-d H:i"|default:"Never" }}</td>

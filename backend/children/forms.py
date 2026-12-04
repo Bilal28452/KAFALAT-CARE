@@ -235,6 +235,7 @@ class ChildForm(forms.ModelForm):
                     email=self.cleaned_data['portal_email'],
                     password=self.cleaned_data['portal_password'],
                     first_name=child.full_name,
+                    is_active=False,
                 )
                 AccountProfile.objects.create(
                     user=portal_user,

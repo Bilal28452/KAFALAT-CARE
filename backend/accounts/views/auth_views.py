@@ -19,6 +19,11 @@ from django.views.decorators.cache import never_cache
 
 from ..forms import AdminLoginForm, AdminSignupForm, UserProfileForm
 from ..models import AccountProfile
+from ..approval import (
+    ACCOUNT_APPROVAL_PENDING_MESSAGE,
+    account_login_url,
+    notify_admins_of_account_request,
+)
 
 
 PASSWORD_RESET_CHALLENGE_KEY = 'password_reset_code_challenge'
@@ -175,20 +180,10 @@ def register(request):
         ]
         if form.is_valid():
             user = form.save()
-            # Specify backend to avoid multiple backends error
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            messages.success(request, 'Account created successfully.')
             role = user.account_profile.role
-            if role == AccountProfile.ROLE_DONOR:
-                return redirect('donor_dashboard')
-            if role == AccountProfile.ROLE_SPONSOR:
-                return redirect('sponsor_dashboard')
-            if role == AccountProfile.ROLE_ADMIN:
-                return redirect('dashboard')
-            if role == AccountProfile.ROLE_STAFF:
-                messages.info(request, 'Your staff account must be linked to an active staff record before signing in.')
-                return redirect('index')
-            return redirect('dashboard')
+            notify_admins_of_account_request(user)
+            messages.info(request, ACCOUNT_APPROVAL_PENDING_MESSAGE)
+            return redirect(account_login_url(role))
         messages.error(request, 'Please correct the errors below.')
     else:
         form = AdminSignupForm(initial={'role': get_requested_role(request)})
@@ -243,7 +238,7 @@ def user_login(request):
                 messages.info(request, 'A dashboard for this staff position is not available yet.')
                 return redirect('index')
             return redirect('dashboard')
-        else:
+        elif not form.awaiting_approval:
             messages.error(request, 'Invalid login credentials.')
     else:
         form = AdminLoginForm(initial={'role': get_requested_role(request)})

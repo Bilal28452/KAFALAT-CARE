@@ -21,6 +21,10 @@ from accounts.dashboard import record_audit_log
 from accounts.cnic import normalize_cnic
 from accounts.forms import AdminLoginForm, AdminSignupForm
 from accounts.models import AccountProfile
+from accounts.approval import (
+    ACCOUNT_APPROVAL_PENDING_MESSAGE,
+    notify_admins_of_account_request,
+)
 from children.models import Child
 from meals.models import MealSchedule
 from payments.models import Payment
@@ -110,9 +114,9 @@ def sponsor_signup(request):
         form = AdminSignupForm(data)
         if form.is_valid():
             user = form.save()
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            messages.success(request, 'Your sponsor account has been created.')
-            return redirect('sponsor_dashboard')
+            notify_admins_of_account_request(user)
+            messages.info(request, ACCOUNT_APPROVAL_PENDING_MESSAGE)
+            return redirect('sponsor_login')
         messages.error(request, 'Please correct the errors below.')
     else:
         form = AdminSignupForm(initial={'role': AccountProfile.ROLE_SPONSOR})
@@ -133,7 +137,8 @@ def sponsor_login(request):
                 request.session.set_expiry(0)
             messages.success(request, 'Signed in successfully.')
             return redirect('sponsor_dashboard')
-        messages.error(request, 'Invalid login credentials.')
+        if not form.awaiting_approval:
+            messages.error(request, 'Invalid login credentials.')
     else:
         form = AdminLoginForm(initial={'role': AccountProfile.ROLE_SPONSOR})
 

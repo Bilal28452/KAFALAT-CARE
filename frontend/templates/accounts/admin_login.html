@@ -61,7 +61,7 @@
             <form class="auth-form" method="post">
                 {% csrf_token %}
                 {% if form.non_field_errors %}
-                <div class="alert alert-danger">
+                <div class="alert {% if form.awaiting_approval %}alert-info{% else %}alert-danger{% endif %}">
                     {% for error in form.non_field_errors %}
                     <div>{{ error }}</div>
                     {% endfor %}

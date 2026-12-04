@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.db.models import Sum
@@ -12,6 +12,11 @@ from django.middleware.csrf import get_token
 from accounts.dashboard import record_audit_log
 from accounts.forms import AdminSignupForm
 from accounts.models import AccountProfile
+from accounts.approval import (
+    ACCOUNT_APPROVAL_PENDING_MESSAGE,
+    account_login_url,
+    notify_admins_of_account_request,
+)
 from donations.forms import DonorDonationForm
 from donations.models import Donation
 from payments.models import Payment
@@ -32,9 +37,9 @@ def donor_signup(request):
         form = AdminSignupForm(data)
         if form.is_valid():
             user = form.save()
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            messages.success(request, 'Your donor account has been created.')
-            return redirect('donor_dashboard')
+            notify_admins_of_account_request(user)
+            messages.info(request, ACCOUNT_APPROVAL_PENDING_MESSAGE)
+            return redirect(account_login_url(AccountProfile.ROLE_DONOR))
         messages.error(request, 'Please correct the errors below.')
     else:
         form = AdminSignupForm(initial={'role': AccountProfile.ROLE_DONOR})

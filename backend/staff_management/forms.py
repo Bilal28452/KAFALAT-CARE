@@ -540,7 +540,6 @@ class StaffMemberForm(forms.ModelForm):
         if self.instance.pk:
             existing_staff_users = existing_staff_users.exclude(pk=self.instance.pk)
         self.fields['user'].queryset = User.objects.filter(
-            is_active=True,
             account_profile__role='staff',
             account_profile__cnic__gt='',
         ).exclude(id__in=existing_staff_users.values_list('user_id', flat=True))

@@ -16,7 +16,7 @@
       {% if messages %}
         {% for message in messages %}<div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>{% endfor %}
       {% endif %}
-      {% if form.non_field_errors %}<div class="alert alert-danger">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
+      {% if form.non_field_errors %}<div class="alert {% if form.awaiting_approval %}alert-info{% else %}alert-danger{% endif %}">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
 
       <form method="post" novalidate>
         {% csrf_token %}

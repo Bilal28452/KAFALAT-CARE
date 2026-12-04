@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 
 from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 from .models import AccountProfile
+from .approval import ACCOUNT_APPROVAL_PENDING_MESSAGE
 
 
 User = get_user_model()
@@ -44,6 +45,7 @@ class AdminSignupForm(UserCreationForm):
         user.email = self.cleaned_data['email']
         user.first_name = self.cleaned_data['first_name']
         user.is_staff = self.cleaned_data['role'] == AccountProfile.ROLE_ADMIN
+        user.is_active = False
 
         if commit:
             user.save()
@@ -111,6 +113,7 @@ class AdminLoginForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.request = request
         self.user = None
+        self.awaiting_approval = False
         if allow_child:
             self.fields['role'].choices = [(AccountProfile.ROLE_CHILD, 'Child')]
         else:
@@ -134,6 +137,13 @@ class AdminLoginForm(forms.Form):
 
         self.user = None
         for user in users:
+            if not user.is_active:
+                if user.last_login is None and user.check_password(password):
+                    profile = AccountProfile.objects.filter(user=user).first()
+                    if profile and profile.role == role:
+                        self.awaiting_approval = True
+                continue
+
             authenticated = authenticate(
                 self.request,
                 username=user.get_username(),
@@ -144,10 +154,9 @@ class AdminLoginForm(forms.Form):
                 break
 
         if self.user is None:
+            if self.awaiting_approval:
+                raise forms.ValidationError(ACCOUNT_APPROVAL_PENDING_MESSAGE)
             raise forms.ValidationError('Invalid email or password.')
-
-        if not self.user.is_active:
-            raise forms.ValidationError('This account is inactive.')
 
         profile = AccountProfile.objects.filter(user=self.user).first()
         if profile is None and self.user.is_superuser and role == AccountProfile.ROLE_ADMIN:

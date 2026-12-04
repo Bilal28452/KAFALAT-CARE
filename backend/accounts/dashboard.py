@@ -23,7 +23,14 @@ def users_section():
                 user.email,
                 badge(profile.get_role_display(), 'info'),
                 profile.phone,
-                badge('Active' if user.is_active else 'Inactive', 'success' if user.is_active else 'danger'),
+                badge(
+                    'Active' if user.is_active else (
+                        'Awaiting Approval' if user.last_login is None else 'Inactive'
+                    ),
+                    'success' if user.is_active else (
+                        'warning' if user.last_login is None else 'danger'
+                    ),
+                ),
                 user.last_login or 'Never',
                 profile.cnic,
                 profile.created_at.date(),

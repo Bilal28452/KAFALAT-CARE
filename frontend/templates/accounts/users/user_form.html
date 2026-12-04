@@ -139,6 +139,7 @@
                 <div class="form-check mt-4">
                   <input type="checkbox" name="is_active" class="form-check-input" id="is_active" {% if user.is_active or not user %}checked{% endif %}>
                   <label class="form-check-label" for="is_active">Active Account</label>
+                  <div class="form-text">Unchecked accounts cannot sign in. Link Staff accounts to a Staff record before activating them.</div>
                 </div>
               </div>
             </div>
