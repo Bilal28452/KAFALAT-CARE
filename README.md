@@ -108,6 +108,17 @@ after manual analysis. This is transparent, rule-based guidance from saved recor
 not a diagnosis or a machine-learning prediction. The care team makes the final
 decision.
 
+## Education progress monitoring
+
+Administrators can open **Education > Progress Monitoring** to review transparent
+rule-based findings from recorded attendance and course scores. Attendance rates
+are shown only when at least five school-day records exist in the last 30 days;
+leave days are excluded. Score averages require at least three scored results, and
+subject trends compare the latest two saved scores for that course. When the data
+does not meet these minimums, the page says more records are needed instead of
+guessing. This is not a trained machine-learning model or a prediction; staff
+review the evidence and decide what support is appropriate.
+
 ## Sponsor workflow
 
 Staff and sponsor accounts must provide a valid 13-digit CNIC. Sponsors must also

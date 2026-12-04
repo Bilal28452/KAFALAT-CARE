@@ -2,13 +2,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from django.db.models import Count, Avg
+from django.db.models import Prefetch
 from django.utils import timezone
 from datetime import datetime, timedelta
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
 from staff_management.models import StaffMember
-from ..models import Child, EducationRecord, Course, EducationResult
+from ..models import Attendance, Child, EducationRecord, Course, EducationResult
+from ..education_progress import analyze_education_progress
 
 
 @login_required(login_url='admin_login')
@@ -164,6 +166,66 @@ def education_class_overview(request):
         'total_records': totals['record_count'] or 0,
         'total_students': totals['student_count'] or 0,
         'avg_score': avg_score,
+    })
+
+
+@login_required(login_url='admin_login')
+def education_progress_monitoring(request):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Access denied.')
+        return redirect('index')
+
+    today = timezone.localdate()
+    attendance_start = today - timedelta(days=29)
+    children = Child.objects.select_related('education_record').prefetch_related(
+        Prefetch(
+            'education_results',
+            queryset=EducationResult.objects.select_related('course').order_by('created_at', 'pk'),
+            to_attr='progress_results',
+        ),
+        Prefetch(
+            'attendances',
+            queryset=Attendance.objects.filter(
+                date__gte=attendance_start,
+                date__lte=today,
+            ).order_by('date', 'pk'),
+            to_attr='progress_attendance',
+        ),
+    ).order_by('child_id')
+
+    student_rows = []
+    students_with_findings = 0
+    students_with_limited_data = 0
+    for child in children:
+        analysis = analyze_education_progress(
+            child.progress_results,
+            child.progress_attendance,
+            today=today,
+        )
+        if analysis['findings']:
+            students_with_findings += 1
+        if analysis['data_notes']:
+            students_with_limited_data += 1
+        student_rows.append({
+            'child': child,
+            'grade': child.education_record.get_grade_level_display()
+            if hasattr(child, 'education_record') else '',
+            **analysis,
+        })
+
+    record_audit_log(
+        request,
+        'VIEW',
+        'Education Progress Monitoring',
+        details='Viewed evidence-based education progress findings',
+    )
+    return render(request, 'children/education_progress_monitoring.html', {
+        'student_rows': student_rows,
+        'student_count': len(student_rows),
+        'students_with_findings': students_with_findings,
+        'students_with_limited_data': students_with_limited_data,
+        'attendance_start': attendance_start,
+        'today': today,
     })
 
 

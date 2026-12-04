@@ -1,0 +1,126 @@
+{% extends "core/base.html" %}
+
+{% block title %}Education Progress Monitoring - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Education Support</div>
+    <h1 class="dashboard-title">Progress Monitoring</h1>
+    <p class="dashboard-subtitle">Review attendance and recorded-score patterns with the evidence behind each finding.</p>
+  </div>
+  <a href="{% url 'education_dashboard' %}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Education Dashboard
+  </a>
+</section>
+
+<div class="alert alert-info" role="note">
+  <strong>How this works:</strong> this is transparent, rule-based monitoring—not a trained machine-learning model,
+  prediction, or diagnosis. Findings use saved KafalatCare records and need staff review.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="small text-muted">Children reviewed</div>
+      <div class="h3 mb-0">{{ student_count }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="small text-muted">Children with findings</div>
+      <div class="h3 mb-0">{{ students_with_findings }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="small text-muted">More data needed</div>
+      <div class="h3 mb-0">{{ students_with_limited_data }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="alert alert-light border small" role="note">
+  Attendance uses recorded school days from {{ attendance_start|date:"M d, Y" }} through {{ today|date:"M d, Y" }}.
+  Leave days are excluded. An attendance rate requires at least 5 recorded school days;
+  score averages require at least 3 scored results. Subject trends compare the latest two saved scores for that subject.
+</div>
+
+{% for row in student_rows %}
+<section class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-white d-flex align-items-start justify-content-between flex-wrap gap-2">
+    <div>
+      <h2 class="h5 mb-1">
+        <a class="text-decoration-none" href="{% url 'child_detail' row.child.pk %}">{{ row.child.full_name }}</a>
+      </h2>
+      <div class="small text-muted">
+        {{ row.child.child_id }}
+        {% if row.grade %}| {{ row.grade }}{% endif %}
+      </div>
+    </div>
+    <span class="badge {% if row.findings %}bg-warning text-dark{% elif row.data_notes %}bg-secondary{% else %}bg-success{% endif %}">
+      {% if row.findings %}Review suggested{% elif row.data_notes %}More data needed{% else %}No rule-based finding{% endif %}
+    </span>
+  </div>
+  <div class="card-body">
+    {% if row.findings %}
+    <div class="list-group mb-3">
+      {% for finding in row.findings %}
+      <div class="list-group-item">
+        <span class="badge {% if finding.severity == 'high' %}bg-danger{% else %}bg-warning text-dark{% endif %} mb-2">
+          {{ finding.severity|title }} review
+        </span>
+        <p class="mb-1">{{ finding.message }}</p>
+        <details class="small">
+          <summary>Evidence</summary>
+          <ul class="mt-2 mb-0">
+            {% if finding.code == 'ABSENCE_STREAK' %}
+            <li>Absent on recorded dates: {{ finding.evidence.dates|join:", " }}</li>
+            {% elif finding.code == 'LOW_ATTENDANCE' %}
+            <li>{{ finding.evidence.attended_days }} of {{ finding.evidence.recorded_school_days }} recorded school days attended.</li>
+            <li>Attendance rate: {{ finding.evidence.attendance_percent }}% over {{ finding.evidence.window_days }} days.</li>
+            {% elif finding.code == 'LOW_RECORDED_AVERAGE' %}
+            <li>Average: {{ finding.evidence.average_score }}% across {{ finding.evidence.scored_results }} scored results.</li>
+            <li>Review threshold: below {{ finding.evidence.review_threshold }}%.</li>
+            {% elif finding.code == 'SCORE_DECLINE' %}
+            <li>{{ finding.evidence.course }}: {{ finding.evidence.previous_score }}% on {{ finding.evidence.previous_recorded_at }} to {{ finding.evidence.latest_score }}% on {{ finding.evidence.latest_recorded_at }}.</li>
+            <li>Change: {{ finding.evidence.drop_points }} percentage points.</li>
+            {% endif %}
+          </ul>
+        </details>
+      </div>
+      {% endfor %}
+    </div>
+    {% elif not row.data_notes %}
+    <p class="text-muted mb-3">No rule-based finding from the available records. This does not guarantee that the child has no education needs.</p>
+    {% endif %}
+
+    {% if row.data_notes %}
+    <div class="alert alert-secondary mb-0">
+      <strong>Data coverage</strong>
+      <ul class="mb-0 mt-1">
+        {% for note in row.data_notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% else %}
+    <div class="small text-muted">
+      Reviewed {{ row.attendance_days }} attendance record(s) and {{ row.scored_results }} scored result(s).
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% empty %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center py-5">
+  <p class="text-muted mb-3">No child records are available to review yet.</p>
+  <a href="{% url 'child_create' %}" class="btn btn-success">Add a child record</a>
+</div></div>
+{% endfor %}
+{% endblock %}
