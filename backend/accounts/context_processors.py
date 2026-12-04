@@ -1,4 +1,8 @@
-from .views import get_dashboard_nav_items, get_dashboard_management_sections, determine_active_section
+from .views import (
+    DASHBOARD_MANAGEMENT_SECTION_IDS,
+    determine_active_section,
+    get_dashboard_nav_items,
+)
 from .models import AccountProfile
 from sponsorships.communication_context import communication_badges
 
@@ -7,8 +11,10 @@ def dashboard_nav(request):
     nav_items = get_dashboard_nav_items(request)
     active_section = determine_active_section(request)
     active_nav_item = next((item for item in nav_items if item['id'] == active_section), nav_items[0])
-    # Pass request to get_dashboard_management_sections
-    active_management_section = next((section for section in get_dashboard_management_sections(request) if section['id'] == active_section), None)
+    active_management_section = (
+        {'id': active_section}
+        if active_section in DASHBOARD_MANAGEMENT_SECTION_IDS else None
+    )
     
     if request.user.is_authenticated:
         admin_name = request.user.get_full_name() or request.user.username or 'Admin'

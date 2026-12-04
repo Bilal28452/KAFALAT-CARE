@@ -1,4 +1,5 @@
 import math
+from decimal import Decimal
 
 import requests
 from django.conf import settings
@@ -11,19 +12,31 @@ class SponsorMatchingError(Exception):
     pass
 
 
-def eligible_children_for_sponsorship(sponsorship):
-    children = Child.objects.filter(
+def eligible_child_candidates():
+    return Child.objects.filter(
         sponsor_status='available',
         has_been_sponsored=False,
-    ).exclude(needs_summary='')
-    children = children.exclude(
+    ).exclude(
         sponsorships__status__in=['active', 'paused', 'ended'],
-    ).distinct()
-    children = children.filter(
-        Q(monthly_support_need__isnull=True)
-        | Q(monthly_support_need__lte=sponsorship.monthly_amount)
-    ).order_by('pk')
-    return [child for child in children if child.needs_summary.strip()]
+    ).distinct().order_by('pk')
+
+
+def eligible_children_for_sponsorship(sponsorship, candidates=None):
+    budget = Decimal(str(sponsorship.monthly_amount))
+    children = candidates
+    if children is None:
+        children = eligible_child_candidates().exclude(needs_summary='').filter(
+            Q(monthly_support_need__isnull=True)
+            | Q(monthly_support_need__lte=budget)
+        )
+    return [
+        child for child in children
+        if child.needs_summary.strip()
+        and (
+            child.monthly_support_need is None
+            or child.monthly_support_need <= budget
+        )
+    ]
 
 
 def request_sponsor_recommendations(sponsorship, children, limit=5):

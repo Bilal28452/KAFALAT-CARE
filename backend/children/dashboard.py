@@ -1,9 +1,11 @@
+from django.db.models import Prefetch
 from django.urls import reverse
 from django.utils import timezone
 
 from core.dashboard import badge, initials
 
 from .models import Child, EducationRecord, HealthRecord
+from sponsorships.models import Sponsorship
 
 
 HEALTH_BADGES = {
@@ -16,8 +18,13 @@ HEALTH_BADGES = {
 
 def children_section():
     rows = []
-    for child in Child.objects.all().prefetch_related('sponsorships')[:50]:
-        sponsorship = child.sponsorships.filter(status='active').first()
+    active_sponsorships = Prefetch(
+        'sponsorships',
+        queryset=Sponsorship.objects.filter(status='active').order_by('pk'),
+        to_attr='active_sponsorships',
+    )
+    for child in Child.objects.all().prefetch_related(active_sponsorships)[:50]:
+        sponsorship = child.active_sponsorships[0] if child.active_sponsorships else None
         photo_cell = ''
         if child.photo:
             photo_cell = (

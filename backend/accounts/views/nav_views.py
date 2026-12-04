@@ -4,6 +4,17 @@ from django.utils.functional import lazy
 # Use lazy reverse to avoid circular imports
 reverse_lazy = lazy(reverse, str)
 
+DASHBOARD_MANAGEMENT_SECTION_IDS = frozenset({
+    'children',
+    'health',
+    'education',
+    'staff',
+    'sponsorships',
+    'donations',
+    'users',
+    'audit',
+})
+
 
 def get_dashboard_nav_items(request=None):
     """Get navigation items with active state detection"""
@@ -135,20 +146,37 @@ def get_dashboard_nav_items(request=None):
     return nav_items
 
 
-def get_dashboard_management_sections(request):
-    from children import dashboard as children_dashboard
-    from donations import dashboard as donations_dashboard
-    from sponsorships import dashboard as sponsorships_dashboard
-    from staff_management import dashboard as staff_dashboard
-    from .. import dashboard as accounts_dashboard
+def get_dashboard_management_section(request, section_id):
+    if section_id == 'children':
+        from children.dashboard import children_section
 
-    return [
-        children_dashboard.children_section(),
-        children_dashboard.health_section(),
-        children_dashboard.education_section(),
-        staff_dashboard.staff_section(request),
-        sponsorships_dashboard.sponsorships_section(),
-        donations_dashboard.donations_section(),
-        accounts_dashboard.users_section(),
-        accounts_dashboard.audit_section(),
-    ]
+        return children_section()
+    if section_id == 'health':
+        from children.dashboard import health_section
+
+        return health_section()
+    if section_id == 'education':
+        from children.dashboard import education_section
+
+        return education_section()
+    if section_id == 'staff':
+        from staff_management.dashboard import staff_section
+
+        return staff_section(request)
+    if section_id == 'sponsorships':
+        from sponsorships.dashboard import sponsorships_section
+
+        return sponsorships_section()
+    if section_id == 'donations':
+        from donations.dashboard import donations_section
+
+        return donations_section()
+    if section_id == 'users':
+        from ..dashboard import users_section
+
+        return users_section()
+    if section_id == 'audit':
+        from ..dashboard import audit_section
+
+        return audit_section()
+    return None

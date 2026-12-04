@@ -43,12 +43,15 @@ class SponsorMatchingRotationTests(TestCase):
         self.second_child = self.create_child('MATCH-002', 'Second Match Child')
 
     def create_child(self, child_id, full_name, **extra):
+        fields = {
+            'needs_summary': 'Needs support with school supplies and transport.',
+            'monthly_support_need': '1000.00',
+        }
+        fields.update(extra)
         return Child.objects.create(
             child_id=child_id,
             full_name=full_name,
-            needs_summary='Needs support with school supplies and transport.',
-            monthly_support_need='1000.00',
-            **extra,
+            **fields,
         )
 
     @staticmethod
@@ -82,7 +85,8 @@ class SponsorMatchingRotationTests(TestCase):
         )
         self.assertEqual(self.sponsorship.match_seen_child_ids, [self.first_child.pk])
         self.assertContains(response, self.first_child.full_name)
-        self.assertNotContains(response, self.second_child.full_name)
+        recommendation_rows = response.context['pending_requests'][0].ai_recommendation_rows
+        self.assertEqual([row['child'] for row in recommendation_rows], [self.first_child])
 
         with patch('sponsorships.views.request_sponsor_recommendations') as generate:
             generate.return_value = (
@@ -105,7 +109,8 @@ class SponsorMatchingRotationTests(TestCase):
             [self.first_child.pk, self.second_child.pk],
         )
         self.assertContains(response, self.second_child.full_name)
-        self.assertNotContains(response, self.first_child.full_name)
+        recommendation_rows = response.context['pending_requests'][0].ai_recommendation_rows
+        self.assertEqual([row['child'] for row in recommendation_rows], [self.second_child])
 
         with patch('sponsorships.views.request_sponsor_recommendations') as generate:
             response = self.client.post(self.generate_url(), follow=True)
@@ -162,6 +167,81 @@ class SponsorMatchingRotationTests(TestCase):
             [self.first_child.pk, self.second_child.pk, third_child.pk],
         )
         self.assertContains(response, third_child.full_name)
+
+    def test_dashboard_offers_manual_override_from_eligible_children(self):
+        self.create_child(
+            'MATCH-008',
+            'Previously Sponsored Override Child',
+            has_been_sponsored=True,
+        )
+        self.create_child(
+            'MATCH-009',
+            'Over Budget Override Child',
+            monthly_support_need='7000.00',
+        )
+
+        response = self.client.get(reverse('sponsor_matching_dashboard'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Manual override')
+        self.assertContains(response, self.first_child.full_name)
+        self.assertContains(response, self.second_child.full_name)
+        self.assertContains(response, 'value="admin_override"')
+        eligible_ids = {
+            child.pk
+            for child in response.context['pending_requests'][0].admin_override_children
+        }
+        self.assertEqual(eligible_ids, {self.first_child.pk, self.second_child.pk})
+
+    def test_admin_can_override_ai_match_with_another_eligible_child(self):
+        staff_user = get_user_model().objects.create_user(
+            username='override-caretaker',
+            email='override-caretaker@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=staff_user, role=AccountProfile.ROLE_STAFF)
+        staff = StaffMember.objects.create(
+            user=staff_user,
+            staff_id='MATCH-OVERRIDE-STAFF',
+            position='Caretaker',
+            department='Child Care',
+        )
+        self.sponsorship.match_recommendations = [
+            self.recommendation(self.first_child, 0.91),
+        ]
+        self.sponsorship.save(update_fields=['match_recommendations'])
+
+        with (
+            patch(
+                'sponsorships.views.select_sponsor_contact',
+                return_value=(
+                    staff,
+                    {
+                        'selection_basis': 'assigned_child_caretaker',
+                        'reason': 'Test caretaker assignment.',
+                    },
+                ),
+            ),
+            patch('sponsorships.views.attach_sponsor_contact_to_child'),
+        ):
+            response = self.client.post(
+                reverse('sponsorship_approve', args=[self.sponsorship.pk]),
+                {
+                    'child_id': self.second_child.pk,
+                    'selection_mode': 'admin_override',
+                    'admin_notes': 'Admin reviewed this alternative.',
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.sponsorship.refresh_from_db()
+        self.first_child.refresh_from_db()
+        self.second_child.refresh_from_db()
+        self.assertEqual(self.sponsorship.status, 'active')
+        self.assertEqual(self.sponsorship.child, self.second_child)
+        self.assertEqual(self.sponsorship.match_decision_source, 'admin_override')
+        self.assertFalse(self.first_child.has_been_sponsored)
+        self.assertTrue(self.second_child.has_been_sponsored)
 
     def test_admin_cannot_approve_a_previously_sponsored_child(self):
         previously_sponsored = self.create_child(

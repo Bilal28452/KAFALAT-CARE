@@ -5,7 +5,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from .auth_views import is_admin_user
-from .nav_views import get_dashboard_nav_items, get_dashboard_management_sections
+from .nav_views import (
+    DASHBOARD_MANAGEMENT_SECTION_IDS,
+    get_dashboard_management_section,
+    get_dashboard_nav_items,
+)
 from .. import dashboard as accounts_dashboard
 from children import dashboard as children_dashboard
 from donations import dashboard as donations_dashboard
@@ -68,28 +72,42 @@ def determine_active_section(request):
         return 'users'
 
     # Default fallback
-    management_sections = get_dashboard_management_sections(request)
-    valid_sections = {'overview', 'reports', 'ai'} | {section['id'] for section in management_sections}
+    valid_sections = {'overview', 'reports', 'ai'} | DASHBOARD_MANAGEMENT_SECTION_IDS
     active_section = request.GET.get('section', 'overview')
     
     return active_section if active_section in valid_sections else 'overview'
 
 
-def dashboard_context(request):
+def dashboard_context(request, active_section=None, load_management_section=True):
     admin_name = request.user.get_full_name() or request.user.username or 'Admin'
     initials = ''.join(part[0] for part in admin_name.split()[:2]).upper() or 'AD'
 
-    management_sections = get_dashboard_management_sections(request)
-    active_section = determine_active_section(request)
+    if active_section is None:
+        active_section = determine_active_section(request)
     nav_items = get_dashboard_nav_items(request)
     active_nav_item = next((item for item in nav_items if item['id'] == active_section), nav_items[0])
-    active_management_section = next((section for section in management_sections if section['id'] == active_section), None)
-    
-    child_stats = children_dashboard.stats()
-    staff_stats = staff_dashboard.stats()
-    sponsorship_stats = sponsorships_dashboard.stats()
-    donation_stats = donations_dashboard.stats()
-    payment_stats = payments_dashboard.stats()
+    active_management_section = (
+        get_dashboard_management_section(request, active_section)
+        if load_management_section else None
+    )
+    stats = []
+    activity_context = {}
+
+    if active_section == 'overview':
+        child_stats = children_dashboard.stats()
+        staff_stats = staff_dashboard.stats()
+        sponsorship_stats = sponsorships_dashboard.stats()
+        donation_stats = donations_dashboard.stats()
+        payment_stats = payments_dashboard.stats()
+        activity_context = communication_activity(request.user)
+        stats = [
+            {'label': 'Total Children', 'value': child_stats['total_children'], 'change': f"{child_stats['sponsored_children']} sponsored", 'change_icon': 'bi bi-heart', 'icon': 'bi bi-people-fill', 'icon_class': 'icon-emerald'},
+            {'label': 'Active Staff', 'value': staff_stats['active_staff'], 'change': 'From staff database', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-person-badge', 'icon_class': 'icon-blue'},
+            {'label': 'Donations (Last 30 Days)', 'value': f"PKR {donation_stats['last_30_days_donations']:,.0f}", 'change': 'Completed donations', 'change_icon': 'bi bi-cash-coin', 'icon': 'bi bi-gift', 'icon_class': 'icon-gold'},
+            {'label': 'Sponsor Payments (Last 30 Days)', 'value': f"PKR {payment_stats['last_30_days_sponsorship_payments']:,.0f}", 'change': 'Verified payments', 'change_icon': 'bi bi-shield-check', 'icon': 'bi bi-credit-card', 'icon_class': 'icon-blue'},
+            {'label': 'Active Sponsors', 'value': sponsorship_stats['active_sponsors'], 'change': 'Active sponsorships', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-heart', 'icon_class': 'icon-green'},
+            {'label': 'Health Alerts', 'value': child_stats['health_alerts'], 'change': 'Require attention', 'change_icon': 'bi bi-exclamation-triangle', 'icon': 'bi bi-heart-pulse', 'icon_class': 'icon-danger'},
+        ]
 
     return {
         'page_title': active_nav_item['label'],
@@ -100,15 +118,8 @@ def dashboard_context(request):
         'active_nav_item': active_nav_item,
         'active_management_section': active_management_section,
         'nav_items': nav_items,
-        **communication_activity(request.user),
-        'stats': [
-            {'label': 'Total Children', 'value': child_stats['total_children'], 'change': f"{child_stats['sponsored_children']} sponsored", 'change_icon': 'bi bi-heart', 'icon': 'bi bi-people-fill', 'icon_class': 'icon-emerald'},
-            {'label': 'Active Staff', 'value': staff_stats['active_staff'], 'change': 'From staff database', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-person-badge', 'icon_class': 'icon-blue'},
-            {'label': 'Donations (Last 30 Days)', 'value': f"PKR {donation_stats['last_30_days_donations']:,.0f}", 'change': 'Completed donations', 'change_icon': 'bi bi-cash-coin', 'icon': 'bi bi-gift', 'icon_class': 'icon-gold'},
-            {'label': 'Sponsor Payments (Last 30 Days)', 'value': f"PKR {payment_stats['last_30_days_sponsorship_payments']:,.0f}", 'change': 'Verified payments', 'change_icon': 'bi bi-shield-check', 'icon': 'bi bi-credit-card', 'icon_class': 'icon-blue'},
-            {'label': 'Active Sponsors', 'value': sponsorship_stats['active_sponsors'], 'change': 'Active sponsorships', 'change_icon': 'bi bi-check-circle', 'icon': 'bi bi-heart', 'icon_class': 'icon-green'},
-            {'label': 'Health Alerts', 'value': child_stats['health_alerts'], 'change': 'Require attention', 'change_icon': 'bi bi-exclamation-triangle', 'icon': 'bi bi-heart-pulse', 'icon_class': 'icon-danger'},
-        ],
+        **activity_context,
+        'stats': stats,
         'quick_actions': [
             {'label': 'Add Child', 'icon': 'bi bi-plus-circle', 'url': reverse('child_create')},
             {'label': 'Add Health Record', 'icon': 'bi bi-heart-pulse', 'url': reverse('health_record_create')},
@@ -119,7 +130,6 @@ def dashboard_context(request):
             {'label': 'Generate Reports', 'icon': 'bi bi-file-earmark-bar-graph', 'url': '?section=reports'},
             {'label': 'AI Risk Detection', 'icon': 'bi bi-shield-check', 'url': '?section=ai'},
         ],
-        'management_sections': management_sections,
         'reports': [
             {
                 'label': report.title,
@@ -186,18 +196,18 @@ def audit_log_detail(request, pk):
         details=f'Viewed audit log #{audit_log.pk}',
     )
 
-    context = dashboard_context(request)
+    context = dashboard_context(
+        request,
+        active_section='audit',
+        load_management_section=False,
+    )
     context.update({
         'page_title': 'Audit Log Details',
         'active_section': 'audit',
         'active_nav_item': next(
             item for item in context['nav_items'] if item['id'] == 'audit'
         ),
-        'active_management_section': next(
-            section
-            for section in context['management_sections']
-            if section['id'] == 'audit'
-        ),
+        'active_management_section': {'id': 'audit'},
         'audit_log': audit_log,
     })
     return render(request, 'accounts/audit_log_detail.html', context)

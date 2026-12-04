@@ -18,7 +18,12 @@ from accounts.dashboard import record_audit_log
 from staff_management.access import is_caretaker, is_doctor, is_teacher
 from staff_management.models import StaffMember
 from .forms import ChildNeedsContributionForm, SponsorMessageForm, SponsorshipForm
-from .matching import eligible_children_for_sponsorship, request_sponsor_recommendations, SponsorMatchingError
+from .matching import (
+    eligible_child_candidates,
+    eligible_children_for_sponsorship,
+    request_sponsor_recommendations,
+    SponsorMatchingError,
+)
 from .staff_assignment import (
     attach_sponsor_contact_to_child,
     select_sponsor_contact,
@@ -333,14 +338,16 @@ def sponsor_matching_dashboard(request):
         .select_related('sponsor', 'assigned_staff__user')
         .order_by('created_at')
     )
-    available_children = Child.objects.filter(
-        sponsor_status='available',
-        has_been_sponsored=False,
-    )
+    available_children = eligible_child_candidates()
     missing_profile_count = available_children.filter(needs_summary='').count()
+    eligible_candidates = list(available_children.exclude(needs_summary=''))
 
     for sponsorship in pending_requests:
-        eligible = eligible_children_for_sponsorship(sponsorship)
+        eligible = eligible_children_for_sponsorship(
+            sponsorship,
+            candidates=eligible_candidates,
+        )
+        sponsorship.admin_override_children = eligible
         eligible_by_id = {child.pk: child for child in eligible}
         current_recommendations = (sponsorship.match_recommendations or [])[:1]
         sponsorship.ai_recommendation_rows = [
