@@ -311,9 +311,38 @@ class SponsorWorkflowTests(TestCase):
             start_date=date(2026, 1, 15),
             status='pending',
         )
+        self.child.needs_summary = 'Needs support with education and daily essentials.'
+        self.child.save(update_fields=['needs_summary'])
+        sponsorship.match_recommendations = [{
+            'child_id': self.child.pk,
+            'semantic_similarity': 0.9,
+            'rank': 1,
+        }]
+        sponsorship.save(update_fields=['match_recommendations'])
+        _, staff_member = self.create_staff()
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('sponsorship_approve', args=[sponsorship.pk]))
+        with (
+            patch(
+                'sponsorships.views.select_sponsor_contact',
+                return_value=(
+                    staff_member,
+                    {
+                        'selection_basis': 'assigned_child_caretaker',
+                        'reason': 'Test caretaker assignment.',
+                    },
+                ),
+            ),
+            patch('sponsorships.views.attach_sponsor_contact_to_child'),
+        ):
+            response = self.client.post(
+                reverse('sponsorship_approve', args=[sponsorship.pk]),
+                {
+                    'child_id': self.child.pk,
+                    'selection_mode': 'ai_recommended',
+                    'admin_notes': 'Best match for sponsor.',
+                },
+            )
 
         self.assertRedirects(response, reverse('sponsorship_detail', args=[sponsorship.pk]))
         sponsorship.refresh_from_db()
@@ -321,6 +350,7 @@ class SponsorWorkflowTests(TestCase):
         self.assertEqual(sponsorship.status, 'active')
         self.assertEqual(sponsorship.child, self.child)
         self.assertEqual(self.child.sponsor_status, 'sponsored')
+        self.assertTrue(self.child.has_been_sponsored)
         self.assertTrue(Notification.objects.filter(
             recipient=self.sponsor,
             title='Sponsorship approved and matched',

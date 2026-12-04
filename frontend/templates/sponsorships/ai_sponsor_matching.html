@@ -12,6 +12,10 @@
   <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-success"><i class="bi bi-arrow-left me-1"></i>AI Tools</a>
 </section>
 
+<div class="alert alert-secondary" role="note">
+  Only one best match is shown at a time. Generating another match skips children already shown for this request and children who have previously been sponsored.
+</div>
+
 <div class="alert alert-info" role="note">
   <strong>How to read the recommendations:</strong> rankings use semantic similarity between the sponsor's interests and each child's needs summary, categories, and staff-set priority. Similarity is a relevance signal, not a success probability. Availability and budget eligibility are checked by the application before the model is called.
 </div>
@@ -41,7 +45,7 @@
 
     <form method="post" action="{% url 'sponsorship_match_generate' sponsorship.pk %}" class="mb-4">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-success"><i class="bi bi-stars me-1"></i>{% if sponsorship.match_generated_at %}Refresh AI recommendations{% else %}Generate AI recommendations{% endif %}</button>
+      <button type="submit" class="btn btn-outline-success"><i class="bi bi-stars me-1"></i>{% if sponsorship.match_generated_at %}Find another match{% else %}Find best match{% endif %}</button>
       {% if sponsorship.match_generated_at %}<span class="small text-muted ms-2">{{ sponsorship.matching_model }} | Generated {{ sponsorship.match_generated_at|date:"M d, Y g:i a" }}</span>{% endif %}
     </form>
 
@@ -50,10 +54,10 @@
     {% endif %}
 
     {% if sponsorship.ai_recommendation_rows %}
-    <h3 class="h6 mb-3">Recommended children</h3>
+    <h3 class="h6 mb-3">Best match</h3>
     <div class="row g-3">
       {% for recommendation in sponsorship.ai_recommendation_rows %}
-      <div class="col-12 col-xl-6">
+      <div class="col-12">
         <article class="border rounded p-3 h-100">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
             <div><span class="badge bg-success me-1">Rank {{ recommendation.rank }}</span><strong>{{ recommendation.child.full_name }}</strong><span class="small text-muted ms-1">{{ recommendation.child.child_id }}</span></div>
@@ -75,23 +79,9 @@
       {% endfor %}
     </div>
     {% elif sponsorship.match_generated_at %}
-    <div class="alert alert-warning mb-3">No saved recommendation is currently eligible. Refresh the model results or complete the missing child profiles.</div>
+    <div class="alert alert-warning mb-3">No different eligible match is currently available. Previously sponsored children cannot be selected again.</div>
     {% else %}
-    <p class="text-muted">Generate recommendations to see ranked children and their matching evidence.</p>
-    {% endif %}
-
-    {% if sponsorship.match_options %}
-    <details class="mt-4 border-top pt-3">
-      <summary class="fw-semibold">Choose a different eligible child (admin override)</summary>
-      <p class="small text-muted mt-2">Use this when you have a reason to choose outside the model's recommendations. The decision reason is saved for review.</p>
-      <form method="post" action="{% url 'sponsorship_approve' sponsorship.pk %}" class="row g-2 align-items-end">
-        {% csrf_token %}
-        <input type="hidden" name="selection_mode" value="admin_override">
-        <div class="col-md-7"><label class="form-label small" for="override-child-{{ sponsorship.pk }}">Available child</label><select id="override-child-{{ sponsorship.pk }}" class="form-select form-select-sm" name="child_id" required><option value="">Choose a child</option>{% for child in sponsorship.match_options %}<option value="{{ child.pk }}">{{ child.full_name }} | {{ child.get_priority_level_display }} priority</option>{% endfor %}</select></div>
-        <div class="col-md-5"><label class="form-label small" for="override-reason-{{ sponsorship.pk }}">Reason for override</label><input id="override-reason-{{ sponsorship.pk }}" type="text" class="form-control form-control-sm" name="admin_notes" minlength="5" maxlength="150" required></div>
-        <div class="col-12"><button type="submit" class="btn btn-outline-success btn-sm">Approve admin override</button></div>
-      </form>
-    </details>
+    <p class="text-muted">Generate a match to see the best eligible child and the evidence behind the recommendation.</p>
     {% endif %}
   </div>
 </section>

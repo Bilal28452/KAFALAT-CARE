@@ -79,6 +79,7 @@ class Child(models.Model):
         help_text='Optional estimated monthly support amount in PKR.',
     )
     sponsor_status = models.CharField(max_length=20, choices=SPONSOR_STATUS_CHOICES, default='available')
+    has_been_sponsored = models.BooleanField(default=False, editable=False)
     emergency_contact = models.CharField(max_length=40, blank=True)
     admission_date = models.DateField(default=timezone.localdate)
     doctors = models.ManyToManyField(

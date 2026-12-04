@@ -12,7 +12,13 @@ class SponsorMatchingError(Exception):
 
 
 def eligible_children_for_sponsorship(sponsorship):
-    children = Child.objects.filter(sponsor_status='available').exclude(needs_summary='')
+    children = Child.objects.filter(
+        sponsor_status='available',
+        has_been_sponsored=False,
+    ).exclude(needs_summary='')
+    children = children.exclude(
+        sponsorships__status__in=['active', 'paused', 'ended'],
+    ).distinct()
     children = children.filter(
         Q(monthly_support_need__isnull=True)
         | Q(monthly_support_need__lte=sponsorship.monthly_amount)

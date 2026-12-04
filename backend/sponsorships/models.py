@@ -42,6 +42,7 @@ class Sponsorship(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     ai_match_score = models.PositiveSmallIntegerField(default=0)
     match_recommendations = models.JSONField(default=list, blank=True)
+    match_seen_child_ids = models.JSONField(default=list, blank=True)
     matching_model = models.CharField(max_length=150, blank=True)
     match_generated_at = models.DateTimeField(null=True, blank=True)
     match_decision_source = models.CharField(

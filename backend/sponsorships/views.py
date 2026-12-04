@@ -87,7 +87,8 @@ def sponsorship_create(request):
             # Update child's sponsor status
             if sponsorship.child:
                 sponsorship.child.sponsor_status = 'sponsored'
-                sponsorship.child.save()
+                sponsorship.child.has_been_sponsored = True
+                sponsorship.child.save(update_fields=['sponsor_status', 'has_been_sponsored'])
 
             record_audit_log(
                 request, 'CREATE', 'Sponsorships',
@@ -223,7 +224,10 @@ def sponsorship_update(request, pk):
                     ).exclude(pk=sponsorship.pk).exists():
                         Child.objects.filter(pk=old_child.pk).update(sponsor_status='available')
                     if sponsorship.child:
-                        Child.objects.filter(pk=sponsorship.child_id).update(sponsor_status='sponsored')
+                        Child.objects.filter(pk=sponsorship.child_id).update(
+                            sponsor_status='sponsored',
+                            has_been_sponsored=True,
+                        )
                 elif (
                     old_status in ['active', 'paused']
                     and sponsorship.status not in ['active', 'paused']
@@ -239,7 +243,10 @@ def sponsorship_update(request, pk):
                     and sponsorship.status in ['active', 'paused']
                     and sponsorship.child
                 ):
-                    Child.objects.filter(pk=sponsorship.child_id).update(sponsor_status='sponsored')
+                    Child.objects.filter(pk=sponsorship.child_id).update(
+                        sponsor_status='sponsored',
+                        has_been_sponsored=True,
+                    )
 
             record_audit_log(
                 request, 'UPDATE', 'Sponsorships',
@@ -326,13 +333,16 @@ def sponsor_matching_dashboard(request):
         .select_related('sponsor', 'assigned_staff__user')
         .order_by('created_at')
     )
-    available_children = Child.objects.filter(sponsor_status='available')
+    available_children = Child.objects.filter(
+        sponsor_status='available',
+        has_been_sponsored=False,
+    )
     missing_profile_count = available_children.filter(needs_summary='').count()
 
     for sponsorship in pending_requests:
         eligible = eligible_children_for_sponsorship(sponsorship)
         eligible_by_id = {child.pk: child for child in eligible}
-        sponsorship.match_options = eligible
+        current_recommendations = (sponsorship.match_recommendations or [])[:1]
         sponsorship.ai_recommendation_rows = [
             {
                 'child': eligible_by_id[recommendation['child_id']],
@@ -341,10 +351,10 @@ def sponsor_matching_dashboard(request):
                 'priority_level': eligible_by_id[recommendation['child_id']].priority_level,
                 'needs_summary': eligible_by_id[recommendation['child_id']].needs_summary,
             }
-            for index, recommendation in enumerate(sponsorship.match_recommendations or [], start=1)
+            for index, recommendation in enumerate(current_recommendations, start=1)
             if recommendation.get('child_id') in eligible_by_id
         ]
-        sponsorship.stale_recommendation_count = len(sponsorship.match_recommendations or []) - len(
+        sponsorship.stale_recommendation_count = len(current_recommendations) - len(
             sponsorship.ai_recommendation_rows
         )
 
@@ -366,27 +376,59 @@ def sponsorship_match_generate(request, pk):
         return HttpResponseForbidden('Only administrators can generate sponsor matching recommendations.')
 
     sponsorship = get_object_or_404(Sponsorship, pk=pk, status='pending')
-    children = eligible_children_for_sponsorship(sponsorship)
+    previously_seen_ids = {
+        child_id
+        for child_id in (sponsorship.match_seen_child_ids or [])
+        if isinstance(child_id, int) and not isinstance(child_id, bool)
+    }
+    for recommendation in sponsorship.match_recommendations or []:
+        child_id = recommendation.get('child_id') if isinstance(recommendation, dict) else None
+        if isinstance(child_id, int) and not isinstance(child_id, bool):
+            previously_seen_ids.add(child_id)
+
+    children = [
+        child
+        for child in eligible_children_for_sponsorship(sponsorship)
+        if child.pk not in previously_seen_ids
+    ]
+    if not children:
+        messages.warning(
+            request,
+            'No new eligible matches remain. Previously shown and previously sponsored children are skipped.',
+        )
+        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+
     try:
-        model_name, recommendations = request_sponsor_recommendations(sponsorship, children)
+        model_name, recommendations = request_sponsor_recommendations(
+            sponsorship,
+            children,
+            limit=1,
+        )
     except SponsorMatchingError as exc:
         messages.error(request, str(exc))
         return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
 
+    recommendations = recommendations[:1]
+    if not recommendations:
+        messages.error(request, 'The matching model did not return a new eligible child.')
+        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+
+    previously_seen_ids.update(item['child_id'] for item in recommendations)
     sponsorship.match_recommendations = recommendations
+    sponsorship.match_seen_child_ids = sorted(previously_seen_ids)
     sponsorship.matching_model = model_name
     sponsorship.match_generated_at = timezone.now()
     sponsorship.save(update_fields=[
-        'match_recommendations', 'matching_model', 'match_generated_at',
+        'match_recommendations', 'match_seen_child_ids', 'matching_model', 'match_generated_at',
     ])
     record_audit_log(
         request,
         'VIEW',
         'AI Sponsor Matching',
         record_id=sponsorship.sponsor_code,
-        details=f'Generated {len(recommendations)} recommendations using {model_name}.',
+        details=f'Generated one new recommendation using {model_name}.',
     )
-    messages.success(request, 'AI recommendations generated. Review the evidence and choose a match.')
+    messages.success(request, 'The best eligible match is ready. Generate another match to see a different child.')
     return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
 
 
@@ -418,7 +460,13 @@ def sponsorship_approve(request, pk):
             messages.error(request, 'Select an AI recommendation or an available child before approval.')
             return redirect(error_url)
 
-        child = get_object_or_404(Child, pk=int(child_id), sponsor_status='available')
+        eligible_children = Child.objects.filter(
+            sponsor_status='available',
+            has_been_sponsored=False,
+        ).exclude(
+            sponsorships__status__in=['active', 'paused', 'ended'],
+        ).distinct()
+        child = get_object_or_404(eligible_children, pk=int(child_id))
         if not child.needs_summary.strip():
             messages.error(request, 'This child needs a staff-reviewed support summary before a match can be approved.')
             return redirect(error_url)
@@ -427,9 +475,15 @@ def sponsorship_approve(request, pk):
             return redirect(error_url)
 
         recommendation = next(
-            (item for item in sponsorship.match_recommendations if item.get('child_id') == child.pk),
+            (
+                item for item in (sponsorship.match_recommendations or [])[:1]
+                if item.get('child_id') == child.pk
+            ),
             None,
         )
+        if selection_mode == 'ai_recommended' and recommendation is None:
+            messages.error(request, 'Approve the currently displayed AI match or generate a new match first.')
+            return redirect(error_url)
         decision_source = (
             'ai_recommended'
             if recommendation and selection_mode == 'ai_recommended'
@@ -458,7 +512,11 @@ def sponsorship_approve(request, pk):
                 except StaffMember.DoesNotExist:
                     messages.error(request, 'The assigned care contact is no longer active. Try approving again.')
                     return redirect(error_url)
-                if child.sponsor_status != 'available' or sponsorship.status != 'pending':
+                if (
+                    child.sponsor_status != 'available'
+                    or child.has_been_sponsored
+                    or sponsorship.status != 'pending'
+                ):
                     messages.error(request, 'The sponsorship or child changed while this match was being approved. Refresh and try again.')
                     return redirect(error_url)
                 if sponsorship.sponsor_id and Sponsorship.objects.filter(
@@ -481,7 +539,8 @@ def sponsorship_approve(request, pk):
                     'match_decision_source', 'match_decision_reason', 'admin_notes',
                 ])
                 child.sponsor_status = 'sponsored'
-                child.save(update_fields=['sponsor_status'])
+                child.has_been_sponsored = True
+                child.save(update_fields=['sponsor_status', 'has_been_sponsored'])
         except IntegrityError:
             messages.error(request, 'This sponsor account already has a pending or current sponsorship.')
             return redirect(error_url)

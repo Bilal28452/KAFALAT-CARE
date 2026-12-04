@@ -224,6 +224,8 @@ class ChildForm(forms.ModelForm):
 
     def save(self, commit=True):
         child = super().save(commit=False)
+        if child.sponsor_status == 'sponsored':
+            child.has_been_sponsored = True
         if not commit:
             return child
 

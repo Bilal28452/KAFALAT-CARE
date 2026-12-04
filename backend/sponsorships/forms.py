@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from accounts.cnic import normalize_cnic
 from accounts.models import AccountProfile
 from staff_management.models import StaffMember
@@ -119,12 +120,16 @@ class SponsorshipForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Filter children to show only available ones (unless editing existing sponsorship)
         if not self.instance.pk:
-            self.fields['child'].queryset = Child.objects.filter(sponsor_status='available')
+            self.fields['child'].queryset = Child.objects.filter(
+                sponsor_status='available',
+                has_been_sponsored=False,
+            )
         else:
-            # When editing, show all children but mark current child
-            self.fields['child'].queryset = Child.objects.all()
+            self.fields['child'].queryset = Child.objects.filter(
+                Q(pk=self.instance.child_id)
+                | Q(sponsor_status='available', has_been_sponsored=False)
+            )
 
     def clean_cnic(self):
         try:
@@ -154,13 +159,12 @@ class SponsorshipForm(forms.ModelForm):
     def clean_child(self):
         child = self.cleaned_data.get('child')
         if child:
-            # Check if child is already sponsored (unless this is the current sponsorship)
+            if child.has_been_sponsored and child != self.instance.child:
+                raise forms.ValidationError('This child has already been sponsored and cannot be selected again.')
             if self.instance.pk:
-                # Editing existing sponsorship
                 if child.sponsor_status == 'sponsored' and child != self.instance.child:
                     raise forms.ValidationError('This child is already sponsored by someone else.')
             else:
-                # Creating new sponsorship
                 if child.sponsor_status == 'sponsored':
                     raise forms.ValidationError('This child is already sponsored.')
         return child
