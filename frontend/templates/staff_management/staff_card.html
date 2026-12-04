@@ -22,6 +22,60 @@
 
 {% block content %}
 <style>
+  .staff-photo-update-card {
+    width: 100%;
+    max-width: 780px;
+    margin: 0 0 1.5rem;
+    overflow: hidden;
+  }
+  .staff-photo-update-card .dashboard-card-header {
+    padding: 17px 22px;
+  }
+  .staff-photo-update-card .dashboard-card-title {
+    font-size: 1.12rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .staff-photo-update-card .dashboard-card-subtitle {
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .staff-photo-update-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 14px;
+    padding: 18px 22px 20px;
+  }
+  .staff-photo-update-field {
+    min-width: 0;
+  }
+  .staff-photo-update-field .form-label {
+    display: block;
+    margin-bottom: 7px;
+    font-weight: 600;
+  }
+  .staff-photo-update-field .form-control {
+    width: 100%;
+    min-width: 0;
+  }
+  .staff-photo-update-form .btn {
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .staff-photo-update-card .dashboard-card-header {
+      padding: 16px 18px;
+    }
+    .staff-photo-update-form {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      padding: 16px 18px 18px;
+    }
+    .staff-photo-update-form .btn {
+      width: 100%;
+    }
+  }
   .staff-card-preview {
     display: flex;
     justify-content: center;
@@ -261,21 +315,21 @@
 </section>
 
 {% if is_staff_owner %}
-<section class="dashboard-card border-0 mb-4 no-print">
+<section class="dashboard-card staff-photo-update-card no-print">
   <div class="dashboard-card-header">
     <h2 class="dashboard-card-title"><i class="bi bi-camera me-1"></i> Update your picture</h2>
     <p class="dashboard-card-subtitle">Your picture appears on the front of your employee card.</p>
   </div>
-  <form method="post" action="{% url 'staff_my_card' %}" enctype="multipart/form-data" class="d-flex align-items-start flex-wrap gap-3">
+  <form method="post" action="{% url 'staff_my_card' %}" enctype="multipart/form-data" class="staff-photo-update-form">
     {% csrf_token %}
-    <div class="flex-grow-1">
+    <div class="staff-photo-update-field">
       <label class="form-label" for="{{ photo_form.photo.id_for_label }}">Choose a picture</label>
       {{ photo_form.photo }}
       {% if photo_form.photo.errors %}
         <div class="text-danger small mt-1">{{ photo_form.photo.errors.0 }}</div>
       {% endif %}
     </div>
-    <button type="submit" class="btn btn-success mt-md-4">
+    <button type="submit" class="btn btn-success">
       <i class="bi bi-upload me-1"></i> Save picture
     </button>
   </form>
