@@ -58,6 +58,26 @@ class AccountNavigationTests(TestCase):
 
         self.assertContains(response, f'href="{reverse("admin_login")}?role=donor"')
 
+    def test_ai_tools_section_only_links_to_available_features(self):
+        admin = get_user_model().objects.create_superuser(
+            username='ai-tools-admin',
+            email='ai-tools-admin@example.com',
+            password='test-password',
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse('dashboard'), {'section': 'ai'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'AI &amp; Monitoring Tools')
+        self.assertContains(response, reverse('sponsor_matching_dashboard'))
+        self.assertContains(response, '?section=health')
+        self.assertContains(response, reverse('education_progress_monitoring'))
+        self.assertContains(response, reverse('donation_forecast'))
+        self.assertNotContains(response, 'Smart Document Search')
+        self.assertNotContains(response, 'Automated Report Generator')
+        self.assertNotContains(response, 'Sentiment Analysis')
+
     def test_password_reset_page_opens_with_code_request_form(self):
         response = self.client.get(reverse('password_reset'))
 

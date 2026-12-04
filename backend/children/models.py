@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 
 EDUCATION_LEVEL_CHOICES = [
@@ -344,3 +344,45 @@ class Attendance(models.Model):
 
     def __str__(self):
         return f'{self.child.full_name} - {self.date} - {self.get_status_display()}'
+
+
+class ChildRiskReview(models.Model):
+    RISK_LEVEL_CHOICES = [
+        ('low', 'Routine review'),
+        ('moderate', 'Review suggested'),
+        ('high', 'Priority review'),
+    ]
+
+    child = models.ForeignKey(
+        Child,
+        on_delete=models.CASCADE,
+        related_name='risk_reviews',
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='child_risk_reviews',
+    )
+    score = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    suggested_level = models.CharField(max_length=12, choices=RISK_LEVEL_CHOICES)
+    final_level = models.CharField(max_length=12, choices=RISK_LEVEL_CHOICES)
+    override_reason = models.TextField(blank=True)
+    reviewer_notes = models.TextField(blank=True)
+    evidence_snapshot = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        indexes = [
+            models.Index(
+                fields=['child', '-created_at'],
+                name='childrisk_child_recent',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.child.child_id} risk review - {self.get_final_level_display()}'

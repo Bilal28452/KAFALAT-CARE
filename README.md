@@ -119,6 +119,55 @@ does not meet these minimums, the page says more records are needed instead of
 guessing. This is not a trained machine-learning model or a prediction; staff
 review the evidence and decide what support is appropriate.
 
+## Child wellbeing risk review
+
+Administrators can open **AI & Monitoring Tools > Child Risk Scoring**. Administrators
+and doctors or care takers assigned to a child can also open that child's assessment
+from the child profile or health timeline. The assessment uses recent health records,
+attendance and scored education results, daily-care observations, and open/reviewed
+behavior or safety incidents. It shows data coverage and the source signals; it will
+not produce a score until at least two of the three domains have adequate records.
+
+The 0–100 value is a normalized, explainable rule-based review-priority score, not a
+probability, diagnosis, or trained Random Forest prediction. A staff member must
+confirm or override the suggested level; changing it requires a reason, and the score,
+review decision, and compact evidence snapshot are recorded for audit. The chatbot
+answers an explicit child risk-score query locally for administrators and assigned
+care staff, without sending the child ID or records to the AI service. A validated
+Random Forest remains future work until there are enough genuine, staff-reviewed
+outcome labels and the model has been evaluated. Apply the new database migration
+with `python backend\manage.py migrate` after pulling the change.
+
+## Donation forecasting
+
+Administrators can open **AI & Monitoring Tools > Donation Forecasting** and switch
+between a clearly marked demo and actual donation records. The demo uses monthly
+aggregates from [Kaggle's Animal Charity: Wildlife Conservation Donations
+dataset](https://www.kaggle.com/datasets/jaderz/synthetic-animal-charity-donations),
+version 3, licensed CC0. The source is explicitly synthetic and fictional. Only
+its 10,000 synthetic records spanning June 2023 through June 2025 were used; only
+the 25 month/amount totals are stored in
+`backend/donations/data/kaggle_donation_demo_monthly.csv`. Donor names and emails
+are omitted. Demo month labels are shifted to the current timeline, and the
+dataset does not specify a currency, so demo amounts are not shown as PKR. Demo
+values are never inserted into the donation ledger or presented as KafalatCare's
+real history.
+
+The forecast uses Holt's linear trend with smoothing parameters alpha 0.5 and
+beta 0.2. A planning warning appears when the next-month estimate is at least 10%
+below the average of the latest three complete months; it asks administrators to
+review the data and consider outreach but does not send messages or launch
+campaigns. The page also shows a model-error range and a heuristic confidence
+label. The model does not account for seasonal events, and neither the warning
+nor range is a guarantee or calibrated probability.
+
+Actual forecasts use completed donations from the last 24 complete months;
+pending, failed, and current-month donations are excluded. The actual-data
+forecast is withheld until there are at least 12 months of history and completed
+donations in at least six different months. The history table is collapsed until
+opened; administrators can switch between monthly rows (filterable by year and
+month) and yearly totals for the months in the selected history window.
+
 ## Sponsor workflow
 
 Staff and sponsor accounts must provide a valid 13-digit CNIC. Sponsors must also

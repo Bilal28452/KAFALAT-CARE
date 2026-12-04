@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from django.db.models import Count, Q
 from datetime import datetime, timedelta
 
@@ -11,7 +11,7 @@ from children.models import Child
 
 @login_required(login_url='admin_login')
 def meal_reports(request):
-    """View meal consumption reports and AI risk analysis"""
+    """View meal consumption reports and rule-based risk indicators."""
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
@@ -63,7 +63,7 @@ def meal_reports(request):
             max_consecutive = max(max_consecutive, consecutive_refusals)
             last_date = date
         
-        # AI Risk Score Calculation
+        # Calculate a rule-based meal risk indicator.
         risk_score = 0
         risk_reasons = []
         

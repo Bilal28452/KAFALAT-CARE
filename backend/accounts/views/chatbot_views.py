@@ -1,6 +1,7 @@
 import json
 import hashlib
 import logging
+import re
 
 import requests
 from django.conf import settings
@@ -13,6 +14,13 @@ from django.views.decorators.http import require_POST
 from accounts.models import AccountProfile
 
 logger = logging.getLogger(__name__)
+CHILD_RISK_QUERY_PATTERN = re.compile(
+    r"^\s*(?:(?:what|show|check|please)\s+(?:is\s+)?(?:the\s+)?)?"
+    r"(?:child\s+)?(?:risk(?:\s+(?:score|assessment))?|wellbeing\s+score)"
+    r"\s*(?:(?:for|of)\s+(?:child\s+)?)?"
+    r"(?P<child_id>[A-Za-z0-9][A-Za-z0-9_-]{0,19})\s*[?.!]*\s*$",
+    re.IGNORECASE,
+)
 MAX_BODY_SIZE = 10_000
 MAX_MESSAGE_LENGTH = 1000
 MAX_HISTORY_MESSAGES = 6
@@ -93,6 +101,60 @@ def _validate_chat_payload(payload):
     return {"message": message.strip(), "history": validated_history}
 
 
+def _local_child_risk_reply(request, message):
+    match = CHILD_RISK_QUERY_PATTERN.fullmatch(message)
+    if not match:
+        return None
+
+    role = _role_for_request(request)
+    if not request.user.is_authenticated or role not in {
+        AccountProfile.ROLE_ADMIN,
+        AccountProfile.ROLE_STAFF,
+    }:
+        return 'Child risk assessments are only available to administrators and assigned care staff.'
+
+    from accounts.dashboard import record_audit_log
+    from children.health_analysis import can_access_child_health
+    from children.models import Child
+    from children.risk_scoring import score_child_wellbeing
+
+    child = Child.objects.filter(child_id__iexact=match.group('child_id')).first()
+    if child is None:
+        return 'No authorized child record matches that ID.'
+    allowed, _viewer_role = can_access_child_health(request.user, child)
+    if not allowed:
+        return 'No authorized child record matches that ID.'
+
+    assessment = score_child_wellbeing(child)
+    record_audit_log(
+        request,
+        'CHATBOT_RISK_QUERY',
+        'Child Risk Scoring',
+        record_id=child.child_id,
+        details='Requested a local child risk assessment through the chatbot',
+    )
+    if not assessment['can_score']:
+        return (
+            f'No score is available for {child.child_id}. '
+            f'{assessment["data_coverage"]}. '
+            'Recent records in at least two domains are required.'
+        )
+
+    signal_groups = [
+        f'{domain["label"]}: {", ".join(domain["signals"])}'
+        for domain in assessment['domains']
+        if domain['available'] and domain['signals']
+    ]
+    evidence = ' '.join(signal_groups) or 'No predefined signals were found in available records.'
+    return (
+        f'Child {child.child_id}: {assessment["score"]}/100 review-priority points '
+        f'({assessment["risk_label"]}). {assessment["data_coverage"]}. '
+        f'Evidence: {evidence} '
+        'This is a local rule-based review aid, not a diagnosis, probability, or '
+        'trained Random Forest. Staff must review the records; no decision is automatic.'
+    )
+
+
 @require_POST
 @csrf_protect
 @never_cache
@@ -136,6 +198,18 @@ def chatbot_message(request):
             {"error": "validation_error", "message": "The chat message or history is invalid."},
             status=400,
         )
+
+    if CHILD_RISK_QUERY_PATTERN.fullmatch(validated_payload['message']):
+        if _is_rate_limited(request):
+            return JsonResponse(
+                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
+                status=429,
+            )
+        local_risk_reply = _local_child_risk_reply(
+            request,
+            validated_payload['message'],
+        )
+        return JsonResponse({"reply": local_risk_reply})
 
     api_key = settings.AI_SERVICE_API_KEY.strip()
     if not api_key:

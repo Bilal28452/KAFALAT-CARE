@@ -1,12 +1,16 @@
 import json
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import AccountProfile
+from children.models import Attendance, Child, HealthRecord
+from staff_management.models import StaffMember
 
 
 @override_settings(
@@ -84,3 +88,117 @@ class ChatbotBridgeTests(TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 429)
         self.assertEqual(post.call_count, 1)
+
+    @patch("accounts.views.chatbot_views.requests.post")
+    def test_staff_risk_score_query_uses_local_records_not_gemini(self, post):
+        admin = get_user_model().objects.create_superuser(
+            username="risk-chat-admin",
+            email="risk-chat-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin)
+        today = timezone.localdate()
+        child = Child.objects.create(
+            child_id="CHAT-RISK-01",
+            full_name="Chat Risk Test Child",
+        )
+        HealthRecord.objects.create(child=child, last_checkup=today)
+        for days_ago in range(5):
+            Attendance.objects.create(
+                child=child,
+                date=today - timedelta(days=days_ago),
+                status="present",
+            )
+
+        response = self.post_message({
+            "message": f"What is the risk score for child {child.child_id}?",
+            "history": [],
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("0/100 review-priority points", response.json()["reply"])
+        self.assertIn("trained Random Forest", response.json()["reply"])
+        post.assert_not_called()
+
+    @patch("accounts.views.chatbot_views.requests.post")
+    def test_donor_cannot_use_chatbot_to_read_child_risk_scores(self, post):
+        donor = get_user_model().objects.create_user(
+            username="risk-chat-donor",
+            password="test-password",
+        )
+        AccountProfile.objects.create(user=donor, role=AccountProfile.ROLE_DONOR)
+        self.client.force_login(donor)
+
+        response = self.post_message({
+            "message": "Risk score for child PRIVATE01",
+            "history": [],
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("only available to administrators", response.json()["reply"])
+        self.assertNotIn("PRIVATE01", response.json()["reply"])
+        post.assert_not_called()
+
+    @patch("accounts.views.chatbot_views.requests.post")
+    def test_assigned_caretaker_can_query_locally_without_sending_data_to_ai(self, post):
+        caretaker_user = get_user_model().objects.create_user(
+            username="risk-chat-caretaker",
+            password="test-password",
+        )
+        AccountProfile.objects.create(
+            user=caretaker_user,
+            role=AccountProfile.ROLE_STAFF,
+        )
+        caretaker = StaffMember.objects.create(
+            user=caretaker_user,
+            staff_id="RISK-CARE-01",
+            position="Care Taker",
+            department="Child Care",
+        )
+        child = Child.objects.create(
+            child_id="CHAT-ASSIGNED-01",
+            full_name="Assigned Chat Risk Child",
+        )
+        child.caretakers.add(caretaker)
+        self.client.force_login(caretaker_user)
+
+        response = self.post_message({
+            "message": f"Risk score for child {child.child_id}",
+            "history": [],
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("No score is available", response.json()["reply"])
+        post.assert_not_called()
+
+    @patch("accounts.views.chatbot_views.requests.post")
+    def test_unassigned_caretaker_cannot_query_a_child_risk_assessment(self, post):
+        caretaker_user = get_user_model().objects.create_user(
+            username="unassigned-risk-caretaker",
+            password="test-password",
+        )
+        AccountProfile.objects.create(
+            user=caretaker_user,
+            role=AccountProfile.ROLE_STAFF,
+        )
+        StaffMember.objects.create(
+            user=caretaker_user,
+            staff_id="RISK-CARE-02",
+            position="Care Taker",
+            department="Child Care",
+        )
+        Child.objects.create(
+            child_id="CHAT-PRIVATE-02",
+            full_name="Private Chat Risk Child",
+        )
+        self.client.force_login(caretaker_user)
+
+        response = self.post_message({
+            "message": "Risk score for child CHAT-PRIVATE-02",
+            "history": [],
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("No authorized child record matches", response.json()["reply"])
+        self.assertNotIn("CHAT-PRIVATE-02", response.json()["reply"])
+        post.assert_not_called()

@@ -1,0 +1,178 @@
+{% extends "core/base.html" %}
+
+{% block title %}Wellbeing Risk Review - {{ child.child_id }}{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Child Wellbeing Review</div>
+    <h1 class="dashboard-title">{{ child.full_name }}</h1>
+    <p class="dashboard-subtitle">Child ID: {{ child.child_id }} · Health, education, attendance, and recent care signals</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if viewer_role == 'admin' %}
+    <a href="{{ risk_list_url }}" class="btn btn-outline-secondary">All children</a>
+    {% else %}
+    <a href="{% url 'child_health_timeline' child.pk %}" class="btn btn-outline-secondary">Health timeline</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="alert alert-warning" role="note">
+  <strong>Human-reviewed decision support only.</strong>
+  The score is a rule-based review-priority signal, not a medical diagnosis or probability of harm. It does not use a trained Random Forest because the project does not have enough staff-reviewed outcome labels. Missing records are not treated as evidence that a child is well. No care, sponsorship, or access decision is made automatically.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Review-priority score</div>
+        {% if assessment.can_score %}
+        <div class="display-6 fw-bold">{{ assessment.score }}<span class="fs-5 text-muted"> / 100</span></div>
+        <span class="badge {% if assessment.risk_level == 'high' %}bg-danger{% elif assessment.risk_level == 'moderate' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+          {{ assessment.risk_label }}
+        </span>
+        {% else %}
+        <div class="h4 mt-2">Not scored</div>
+        <span class="badge bg-secondary">{{ assessment.risk_label }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Evidence coverage</div>
+        <div class="h5 mt-2">{{ assessment.data_coverage }}</div>
+        {% if assessment.missing_domains %}
+        <div class="small text-muted">Missing recent records: {{ assessment.missing_domains|join:", " }}</div>
+        {% else %}
+        <div class="small text-muted">Health, education, and wellbeing domains have recent records.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small">Assessment method</div>
+        <div class="fw-semibold mt-2">{{ assessment.method }}</div>
+        <div class="small text-muted">Signals and thresholds are shown below for staff review.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if not assessment.can_score %}
+<div class="alert alert-secondary" role="status">
+  <strong>More recent records are needed before a score can be shown.</strong>
+  {% for domain in assessment.domains %}
+    {% if domain.data_note %}<div>{{ domain.data_note }}</div>{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  {% for domain in assessment.domains %}
+  <div class="col-lg-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0">{{ domain.label }}</h2>
+        {% if domain.available %}
+        <span class="badge bg-light text-dark border">{{ domain.record_count }} record(s)</span>
+        {% else %}
+        <span class="badge bg-secondary">No recent data</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% if domain.available %}
+        <div class="small text-muted mb-2">Review points: {{ domain.points }} / {{ domain.weight }}</div>
+        <ul class="mb-0 ps-3">
+          {% for signal in domain.signals %}<li class="mb-2">{{ signal }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="small text-muted mb-0">{{ domain.data_note }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if review_form %}
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white">
+    <h2 class="h5 mb-0">Staff review or override</h2>
+  </div>
+  <div class="card-body">
+    <p class="text-muted">Confirm the suggested level or choose a different level after reviewing the evidence. A reason is required for an override; the original score remains unchanged.</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in review_form %}
+      <div class="mb-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.name == 'override_reason' %}
+        <div class="form-text">Required only when changing the suggested level. Avoid adding unnecessary sensitive details.</div>
+        {% endif %}
+        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      {% for error in review_form.non_field_errors %}<div class="text-danger small mb-3">{{ error }}</div>{% endfor %}
+      <button class="btn btn-warning" type="submit">Save staff review</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm border-0">
+  <div class="card-header bg-white">
+    <h2 class="h5 mb-0">Recent staff reviews</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Suggested</th>
+          <th scope="col">Staff-reviewed</th>
+          <th scope="col">Reviewer</th>
+          <th scope="col">Reason / notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for review in recent_reviews %}
+        <tr>
+          <td>{{ review.created_at|date:"M d, Y H:i" }}</td>
+          <td>{{ review.get_suggested_level_display }} ({{ review.score }}/100)</td>
+          <td>{{ review.get_final_level_display }}</td>
+          <td>
+            {% if review.reviewer %}
+              {{ review.reviewer.get_full_name|default:review.reviewer.get_username }}
+            {% else %}
+              Staff account unavailable
+            {% endif %}
+          </td>
+          <td>
+            {% if review.override_reason %}<div><strong>Override:</strong> {{ review.override_reason }}</div>{% endif %}
+            {% if review.reviewer_notes %}<div>{{ review.reviewer_notes }}</div>{% endif %}
+            {% if not review.override_reason and not review.reviewer_notes %}<span class="text-muted">No additional notes</span>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-4">No staff reviews have been saved.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

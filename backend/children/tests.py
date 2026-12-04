@@ -60,7 +60,7 @@ class HealthPatternIntegrationTests(TestCase):
         self.assertContains(response, '38.4 °C')
 
     @override_settings(AI_SERVICE_URL='http://ai.test', AI_SERVICE_API_KEY='test-key')
-    @patch('children.views.health_views.requests.post')
+    @patch('children.health_analysis.requests.post')
     def test_analysis_sends_saved_health_data_and_shows_alerts(self, post):
         post.return_value.json.return_value = {
             'analyzed_records': 1,
@@ -97,17 +97,17 @@ class HealthPatternIntegrationTests(TestCase):
         })
 
     @override_settings(AI_SERVICE_API_KEY='test-key')
-    @patch('children.views.health_views.requests.post', side_effect=requests.ConnectionError)
+    @patch('children.health_analysis.requests.post', side_effect=requests.ConnectionError)
     def test_service_unavailable_is_reported_to_staff(self, post):
         response = self.client.post(
             reverse('health_pattern_analyze', args=[self.child.pk]),
             follow=True,
         )
 
-        self.assertContains(response, 'Could not reach the AI service.')
+        self.assertContains(response, 'The AI service could not analyze the saved health records.')
 
     @override_settings(AI_SERVICE_API_KEY='')
-    @patch('children.views.health_views.requests.post')
+    @patch('children.health_analysis.requests.post')
     def test_missing_ai_service_key_is_reported_without_request(self, post):
         response = self.client.post(
             reverse('health_pattern_analyze', args=[self.child.pk]),

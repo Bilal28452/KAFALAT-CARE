@@ -44,16 +44,16 @@
 
   <div class="col-md-9">
     {% if selected_child %}
-      <!-- AI Risk Score Card -->
+      <!-- Rule-based meal risk indicator -->
       <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white border-bottom">
-          <h5 class="mb-0"><i class="bi bi-robot me-2"></i>AI Health Risk Analysis</h5>
+          <h5 class="mb-0"><i class="bi bi-activity me-2"></i>Rule-Based Meal Risk Indicator</h5>
         </div>
         <div class="card-body">
           <div class="row align-items-center">
             <div class="col-md-4 text-center">
               <div class="display-1 fw-bold text-{{ risk_color }}">{{ risk_score }}%</div>
-              <p class="mb-0">Risk Score</p>
+              <p class="mb-0">Meal Risk Indicator</p>
               <span class="badge bg-{{ risk_color }} mt-2">Risk Level: {{ risk_level }}</span>
             </div>
             <div class="col-md-8">
@@ -67,6 +67,7 @@
               </ul>
             </div>
           </div>
+          <p class="small text-muted mb-0 mt-3">Based on saved meal and allergy records. This indicator is not an AI prediction or a medical diagnosis; staff should review concerns with a qualified health professional.</p>
         </div>
       </div>
 

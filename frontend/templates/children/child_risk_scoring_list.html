@@ -1,0 +1,70 @@
+{% extends "core/base.html" %}
+
+{% block title %}Child Risk Scoring - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">AI &amp; Monitoring</div>
+    <h1 class="dashboard-title">Child Wellbeing Risk Scoring</h1>
+    <p class="dashboard-subtitle">Choose a child to review recent health, education, attendance, and care records.</p>
+  </div>
+  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary">Back to AI &amp; Monitoring Tools</a>
+</section>
+
+<div class="alert alert-info" role="note">
+  This is an explainable rule-based review aid, not a trained Random Forest, diagnosis, or probability. Children with insufficient recent records receive no score.
+</div>
+
+<div class="card shadow-sm border-0">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end mb-3">
+      <div class="col-md-6">
+        <label class="form-label" for="child-search">Search by child ID or name</label>
+        <input class="form-control" id="child-search" name="search" value="{{ search }}" maxlength="100">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-outline-primary" type="submit">Search</button>
+      </div>
+      {% if search %}
+      <div class="col-auto">
+        <a class="btn btn-outline-secondary" href="{% url 'child_risk_scoring_list' %}">Clear</a>
+      </div>
+      {% endif %}
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Child ID</th>
+            <th scope="col">Child</th>
+            <th scope="col" class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for child in children %}
+          <tr>
+            <td>{{ child.child_id }}</td>
+            <td>{{ child.full_name }}</td>
+            <td class="text-end">
+              <a class="btn btn-sm btn-outline-warning" href="{% url 'child_risk_assessment' child.pk %}">Review records</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="text-center text-muted py-4">No children match this search.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

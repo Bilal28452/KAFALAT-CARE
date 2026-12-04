@@ -128,7 +128,7 @@ def dashboard_context(request, active_section=None, load_management_section=True
             {'label': 'Match Sponsor', 'icon': 'bi bi-heart-fill', 'url': reverse('sponsorship_create')},
             {'label': 'Record Donation', 'icon': 'bi bi-gift', 'url': reverse('donation_create')},
             {'label': 'Generate Reports', 'icon': 'bi bi-file-earmark-bar-graph', 'url': '?section=reports'},
-            {'label': 'AI Risk Detection', 'icon': 'bi bi-shield-check', 'url': '?section=ai'},
+            {'label': 'AI & Monitoring Tools', 'icon': 'bi bi-shield-check', 'url': '?section=ai'},
         ],
         'reports': [
             {
@@ -139,14 +139,11 @@ def dashboard_context(request, active_section=None, load_management_section=True
             for report in REPORT_DEFINITIONS
         ],
         'ai_tools': [
-            {'label': 'Child Risk Detection', 'icon': 'bi bi-shield-check', 'url': '#'},
+            {'label': 'Child Risk Scoring', 'icon': 'bi bi-shield-exclamation', 'url': reverse('child_risk_scoring_list')},
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
             {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': '?section=health'},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
-            {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': '?section=donations'},
-            {'label': 'Smart Document Search', 'icon': 'bi bi-search', 'url': '?section=overview'},
-            {'label': 'Automated Report Generator', 'icon': 'bi bi-file-earmark-text', 'url': '?section=reports'},
-            {'label': 'Sentiment Analysis', 'icon': 'bi bi-chat-dots', 'url': '#'},
+            {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': reverse('donation_forecast')},
         ],
     }
 

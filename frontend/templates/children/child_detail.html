@@ -18,6 +18,9 @@
       <a href="{% url 'child_health_timeline' child.pk %}" class="btn btn-outline-info">
         <i class="bi bi-clock-history"></i> View Health Timeline
       </a>
+      <a href="{% url 'child_risk_assessment' child.pk %}" class="btn btn-outline-warning">
+        <i class="bi bi-shield-exclamation"></i> Review Wellbeing Score
+      </a>
       <a href="{% url 'child_update' child.pk %}" class="btn btn-outline-primary">
         <i class="bi bi-pencil-square"></i> Edit Child
       </a>

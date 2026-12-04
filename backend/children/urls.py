@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     # Child URLs
+    path('risk-scoring/', views.child_risk_scoring_list, name='child_risk_scoring_list'),
     path('', views.child_list, name='child_list'),
     path('add/', views.child_create, name='child_create'),
     path('<int:pk>/', views.child_detail, name='child_detail'),
@@ -10,6 +11,7 @@ urlpatterns = [
     path('<int:pk>/delete/', views.child_delete, name='child_delete'),
     path('<int:pk>/health-timeline/', views.child_health_timeline, name='child_health_timeline'),
     path('<int:pk>/health-pattern/analyze/', views.analyze_child_health_patterns, name='health_pattern_analyze'),
+    path('<int:pk>/risk-assessment/', views.child_risk_assessment, name='child_risk_assessment'),
     
     # Health Record URLs
     path('health/add/', views.health_record_create, name='health_record_create'),
