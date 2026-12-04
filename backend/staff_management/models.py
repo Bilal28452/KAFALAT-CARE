@@ -277,6 +277,8 @@ class SalaryRecord(models.Model):
         advances = Decimal(str(self.advances)) if self.advances else Decimal('0')
 
         self.net_salary = base + bonus + overtime - deductions - advances
+        if self.pk is None and self.amount_paid is None:
+            self.amount_paid = Decimal('0.00')
         if self.amount_paid is not None:
             paid = Decimal(str(self.amount_paid))
             if paid <= 0:

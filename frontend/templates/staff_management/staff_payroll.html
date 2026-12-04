@@ -25,7 +25,7 @@
   <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-info"><i class="bi bi-calendar2-check"></i></div><div class="stat-label">Latest period</div><div class="stat-value fs-5">{% if latest_salary %}{{ latest_salary.month|stringformat:"02d" }}/{{ latest_salary.year }}{% else %}—{% endif %}</div></div></article></div>
 </div>
 
-<div class="alert alert-info" role="note"><i class="bi bi-info-circle me-2"></i>“Paid” means an administrator recorded a disbursement in KafalatCare. This page does not check your bank or wallet directly. Contact administration if a recorded payment has not arrived.</div>
+<div class="alert alert-info" role="note"><i class="bi bi-info-circle me-2"></i>“Paid” means an administrator confirmed that the salary was transferred outside KafalatCare. This page does not send money or check your bank or wallet directly. Contact administration if a recorded payment has not arrived.</div>
 {% if unconfirmed_payment_count %}<div class="alert alert-warning">Some older partial-payment records do not include the amount transferred, so their remaining balance cannot be calculated.</div>{% endif %}
 
 <section class="dashboard-card border-0">
@@ -62,7 +62,7 @@
 
 {% else %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
-  <div><div class="dashboard-kicker">Staff Management</div><h1 class="dashboard-title">Salary & Payroll</h1><p class="dashboard-subtitle">Prepare salary statements and record staff payments.</p></div>
+  <div><div class="dashboard-kicker">Staff Management</div><h1 class="dashboard-title">Salary & Payroll</h1><p class="dashboard-subtitle">Prepare monthly salaries, then mark each one paid after you transfer it.</p></div>
   <a href="{% url 'staff_payroll_create' %}" class="btn btn-success"><i class="bi bi-plus-circle me-1"></i>Record salary</a>
 </section>
 
@@ -80,7 +80,7 @@
   <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-cash-stack"></i> Salary records</h2></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Staff</th><th>Period</th><th>Net salary</th><th>Amount paid</th><th>Payment date</th><th>Method / reference</th><th>Status</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Staff</th><th>Period</th><th>Net salary</th><th>Amount paid</th><th>Payment date</th><th>Method / reference</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>
         {% for salary in salaries %}
         <tr>
@@ -91,7 +91,17 @@
           <td>{{ salary.payment_date|date:"M d, Y"|default:"—" }}</td>
           <td>{{ salary.get_payment_method_display|default:"—" }}{% if salary.payment_reference %}<div class="small text-muted">{{ salary.payment_reference }}</div>{% endif %}</td>
           <td>{% if salary.payment_status == 'paid' %}<span class="badge bg-success">Paid</span>{% elif salary.payment_status == 'partial' %}<span class="badge bg-warning text-dark">Partially paid</span>{% else %}<span class="badge bg-secondary">Pending</span>{% endif %}</td>
-          <td><a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-outline-success">Edit</a></td>
+          <td class="text-nowrap">
+            {% if salary.payment_status == 'paid' %}
+            <span class="badge bg-success">Paid — locked</span>
+            {% elif salary.net_salary > 0 %}
+            <a href="{% url 'staff_payroll_mark_paid' salary.pk %}" class="btn btn-sm btn-success mb-1">Mark paid</a>
+            <a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-outline-secondary mb-1">Edit</a>
+            {% else %}
+            <span class="small text-muted">Set a net salary above zero first.</span>
+            <a href="{% url 'staff_payroll_edit' salary.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
+            {% endif %}
+          </td>
         </tr>
         {% empty %}
         <tr><td colspan="8" class="text-center text-muted py-5">No salary records match these filters.</td></tr>

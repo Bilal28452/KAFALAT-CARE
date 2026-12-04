@@ -6,7 +6,11 @@
 
 {% block content %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
-  <div><div class="dashboard-kicker">Staff Management</div><h1 class="dashboard-title">{% if salary %}Edit Salary Record{% else %}Record Staff Salary{% endif %}</h1><p class="dashboard-subtitle">Record the salary calculation and any amount actually sent to the staff member.</p></div>
+  <div>
+    <div class="dashboard-kicker">Staff Management / Payroll</div>
+    <h1 class="dashboard-title">{% if salary %}Edit Salary Record{% else %}Record Staff Salary{% endif %}</h1>
+    <p class="dashboard-subtitle">Prepare the staff member’s salary for this month. Optional additions and deductions start at zero.</p>
+  </div>
   <a href="{% url 'staff_payroll' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Payroll</a>
 </section>
 
@@ -16,28 +20,112 @@
       <form method="post" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert-danger">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
-        <div class="row">
+        <section class="mb-4" aria-labelledby="salary-calculation-heading">
+          <h2 id="salary-calculation-heading" class="h5 mb-1">1. Calculate this period’s salary</h2>
+          <p class="text-muted small mb-3">Choose the staff member and pay period. The net salary is calculated automatically.</p>
+          <div class="row">
           {% for field in form %}
-          <div class="{% if field.name == 'notes' or field.name == 'payment_reference' %}col-12{% else %}col-md-6{% endif %} mb-3">
+          {% if field.name == 'staff' or field.name == 'month' or field.name == 'year' or field.name == 'base_salary' or field.name == 'attendance_bonus' or field.name == 'overtime_pay' or field.name == 'deductions' or field.name == 'advances' or field.name == 'notes' %}
+          <div class="{% if field.name == 'notes' %}col-12{% else %}col-md-6{% endif %} mb-3">
             <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
             {{ field }}
             {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-            {% if field.name == 'amount_paid' %}<div class="form-text">Enter only the amount transferred so far. The system derives Pending, Partially paid, or Paid from this amount.</div>{% endif %}
             {% if field.errors %}<div class="invalid-feedback d-block">{% for error in field.errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
           </div>
+          {% endif %}
           {% endfor %}
+          </div>
+          <div class="rounded-3 border bg-light p-3" aria-live="polite">
+            <div class="d-flex justify-content-between small mb-2">
+              <span>Base + bonus + overtime</span>
+              <span>PKR <span id="salary-additions">0.00</span></span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+              <span>Deductions + advances</span>
+              <span>PKR <span id="salary-subtractions">0.00</span></span>
+            </div>
+            <hr class="my-2">
+            <div class="d-flex justify-content-between fw-semibold">
+              <span>Estimated net salary</span>
+              <span>PKR <span id="salary-net-total">0.00</span></span>
+            </div>
+            <div class="form-text mt-2">The saved server-side calculation is authoritative; this preview updates as you edit the amounts.</div>
+          </div>
+        </section>
+
+        <div class="alert alert-info">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          Saving creates a pending salary record. After you transfer the salary outside KafalatCare, use <strong>Mark paid</strong> on the payroll list. That action records the payment; it does not send money.
         </div>
-        <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>KafalatCare records the payment information entered here. It does not verify bank or mobile-wallet deposits automatically.</div>
         <div class="d-flex gap-2"><button class="btn btn-success" type="submit">Save salary record</button><a class="btn btn-outline-secondary" href="{% url 'staff_payroll' %}">Cancel</a></div>
       </form>
     </div></section>
   </div>
   <div class="col-lg-4">
     <aside class="card bg-light border-0 shadow-sm"><div class="card-body">
-      <h2 class="h6 mb-3"><i class="bi bi-calculator text-primary me-2"></i>Salary calculation</h2>
-      <p class="small text-muted">Net salary is calculated as base salary + attendance bonus + overtime − deductions − advances.</p>
-      <p class="small text-muted mb-0">When money is sent, enter the amount, date, payment method, and any bank or wallet reference. Staff can then see the recorded payment in their private salary history.</p>
+      <h2 class="h6 mb-3"><i class="bi bi-calculator text-primary me-2"></i>How this page works</h2>
+      <ol class="small text-muted ps-3 mb-0">
+        <li class="mb-2">Select a staff member and salary month.</li>
+        <li class="mb-2">The selected staff member’s configured base salary is filled in. Add any bonus, overtime, deductions, or advance as needed.</li>
+        <li class="mb-2">Check the net salary preview.</li>
+        <li>Create the pending record. After you transfer the salary, confirm it as paid from the payroll list.</li>
+      </ol>
     </div></aside>
   </div>
 </div>
+
+{{ staff_salary_by_id|json_script:"staff-salary-by-id" }}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const staffSelect = document.getElementById('id_staff');
+    const baseSalaryInput = document.getElementById('id_base_salary');
+    const staffSalaryById = JSON.parse(document.getElementById('staff-salary-by-id').textContent);
+    const amountIds = [
+      'id_base_salary',
+      'id_attendance_bonus',
+      'id_overtime_pay',
+      'id_deductions',
+      'id_advances',
+    ];
+    const amountInputs = amountIds.map(function (id) {
+      return document.getElementById(id);
+    });
+    const additions = document.getElementById('salary-additions');
+    const subtractions = document.getElementById('salary-subtractions');
+    const netTotal = document.getElementById('salary-net-total');
+    const formatAmount = function (amount) {
+      return amount.toLocaleString('en-PK', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    };
+    const updatePreview = function () {
+      const amounts = amountInputs.map(function (input) {
+        const value = input ? Number(input.value) : 0;
+        return Number.isFinite(value) ? value : 0;
+      });
+      const added = amounts[0] + amounts[1] + amounts[2];
+      const subtracted = amounts[3] + amounts[4];
+      additions.textContent = formatAmount(added);
+      subtractions.textContent = formatAmount(subtracted);
+      netTotal.textContent = formatAmount(added - subtracted);
+    };
+
+    amountInputs.forEach(function (input) {
+      if (input) {
+        input.addEventListener('input', updatePreview);
+      }
+    });
+    if (staffSelect && baseSalaryInput) {
+      staffSelect.addEventListener('change', function () {
+        const configuredSalary = staffSalaryById[staffSelect.value];
+        if (configuredSalary !== undefined) {
+          baseSalaryInput.value = configuredSalary;
+          baseSalaryInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+    updatePreview();
+  });
+</script>
 {% endblock %}

@@ -8,7 +8,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.db.models import Count, Q
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import AccountProfile
 from payments.models import Payment
@@ -947,6 +948,7 @@ def notification_list(request):
     page_obj = Paginator(notifications, 30).get_page(request.GET.get('page'))
     context = _communication_page_context(request, 'Notifications')
     context['page_obj'] = page_obj
+    context['unread_notification_count'] = notifications.filter(read_at__isnull=True).count()
     if profile and profile.role == AccountProfile.ROLE_CHILD:
         from accounts.views.child_portal_views import child_notification_portal_url, child_portal_nav_items
         from children.models import Child
@@ -965,6 +967,39 @@ def notification_list(request):
         for notification in page_obj.object_list:
             notification.child_portal_url = child_notification_portal_url(notification)
     return render(request, 'sponsorships/notification_list.html', context)
+
+
+@login_required(login_url='login')
+@require_GET
+def notification_open(request, pk):
+    notification = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    Notification.objects.filter(pk=notification.pk, read_at__isnull=True).update(read_at=timezone.now())
+
+    profile = getattr(request.user, 'account_profile', None)
+    if profile and profile.role == AccountProfile.ROLE_CHILD:
+        from accounts.views.child_portal_views import child_notification_portal_url
+
+        target_url = child_notification_portal_url(notification)
+    else:
+        target_url = notification.url
+
+    if target_url and url_has_allowed_host_and_scheme(
+        target_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(target_url)
+    return redirect('notification_list')
+
+
+@login_required(login_url='login')
+@require_POST
+def notification_mark_all_read(request):
+    Notification.objects.filter(recipient=request.user, read_at__isnull=True).update(
+        read_at=timezone.now(),
+    )
+    messages.success(request, 'All notifications marked as read.')
+    return redirect('notification_list')
 
 
 @login_required(login_url='login')

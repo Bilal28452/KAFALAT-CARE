@@ -478,6 +478,48 @@ body.app-shell {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Shared card surface and horizontal scrolling for tables across modules. */
+.app-shell .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  background: var(--kc-surface);
+  border: 1px solid var(--kc-border);
+  border-radius: var(--kc-radius);
+  box-shadow: var(--kc-shadow);
+  margin-bottom: 1rem;
+  scrollbar-color: var(--kc-emerald) var(--kc-muted-surface);
+  scrollbar-width: thin;
+}
+
+/* Tables inside an existing card use that card's white surface and edge. */
+.app-shell .dashboard-card .table-responsive,
+.app-shell .card .table-responsive {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: 0;
+}
+
+.app-shell .table-responsive > .table {
+  margin-bottom: 0;
+}
+
+.app-shell .table thead th {
+  background-color: var(--kc-muted-surface);
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .app-shell .table-responsive > .table {
+    min-width: 640px;
+  }
+}
+
 /* ========== BADGES ========== */
 .badge-soft-success {
   background: rgba(16, 185, 129, 0.12);

@@ -3,7 +3,8 @@ from calendar import month_name
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Sum
+from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -13,7 +14,7 @@ from accounts.views.auth_views import is_admin_user
 from sponsorships.notifications import notify_users
 
 from ..access import get_active_staff_member
-from ..forms import SalaryRecordForm
+from ..forms import SalaryPaymentConfirmationForm, SalaryRecordForm
 from ..models import SalaryRecord, StaffMember
 from .staff_portal import staff_workspace_context
 
@@ -39,7 +40,7 @@ def _notify_salary_record(salary, title):
         f'Net salary: PKR {salary.net_salary:,.2f}. '
         f'Status: {salary.get_payment_status_display()}.'
     )
-    if salary.amount_paid is not None:
+    if salary.amount_paid is not None and salary.amount_paid > 0:
         body += f' Amount recorded as paid: PKR {salary.amount_paid:,.2f}.'
     if salary.payment_date:
         body += f' Payment date: {salary.payment_date:%b %d, %Y}.'
@@ -48,13 +49,22 @@ def _notify_salary_record(salary, title):
     notify_users([salary.staff.user], title, body, reverse('staff_payroll'))
 
 
+def _salary_amount_due(salary):
+    remaining = salary.remaining_balance
+    return remaining if remaining is not None else salary.net_salary
+
+
 def _salary_form_context(request, form, salary=None):
     context = _admin_payroll_context(request)
     context.update({
         'form': form,
         'salary': salary,
         'action': 'Edit' if salary else 'Create',
-        'page_title': 'Edit Salary Record' if salary else 'Record Staff Salary',
+        'page_title': 'Salary & Payroll',
+        'staff_salary_by_id': {
+            str(staff_id): str(amount)
+            for staff_id, amount in form.fields['staff'].queryset.values_list('pk', 'salary')
+        },
     })
     return context
 
@@ -179,7 +189,6 @@ def staff_payroll_create(request):
         'month': today.month,
         'year': today.year,
         'base_salary': '0.00',
-        'amount_paid': '0.00',
     }
     staff_id = request.GET.get('staff')
     if staff_id and staff_id.isdigit():
@@ -222,13 +231,10 @@ def staff_payroll_edit(request, pk):
         return redirect('index')
 
     salary = get_object_or_404(SalaryRecord.objects.select_related('staff__user'), pk=pk)
-    old_payment_details = (
-        salary.payment_status,
-        salary.amount_paid,
-        salary.payment_date,
-        salary.payment_method,
-        salary.payment_reference,
-    )
+    if salary.payment_status == 'paid':
+        messages.info(request, 'This salary is already paid and cannot be edited.')
+        return redirect('staff_payroll')
+
     form = SalaryRecordForm(request.POST or None, instance=salary)
     if request.method == 'POST' and form.is_valid():
         salary = form.save()
@@ -237,17 +243,8 @@ def staff_payroll_edit(request, pk):
             'UPDATE',
             'Staff Payroll',
             record_id=str(salary.pk),
-            details=f'Updated salary/payment details for {salary.staff.staff_id} for {salary.month:02d}/{salary.year}.',
+            details=f'Updated salary details for {salary.staff.staff_id} for {salary.month:02d}/{salary.year}.',
         )
-        new_payment_details = (
-            salary.payment_status,
-            salary.amount_paid,
-            salary.payment_date,
-            salary.payment_method,
-            salary.payment_reference,
-        )
-        if new_payment_details != old_payment_details:
-            _notify_salary_record(salary, 'Salary payment status updated')
         messages.success(request, 'Salary record updated.')
         return redirect('staff_payroll')
 
@@ -256,3 +253,82 @@ def staff_payroll_edit(request, pk):
         'staff_management/staff_payroll_form.html',
         _salary_form_context(request, form, salary),
     )
+
+
+@login_required(login_url='admin_login')
+def staff_payroll_mark_paid(request, pk):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Only administrators can confirm salary payments.')
+        return redirect('index')
+
+    salary = get_object_or_404(
+        SalaryRecord.objects.select_related('staff__user'),
+        pk=pk,
+    )
+    if salary.payment_status == 'paid':
+        messages.info(request, 'Salary for this month is already paid.')
+        return redirect('staff_payroll')
+    if salary.net_salary <= 0:
+        messages.error(request, 'A salary with a zero net amount cannot be marked paid.')
+        return redirect('staff_payroll')
+
+    form = SalaryPaymentConfirmationForm(
+        request.POST or None,
+        initial={'expected_amount': _salary_amount_due(salary)},
+    )
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            salary = SalaryRecord.objects.select_for_update().get(pk=pk)
+            if salary.payment_status == 'paid':
+                messages.info(request, 'Salary for this month is already paid.')
+                return redirect('staff_payroll')
+            if salary.net_salary <= 0:
+                messages.error(request, 'A salary with a zero net amount cannot be marked paid.')
+                return redirect('staff_payroll')
+
+            remaining_amount = _salary_amount_due(salary)
+            if form.cleaned_data['expected_amount'] != remaining_amount:
+                messages.warning(request, 'This salary amount changed. Review the updated amount before confirming it as paid.')
+                return redirect('staff_payroll_mark_paid', pk=pk)
+            salary.amount_paid = salary.net_salary
+            salary.payment_date = form.cleaned_data['payment_date']
+            salary.payment_method = form.cleaned_data['payment_method']
+            salary.payment_reference = form.cleaned_data['payment_reference']
+            salary.payment_status = 'paid'
+            salary.save(update_fields=[
+                'amount_paid',
+                'payment_date',
+                'payment_method',
+                'payment_reference',
+                'payment_status',
+                'net_salary',
+                'updated_at',
+            ])
+
+        record_audit_log(
+            request,
+            'UPDATE',
+            'Staff Payroll',
+            record_id=str(salary.pk),
+            details=(
+                f'Confirmed salary transfer of PKR {remaining_amount:,.2f}; '
+                f'total paid is PKR {salary.net_salary:,.2f} '
+                f'for {salary.staff.staff_id} for {salary.month:02d}/{salary.year} '
+                f'by {salary.get_payment_method_display()}.'
+            ),
+        )
+        _notify_salary_record(salary, 'Salary marked as paid')
+        messages.success(
+            request,
+            f'Salary for {salary.staff.staff_id} ({salary.month:02d}/{salary.year}) marked paid.',
+        )
+        return redirect('staff_payroll')
+
+    context = _admin_payroll_context(request)
+    context.update({
+        'salary': salary,
+        'form': form,
+        'remaining_amount': _salary_amount_due(salary),
+        'page_title': 'Confirm salary payment',
+    })
+    return render(request, 'staff_management/staff_payroll_mark_paid.html', context)

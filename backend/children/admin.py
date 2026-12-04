@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 
+from .forms import EducationRecordForm, add_unavailable_staff_assignment_errors
 from .models import Child, EducationRecord, HealthRecord, Course, EducationResult, EDUCATION_LEVEL_CHOICES
 
 
@@ -24,6 +25,33 @@ class ChildAdminForm(forms.ModelForm):
                 (current, f'{current} (existing value)'),
             ]
 
+    def clean(self):
+        cleaned_data = super().clean()
+        primary_doctor = cleaned_data.get('primary_doctor')
+        add_unavailable_staff_assignment_errors(
+            self,
+            'primary_doctor',
+            [primary_doctor] if primary_doctor else [],
+            {self.instance.primary_doctor_id} if self.instance.pk and self.instance.primary_doctor_id else set(),
+        )
+        for field_name in ('doctors', 'caretakers'):
+            existing_ids = (
+                set(getattr(self.instance, field_name).values_list('pk', flat=True))
+                if self.instance.pk else set()
+            )
+            add_unavailable_staff_assignment_errors(
+                self,
+                field_name,
+                cleaned_data.get(field_name) or [],
+                existing_ids,
+            )
+        return cleaned_data
+
+
+class EducationRecordAdminForm(EducationRecordForm):
+    class Meta(EducationRecordForm.Meta):
+        fields = '__all__'
+
 
 @admin.register(Child)
 class ChildAdmin(admin.ModelAdmin):
@@ -43,6 +71,7 @@ class HealthRecordAdmin(admin.ModelAdmin):
 
 @admin.register(EducationRecord)
 class EducationRecordAdmin(admin.ModelAdmin):
+    form = EducationRecordAdminForm
     list_display = ('child', 'grade_level', 'roll_number', 'get_class_teacher', 'academic_year', 'admission_date_to_school')
     list_filter = ('grade_level', 'academic_year')
     search_fields = ('child__full_name', 'roll_number')

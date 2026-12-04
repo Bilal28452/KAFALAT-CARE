@@ -17,7 +17,7 @@
     <h1 class="dashboard-title">{{ action }} Sponsorship</h1>
     <p class="dashboard-subtitle">Manage child sponsorship relationships</p>
   </div>
-  <a href="{% url 'dashboard' %}?section=sponsorships" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+  <a href="{% url 'sponsorship_list' %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
     <i class="bi bi-arrow-left"></i> Back to Sponsorships
   </a>
 </section>
@@ -173,7 +173,7 @@
             {% if next %}
               <a href="{{ next }}" class="btn btn-outline-secondary">Cancel</a>
             {% else %}
-              <a href="{% url 'dashboard' %}?section=sponsorships" class="btn btn-outline-secondary">Cancel</a>
+              <a href="{% url 'sponsorship_list' %}" class="btn btn-outline-secondary">Cancel</a>
             {% endif %}
           </div>
         </form>

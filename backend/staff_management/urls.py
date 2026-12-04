@@ -57,6 +57,7 @@ urlpatterns = [
     # Payroll
     path('payroll/', payroll_views.staff_payroll, name='staff_payroll'),
     path('payroll/create/', payroll_views.staff_payroll_create, name='staff_payroll_create'),
+    path('payroll/<int:pk>/mark-paid/', payroll_views.staff_payroll_mark_paid, name='staff_payroll_mark_paid'),
     path('payroll/<int:pk>/edit/', payroll_views.staff_payroll_edit, name='staff_payroll_edit'),
     
     # Leave Requests

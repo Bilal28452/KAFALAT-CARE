@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
 from decimal import Decimal
+from calendar import month_name
 
 from children.models import Attendance, Child, Course, EducationResult
 from meals.models import MealRecord
@@ -284,30 +285,53 @@ class LeaveRequestDecisionForm(forms.Form):
 
 
 class SalaryRecordForm(forms.ModelForm):
+    month = forms.TypedChoiceField(
+        choices=[('', 'Select a month')] + [
+            (month, month_name[month]) for month in range(1, 13)
+        ],
+        coerce=int,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        label='Salary month',
+    )
+
     class Meta:
         model = SalaryRecord
         fields = [
             'staff', 'month', 'year', 'base_salary', 'attendance_bonus',
-            'overtime_pay', 'deductions', 'advances', 'amount_paid',
-            'payment_date', 'payment_method', 'payment_reference', 'notes',
+            'overtime_pay', 'deductions', 'advances', 'notes',
         ]
         widgets = {
             'staff': forms.Select(attrs={'class': 'form-select'}),
-            'month': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 12}),
             'year': forms.NumberInput(attrs={'class': 'form-control', 'min': 2000, 'max': 2100}),
-            'base_salary': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'base_salary': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': 0,
+                'step': '0.01',
+                'readonly': 'readonly',
+            }),
             'attendance_bonus': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
             'overtime_pay': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
             'deductions': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
             'advances': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
-            'amount_paid': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
-            'payment_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'payment_method': forms.Select(attrs={'class': 'form-select'}),
-            'payment_reference': forms.TextInput(attrs={
-                'class': 'form-control',
-                'placeholder': 'Bank or wallet transaction reference, if available',
-            }),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+        }
+        labels = {
+            'staff': 'Staff member',
+            'year': 'Salary year',
+            'base_salary': 'Base salary (PKR)',
+            'attendance_bonus': 'Attendance bonus (PKR)',
+            'overtime_pay': 'Overtime pay (PKR)',
+            'deductions': 'Deductions (PKR)',
+            'advances': 'Previous advances (PKR)',
+            'notes': 'Payroll notes',
+        }
+        help_texts = {
+            'base_salary': 'Uses the staff member’s predefined salary. Update the staff profile to change it.',
+            'attendance_bonus': 'Add any attendance-related bonus for this period.',
+            'overtime_pay': 'Add approved overtime for this period.',
+            'deductions': 'Enter approved deductions for this period.',
+            'advances': 'Subtract any salary advance already given for this period.',
+            'notes': 'Internal payroll notes. Do not enter bank credentials or passwords.',
         }
 
     def __init__(self, *args, **kwargs):
@@ -326,7 +350,13 @@ class SalaryRecordForm(forms.ModelForm):
             )
         self.fields['staff'].queryset = staff_choices.select_related('user').order_by('staff_id')
         self.fields['staff'].empty_label = 'Select an active staff account'
-        self.fields['amount_paid'].required = False
+        if self.instance.pk:
+            self.fields['staff'].disabled = True
+            if self.instance.payment_status != 'paid' and self.instance.staff_id:
+                self.initial['base_salary'] = self.instance.staff.salary
+        for field_name in ('attendance_bonus', 'overtime_pay', 'deductions', 'advances'):
+            self.fields[field_name].required = False
+            self.fields[field_name].initial = Decimal('0.00')
 
     def clean(self):
         cleaned_data = super().clean()
@@ -338,11 +368,13 @@ class SalaryRecordForm(forms.ModelForm):
         overtime = cleaned_data.get('overtime_pay') or Decimal('0.00')
         deductions = cleaned_data.get('deductions') or Decimal('0.00')
         advances = cleaned_data.get('advances') or Decimal('0.00')
-        amount_paid = cleaned_data.get('amount_paid')
-        payment_date = cleaned_data.get('payment_date')
-        payment_method = cleaned_data.get('payment_method')
-        payment_reference = (cleaned_data.get('payment_reference') or '').strip()
-        cleaned_data['payment_reference'] = payment_reference
+        if staff and (not self.instance.pk or self.instance.payment_status != 'paid'):
+            base_salary = staff.salary
+            cleaned_data['base_salary'] = base_salary
+        cleaned_data['attendance_bonus'] = bonus
+        cleaned_data['overtime_pay'] = overtime
+        cleaned_data['deductions'] = deductions
+        cleaned_data['advances'] = advances
 
         if month is not None and not 1 <= month <= 12:
             self.add_error('month', 'Choose a month from 1 to 12.')
@@ -356,34 +388,66 @@ class SalaryRecordForm(forms.ModelForm):
             net_salary = base_salary + bonus + overtime - deductions - advances
             if net_salary < 0:
                 self.add_error('deductions', 'The calculated net salary cannot be negative.')
-        if amount_paid is None and not self.instance.pk:
-            amount_paid = Decimal('0.00')
-            cleaned_data['amount_paid'] = amount_paid
-        if amount_paid is not None:
-            if amount_paid < 0:
-                self.add_error('amount_paid', 'The amount paid cannot be negative.')
-            if net_salary is not None and amount_paid > net_salary:
-                self.add_error('amount_paid', 'The amount paid cannot exceed the net salary.')
-            if amount_paid > 0 and not payment_date:
-                self.add_error('payment_date', 'Enter the date the payment was sent.')
-            if payment_date and payment_date > timezone.localdate():
-                self.add_error('payment_date', 'A payment date cannot be in the future.')
-            if amount_paid > 0 and not payment_method:
-                self.add_error('payment_method', 'Select how the payment was sent.')
-            if amount_paid > 0 and payment_method in {'bank_transfer', 'mobile_wallet', 'cheque'} and not payment_reference:
-                self.add_error('payment_reference', 'Add the transaction or cheque reference for this payment method.')
-            if amount_paid == 0:
-                cleaned_data['payment_date'] = None
-                cleaned_data['payment_method'] = ''
-                cleaned_data['payment_reference'] = ''
+            if (
+                self.instance.pk
+                and self.instance.payment_status != 'paid'
+                and self.instance.amount_paid is not None
+                and self.instance.amount_paid > 0
+                and self.instance.amount_paid >= net_salary
+            ):
+                self.add_error(
+                    None,
+                    'The revised net salary is at or below the amount already paid. Review this salary before saving.',
+                )
 
-        if staff and month and year and SalaryRecord.objects.filter(
-            staff=staff,
-            month=month,
-            year=year,
-        ).exclude(pk=self.instance.pk).exists():
-            self.add_error(None, 'A salary record already exists for this staff member and period.')
+        existing_salary = None
+        if staff and month and year:
+            existing_salary = SalaryRecord.objects.filter(
+                staff=staff,
+                month=month,
+                year=year,
+            ).exclude(pk=self.instance.pk).first()
+        if existing_salary:
+            if existing_salary.payment_status == 'paid':
+                self.add_error(None, 'Salary for this month is already paid.')
+            else:
+                self.add_error(None, 'A salary record already exists for this staff member and period.')
         return cleaned_data
+
+
+class SalaryPaymentConfirmationForm(forms.Form):
+    expected_amount = forms.DecimalField(
+        min_value=Decimal('0.00'),
+        widget=forms.HiddenInput,
+    )
+    payment_date = forms.DateField(
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        label='Date salary was transferred',
+    )
+    payment_method = forms.ChoiceField(
+        choices=[('', 'Select payment method')] + SalaryRecord.PAYMENT_METHOD_CHOICES,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        label='Payment method',
+    )
+    payment_reference = forms.CharField(
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Bank or wallet transaction reference, if available',
+        }),
+        label='Transfer reference (optional)',
+    )
+
+    def clean_payment_date(self):
+        payment_date = self.cleaned_data['payment_date']
+        if payment_date > timezone.localdate():
+            raise forms.ValidationError('A payment date cannot be in the future.')
+        return payment_date
+
+    def clean_payment_reference(self):
+        return self.cleaned_data['payment_reference'].strip()
 
 
 class TeacherEducationResultForm(forms.ModelForm):

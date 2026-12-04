@@ -122,6 +122,16 @@ body.dark-mode .table td {
     border-color: var(--kc-border);
 }
 
+body.dark-mode .table-responsive {
+    background-color: var(--kc-surface);
+    border-color: var(--kc-border);
+}
+
+body.dark-mode .dashboard-card .table-responsive,
+body.dark-mode .card .table-responsive {
+    background-color: transparent;
+}
+
 /* Dark mode buttons */
 body.dark-mode .btn-outline-success,
 body.dark-mode .btn-outline-primary,

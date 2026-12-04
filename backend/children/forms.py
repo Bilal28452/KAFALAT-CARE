@@ -8,6 +8,23 @@ from accounts.models import AccountProfile
 from .models import Child, HealthRecord, EducationRecord, Course, EducationResult, EDUCATION_LEVEL_CHOICES
 
 
+def add_unavailable_staff_assignment_errors(form, field_name, staff_members, existing_staff_ids=()):
+    from staff_management.coverage import is_staff_unavailable
+
+    existing_staff_ids = set(existing_staff_ids)
+    for staff_member in staff_members:
+        if (
+            staff_member
+            and staff_member.pk not in existing_staff_ids
+            and is_staff_unavailable(staff_member)
+        ):
+            form.add_error(
+                field_name,
+                f'{staff_member.staff_id} is currently on leave today. '
+                'Choose another staff member; temporary leave cover must be assigned through Staff Coverage.',
+            )
+
+
 class ChildForm(forms.ModelForm):
     """Form for creating and updating Child records"""
 
@@ -188,6 +205,33 @@ class ChildForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        primary_doctor = cleaned_data.get('primary_doctor')
+        add_unavailable_staff_assignment_errors(
+            self,
+            'primary_doctor',
+            [primary_doctor] if primary_doctor else [],
+            {self.instance.primary_doctor_id} if self.instance.pk and self.instance.primary_doctor_id else set(),
+        )
+        existing_doctor_ids = (
+            set(self.instance.doctors.values_list('pk', flat=True))
+            if self.instance.pk else set()
+        )
+        add_unavailable_staff_assignment_errors(
+            self,
+            'doctors',
+            cleaned_data.get('doctors') or [],
+            existing_doctor_ids,
+        )
+        existing_caretaker_ids = (
+            set(self.instance.caretakers.values_list('pk', flat=True))
+            if self.instance.pk else set()
+        )
+        add_unavailable_staff_assignment_errors(
+            self,
+            'caretakers',
+            cleaned_data.get('caretakers') or [],
+            existing_caretaker_ids,
+        )
         if not cleaned_data.get('create_portal_account'):
             return cleaned_data
 
@@ -447,6 +491,17 @@ class EducationRecordForm(forms.ModelForm):
         ).select_related('user').order_by('staff_id')
         # Add empty label
         self.fields['class_teacher'].empty_label = "Select a teacher"
+
+    def clean(self):
+        cleaned_data = super().clean()
+        class_teacher = cleaned_data.get('class_teacher')
+        add_unavailable_staff_assignment_errors(
+            self,
+            'class_teacher',
+            [class_teacher] if class_teacher else [],
+            {self.instance.class_teacher_id} if self.instance.pk and self.instance.class_teacher_id else set(),
+        )
+        return cleaned_data
 
 
 class CourseForm(forms.ModelForm):

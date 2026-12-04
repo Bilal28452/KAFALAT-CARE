@@ -165,6 +165,9 @@ def dashboard(request):
     if not is_admin_user(request.user):
         messages.error(request, 'Only admin accounts can access the admin dashboard.')
         return redirect('index')
+
+    if request.GET.get('section') == 'sponsorships':
+        return redirect('sponsorship_list')
     
     accounts_dashboard.record_audit_log(
         request,

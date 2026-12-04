@@ -1,0 +1,58 @@
+{% extends "core/base.html" %}
+
+{% block title %}Confirm Salary Payment - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
+
+{% block content %}
+<section class="dashboard-header mb-4">
+  <div class="dashboard-kicker">Staff Management / Payroll</div>
+  <h1 class="dashboard-title">Confirm Salary Payment</h1>
+  <p class="dashboard-subtitle">Confirm only after you have sent this salary outside KafalatCare.</p>
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <section class="dashboard-card border-0">
+      <div class="dashboard-card-body">
+        <div class="alert alert-warning" role="alert">
+          This confirmation only updates the payroll record. KafalatCare will not transfer money.
+        </div>
+
+        <dl class="row mb-4">
+          <dt class="col-sm-4">Staff member</dt>
+          <dd class="col-sm-8">{{ salary.staff.full_name }} ({{ salary.staff.staff_id }})</dd>
+          <dt class="col-sm-4">Salary period</dt>
+          <dd class="col-sm-8">{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</dd>
+          <dt class="col-sm-4">Net salary</dt>
+          <dd class="col-sm-8">PKR {{ salary.net_salary|floatformat:2 }}</dd>
+          <dt class="col-sm-4">Amount to confirm</dt>
+          <dd class="col-sm-8">PKR {{ remaining_amount|floatformat:2 }}</dd>
+        </dl>
+
+        {% if form.non_field_errors %}<div class="alert alert-danger">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {{ form.expected_amount }}
+          <div class="row">
+            {% for field in form %}
+            {% if field.name != 'expected_amount' %}
+            <div class="{% if field.name == 'payment_reference' %}col-12{% else %}col-md-6{% endif %} mb-3">
+              <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+              {{ field }}
+              {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+              {% if field.errors %}<div class="invalid-feedback d-block">{% for error in field.errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-success" type="submit">Confirm transfer and mark paid</button>
+            <a class="btn btn-outline-secondary" href="{% url 'staff_payroll' %}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

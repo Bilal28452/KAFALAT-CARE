@@ -103,7 +103,7 @@ def get_dashboard_nav_items(request=None):
         },
 
 
-        {'id': 'sponsorships', 'label': 'Sponsorships', 'icon': 'bi bi-heart', 'url': reverse('dashboard') + '?section=sponsorships'},
+        {'id': 'sponsorships', 'label': 'Sponsorships', 'icon': 'bi bi-heart', 'url': reverse('sponsorship_list')},
         {'id': 'donations', 'label': 'Donations', 'icon': 'bi bi-gift', 'url': reverse('dashboard') + '?section=donations'},
         {
             'id': 'payment_history',

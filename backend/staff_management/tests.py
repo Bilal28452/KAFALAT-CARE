@@ -1,6 +1,7 @@
 import json
 from io import BytesIO
 from datetime import datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 from PIL import Image
@@ -1532,6 +1533,135 @@ class StaffCoverageWorkflowTests(TestCase):
             reason='Approved time away',
         )
 
+    def approve_leave(self, leave):
+        leave.status = 'approved'
+        leave.approved_by = self.admin
+        leave.approved_at = timezone.now()
+        leave.save(update_fields=['status', 'approved_by', 'approved_at'])
+
+    def child_assignment_data(self, child_id, primary_doctor=None, doctors=None, caretakers=None):
+        return {
+            'child_id': child_id,
+            'full_name': 'New Coverage Child',
+            'gender': '',
+            'health_status': 'healthy',
+            'priority_level': 'standard',
+            'support_needs': [],
+            'needs_summary': '',
+            'monthly_support_need': '',
+            'education_level': '',
+            'sponsor_status': 'available',
+            'emergency_contact': '',
+            'admission_date': self.today.isoformat(),
+            'primary_doctor': primary_doctor.pk if primary_doctor else '',
+            'doctors': [staff.pk for staff in (doctors or [])],
+            'caretakers': [staff.pk for staff in (caretakers or [])],
+        }
+
+    def test_child_cannot_be_assigned_to_staff_currently_on_leave(self):
+        from children.forms import ChildForm
+
+        doctor = self.create_staff('leave-doctor', 'COV-DOC-LEAVE', 'Doctor')
+        caretaker = self.create_staff('leave-caretaker', 'COV-CARE-LEAVE', 'Caretaker')
+        self.approve_leave(self.create_leave(doctor))
+        StaffAttendance.objects.create(
+            staff=caretaker,
+            date=self.today,
+            status='leave',
+            marked_by=self.admin,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('child_create'),
+            self.child_assignment_data(
+                'COV-NEW',
+                primary_doctor=doctor,
+                doctors=[doctor],
+                caretakers=[caretaker],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        form = response.context['form']
+        self.assertIn('currently on leave today', str(form.errors['primary_doctor']))
+        self.assertIn('currently on leave today', str(form.errors['doctors']))
+        self.assertIn('currently on leave today', str(form.errors['caretakers']))
+        self.assertFalse(Child.objects.filter(child_id='COV-NEW').exists())
+
+    def test_existing_child_assignment_is_not_rejected_just_because_staff_is_on_leave(self):
+        from children.forms import ChildForm
+
+        doctor = self.create_staff('existing-leave-doctor', 'COV-DOC-EXISTING', 'Doctor')
+        self.child.primary_doctor = doctor
+        self.child.save(update_fields=['primary_doctor'])
+        self.child.doctors.add(doctor)
+        self.approve_leave(self.create_leave(doctor))
+
+        form = ChildForm(
+            data=self.child_assignment_data(
+                self.child.child_id,
+                primary_doctor=doctor,
+                doctors=[doctor],
+            ),
+            instance=self.child,
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_class_teacher_cannot_be_assigned_during_approved_leave(self):
+        teacher = self.create_staff('leave-teacher', 'COV-TEACH-LEAVE', 'Teacher')
+        self.approve_leave(self.create_leave(teacher))
+        self.client.force_login(self.admin)
+
+        response = self.client.post(reverse('education_record_create'), {
+            'child': self.child.pk,
+            'grade_level': 'class_1',
+            'roll_number': 'R-NEW',
+            'class_teacher': teacher.pk,
+            'admission_date_to_school': '',
+            'academic_year': '2026-2027',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'currently on leave today',
+            str(response.context['form'].errors['class_teacher']),
+        )
+        self.assertFalse(EducationRecord.objects.filter(child=self.child).exists())
+
+    def test_coverage_assignment_rejects_cover_staff_who_is_on_leave(self):
+        absent = self.create_staff('coverage-absent', 'COV-CARE-ABSENT', 'Caretaker')
+        unavailable_cover = self.create_staff('coverage-leave', 'COV-CARE-UNAVAILABLE', 'Caretaker')
+        attendance = StaffAttendance.objects.create(
+            staff=absent,
+            date=self.today,
+            status='leave',
+            marked_by=self.admin,
+        )
+        coverage = StaffCoverage.objects.create(
+            staff_attendance=attendance,
+            absent_staff=absent,
+            child=self.child,
+            role=StaffCoverage.ROLE_CARETAKER,
+            start_date=self.today,
+            end_date=self.today,
+            status=StaffCoverage.STATUS_OPEN,
+            assigned_by=self.admin,
+        )
+        self.approve_leave(self.create_leave(unavailable_cover))
+        self.client.force_login(self.admin)
+
+        response = self.client.post(reverse('staff_coverage'), {
+            'coverage_id': coverage.pk,
+            'cover_staff': unavailable_cover.pk,
+        })
+
+        self.assertRedirects(response, reverse('staff_coverage'))
+        coverage.refresh_from_db()
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_OPEN)
+        self.assertIsNone(coverage.cover_staff)
+
     def test_leave_approval_requires_cover_or_documented_override(self):
         absent = self.create_staff('absent-care', 'COV-CARE-1', 'Caretaker')
         cover = self.create_staff('cover-care', 'COV-CARE-2', 'Caretaker')
@@ -1727,3 +1857,60 @@ class StaffCoverageWorkflowTests(TestCase):
         self.client.force_login(cover.user)
         response = self.client.get(reverse('doctor_incident_review', args=[incident.pk]))
         self.assertEqual(response.status_code, 200)
+
+
+class SalaryRecordFormTests(TestCase):
+    def setUp(self):
+        admin = User.objects.create_superuser(
+            username='payroll-admin',
+            email='payroll-admin@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=admin, role=AccountProfile.ROLE_ADMIN)
+        staff_user = User.objects.create_user(
+            username='payroll-staff',
+            email='payroll-staff@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=staff_user, role=AccountProfile.ROLE_STAFF)
+        self.staff = StaffMember.objects.create(
+            user=staff_user,
+            staff_id='PAY-001',
+            position='Teacher',
+            department='Education',
+        )
+        self.client.force_login(admin)
+
+    def test_payroll_page_explains_calculation_and_payment_recording(self):
+        response = self.client.get(reverse('staff_payroll_create'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '1. Calculate this period')
+        self.assertContains(response, '2. Record a payment already made')
+        self.assertContains(response, 'Saving this form does not charge or transfer funds.')
+        self.assertContains(response, 'not staff payroll payouts')
+        self.assertContains(response, 'salary-net-total')
+
+    def test_salary_form_accepts_named_month_and_saves_calculated_net_amount(self):
+        from .forms import SalaryRecordForm
+
+        form = SalaryRecordForm(data={
+            'staff': self.staff.pk,
+            'month': '12',
+            'year': '2026',
+            'base_salary': '50000.00',
+            'attendance_bonus': '1500.00',
+            'overtime_pay': '100.00',
+            'deductions': '200.00',
+            'advances': '1000.00',
+            'amount_paid': '0.00',
+            'payment_date': '',
+            'payment_method': '',
+            'payment_reference': '',
+            'notes': '',
+        })
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['month'], 12)
+        salary = form.save()
+        self.assertEqual(salary.net_salary, Decimal('50400.00'))
