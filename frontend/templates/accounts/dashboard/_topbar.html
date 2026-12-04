@@ -31,6 +31,13 @@
             <i class="bi bi-person-circle me-2"></i> My Profile
           </a>
         </li>
+        {% if account_role == "staff" and staff_member %}
+        <li>
+          <a class="dropdown-item" href="{% url 'staff_my_attendance' %}">
+            <i class="bi bi-calendar-check me-2"></i> My Attendance
+          </a>
+        </li>
+        {% endif %}
         {% if account_role == "staff" and employee_card_available %}
         <li>
           <a class="dropdown-item" href="{% url 'staff_my_card' %}">

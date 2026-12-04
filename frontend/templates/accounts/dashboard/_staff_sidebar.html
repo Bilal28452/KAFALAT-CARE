@@ -36,14 +36,9 @@
     </li>
     {% endfor %}
 
-    {% if staff_member %}
-    <li><a href="{% url 'staff_my_attendance' %}" class="sidebar-link d-block p-2 {% if request.resolver_match.url_name == 'staff_my_attendance' %}active{% endif %}"><i class="bi bi-calendar-check"></i> My Attendance</a></li>
-    {% endif %}
     {% if employee_card_available %}
     <li><a href="{% url 'staff_my_card' %}" class="sidebar-link d-block p-2 {% if request.resolver_match.url_name == 'staff_my_card' %}active{% endif %}"><i class="bi bi-person-vcard"></i> My Employee Card</a></li>
     {% endif %}
-    <li><a href="{% url 'user_profile' %}" class="sidebar-link d-block p-2 {% if request.resolver_match.url_name == 'user_profile' %}active{% endif %}"><i class="bi bi-person-circle"></i> My Profile</a></li>
-    <li><a href="{% url 'user_change_password' %}" class="sidebar-link d-block p-2 {% if request.resolver_match.url_name == 'user_change_password' %}active{% endif %}"><i class="bi bi-key"></i> Change Password</a></li>
     <li><a href="{% url 'logout' %}" class="sidebar-link d-block p-2"><i class="bi bi-box-arrow-left"></i> Logout</a></li>
   </ul>
 </aside>
