@@ -94,10 +94,7 @@ def audit_section():
     rows = []
     for log in AuditLog.objects.select_related('user')[:50]:
         rows.append({
-            'view_url': reverse('admin:accounts_auditlog_change', args=[log.pk]),
-            'edit_url': reverse('admin:accounts_auditlog_change', args=[log.pk]),
-            'delete_url': reverse('admin:accounts_auditlog_delete', args=[log.pk]),
-            'delete_label': f'audit log #{log.pk}',
+            'view_url': reverse('audit_log_detail', args=[log.pk]),
             'cells': [
                 log.created_at,
                 log.user.get_username() if log.user else 'System',
@@ -118,6 +115,8 @@ def audit_section():
         'icon': 'bi bi-file-earmark-text',
         'action_label': '',
         'empty_message': 'No audit logs found yet.',
+        'hide_edit': True,
+        'hide_delete': True,
         'headings': ['Timestamp', 'User', 'User Role', 'Action', 'Module', 'Record ID', 'IP Address', 'User Agent', 'Status', 'Details'],
         'rows': rows,
     }

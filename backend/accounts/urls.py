@@ -16,7 +16,7 @@ from accounts.views import (
     sponsor_login, sponsor_signup, sponsor_logout, sponsor_dashboard,
     sponsor_child_detail, sponsor_application, sponsor_profile,
     sponsor_change_password, sponsor_health_tracking,
-    sponsor_education_tracking, sponsor_meal_tracking,
+    sponsor_education_tracking, sponsor_meal_tracking, audit_log_detail,
 )
 
 urlpatterns = [
@@ -31,6 +31,7 @@ urlpatterns = [
         template_name='accounts/password_reset_complete.html',
     ), name='password_reset_complete'),
     path('dashboard/', dashboard, name='dashboard'),
+    path('audit-logs/<int:pk>/', audit_log_detail, name='audit_log_detail'),
     path('child/dashboard/', child_portal_dashboard, name='child_portal_dashboard'),
     path('child/login/', child_portal_login, name='child_portal_login'),
     path('logout/', user_logout, name='logout'),

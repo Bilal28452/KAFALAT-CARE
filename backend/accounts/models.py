@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
@@ -41,6 +42,37 @@ class AccountProfile(models.Model):
         return f'{self.user.email or self.user.username} ({self.get_role_display()})'
 
 
+class AuditLogQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('Audit log entries cannot be changed.')
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError('Audit log entries cannot be changed.')
+
+    def bulk_create(
+        self,
+        objs,
+        batch_size=None,
+        ignore_conflicts=False,
+        update_conflicts=False,
+        update_fields=None,
+        unique_fields=None,
+    ):
+        if update_conflicts:
+            raise ValidationError('Audit log entries cannot be changed.')
+        return super().bulk_create(
+            objs,
+            batch_size=batch_size,
+            ignore_conflicts=ignore_conflicts,
+            update_conflicts=update_conflicts,
+            update_fields=update_fields,
+            unique_fields=unique_fields,
+        )
+
+    def delete(self):
+        raise ValidationError('Audit log entries cannot be deleted.')
+
+
 class AuditLog(models.Model):
     STATUS_SUCCESS = 'success'
     STATUS_FAILED = 'failed'
@@ -61,8 +93,18 @@ class AuditLog(models.Model):
     details = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = AuditLogQuerySet.as_manager()
+
     class Meta:
         ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError('Audit log entries cannot be changed.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Audit log entries cannot be deleted.')
 
     def __str__(self):
         return f'{self.created_at:%Y-%m-%d %H:%M} - {self.action} - {self.module}'

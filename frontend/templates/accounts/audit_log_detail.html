@@ -1,0 +1,59 @@
+{% extends "core/base.html" %}
+
+{% block title %}Audit Log Details - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Audit Logs</div>
+    <h1 class="dashboard-title">Audit Log #{{ audit_log.pk }}</h1>
+    <p class="dashboard-subtitle">Review the recorded event. Audit records are immutable and cannot be edited or deleted.</p>
+  </div>
+  <a href="{% url 'dashboard' %}?section=audit" class="btn btn-outline-success">
+    <i class="bi bi-arrow-left me-1"></i> Back to Audit Logs
+  </a>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle mb-0">
+      <tbody>
+        <tr><th scope="row">Timestamp</th><td>{{ audit_log.created_at }}</td></tr>
+        <tr>
+          <th scope="row">User</th>
+          <td>
+            {% if audit_log.user %}
+              {{ audit_log.user.get_full_name|default:audit_log.user.get_username }}
+            {% else %}
+              System
+            {% endif %}
+          </td>
+        </tr>
+        <tr><th scope="row">User role</th><td>{{ audit_log.user_role|default:"N/A" }}</td></tr>
+        <tr><th scope="row">Action</th><td>{{ audit_log.action }}</td></tr>
+        <tr><th scope="row">Module</th><td>{{ audit_log.module }}</td></tr>
+        <tr><th scope="row">Record ID</th><td>{{ audit_log.record_id|default:"N/A" }}</td></tr>
+        <tr><th scope="row">IP address</th><td>{{ audit_log.ip_address|default:"N/A" }}</td></tr>
+        <tr><th scope="row">User agent</th><td class="text-break">{{ audit_log.user_agent|default:"N/A" }}</td></tr>
+        <tr>
+          <th scope="row">Status</th>
+          <td>
+            <span class="badge {% if audit_log.status == 'success' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+              {{ audit_log.get_status_display }}
+            </span>
+          </td>
+        </tr>
+        <tr><th scope="row">Details</th><td class="text-break">{{ audit_log.details|default:"N/A"|linebreaksbr }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

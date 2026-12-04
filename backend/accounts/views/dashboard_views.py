@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.http import HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from .auth_views import is_admin_user
@@ -13,7 +14,7 @@ from sponsorships import dashboard as sponsorships_dashboard
 from sponsorships.communication_context import communication_activity
 from staff_management import dashboard as staff_dashboard
 from staff_management.access import get_active_staff_member, is_caretaker, is_doctor, is_teacher
-from ..models import AccountProfile
+from ..models import AccountProfile, AuditLog
 from reports.catalog import REPORT_DEFINITIONS
 
 
@@ -166,3 +167,37 @@ def dashboard(request):
     )
     
     return render(request, 'accounts/admin_dashboard.html', dashboard_context(request))
+
+
+@login_required(login_url='admin_login')
+def audit_log_detail(request, pk):
+    if not is_admin_user(request.user):
+        return HttpResponseForbidden('Only admin accounts can view audit logs.')
+
+    audit_log = get_object_or_404(
+        AuditLog.objects.select_related('user'),
+        pk=pk,
+    )
+    accounts_dashboard.record_audit_log(
+        request,
+        action='VIEW',
+        module='Audit Logs',
+        record_id=str(audit_log.pk),
+        details=f'Viewed audit log #{audit_log.pk}',
+    )
+
+    context = dashboard_context(request)
+    context.update({
+        'page_title': 'Audit Log Details',
+        'active_section': 'audit',
+        'active_nav_item': next(
+            item for item in context['nav_items'] if item['id'] == 'audit'
+        ),
+        'active_management_section': next(
+            section
+            for section in context['management_sections']
+            if section['id'] == 'audit'
+        ),
+        'audit_log': audit_log,
+    })
+    return render(request, 'accounts/audit_log_detail.html', context)

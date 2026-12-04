@@ -2,7 +2,7 @@
   <div class="card-header dashboard-card-header bg-white d-flex align-items-center justify-content-between flex-wrap">
     <div>
       <h2 class="dashboard-card-title"><i class="{{ section.icon }}"></i> {{ section.title }}</h2>
-      <p class="dashboard-card-subtitle">{% if section.id == 'donations' %}View donation records and download confirmed payment receipts. Donation records are read-only.{% else %}View, search, and manage the records for this module.{% endif %}</p>
+      <p class="dashboard-card-subtitle">{% if section.id == 'donations' %}View donation records and download confirmed payment receipts. Donation records are read-only.{% elif section.id == 'audit' %}Audit records are immutable. Open a record to review its details; records cannot be edited or deleted.{% else %}View, search, and manage the records for this module.{% endif %}</p>
     </div>
     {% if section.action_label %}
       {% if section.action_url %}
@@ -37,7 +37,7 @@
           <td class="text-end">
             <div class="btn-group" role="group" aria-label="Record actions">
               {% if row.view_url %}
-              <a href="{{ row.view_url }}" class="btn btn-outline-success">
+              <a href="{{ row.view_url }}" class="btn btn-outline-success" aria-label="View record details" title="View details">
                 <i class="bi bi-eye"></i>
               </a>
               {% else %}
