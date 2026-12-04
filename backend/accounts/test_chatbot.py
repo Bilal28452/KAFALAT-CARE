@@ -118,6 +118,7 @@ class ChatbotBridgeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("0/100 review-priority points", response.json()["reply"])
         self.assertIn("trained Random Forest", response.json()["reply"])
+        self.assertIn("unvalidated", response.json()["reply"])
         post.assert_not_called()
 
     @patch("accounts.views.chatbot_views.requests.post")

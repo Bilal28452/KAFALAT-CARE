@@ -150,8 +150,9 @@ def _local_child_risk_reply(request, message):
         f'Child {child.child_id}: {assessment["score"]}/100 review-priority points '
         f'({assessment["risk_label"]}). {assessment["data_coverage"]}. '
         f'Evidence: {evidence} '
-        'This is a local rule-based review aid, not a diagnosis, probability, or '
-        'trained Random Forest. Staff must review the records; no decision is automatic.'
+        'This is an unvalidated local rule-based review aid, not a diagnosis, '
+        'probability, or trained Random Forest. Staff must review the records; '
+        'no decision is automatic.'
     )
 
 

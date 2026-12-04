@@ -129,14 +129,18 @@ behavior or safety incidents. It shows data coverage and the source signals; it 
 not produce a score until at least two of the three domains have adequate records.
 
 The 0–100 value is a normalized, explainable rule-based review-priority score, not a
-probability, diagnosis, or trained Random Forest prediction. A staff member must
+probability, diagnosis, or trained Random Forest prediction. The provisional point
+weights and thresholds are visible in the assessment but have not been validated
+against child outcomes. A staff member must
 confirm or override the suggested level; changing it requires a reason, and the score,
 review decision, and compact evidence snapshot are recorded for audit. The chatbot
 answers an explicit child risk-score query locally for administrators and assigned
 care staff, without sending the child ID or records to the AI service. A validated
 Random Forest remains future work until there are enough genuine, staff-reviewed
 outcome labels and the model has been evaluated. Apply the new database migration
-with `python backend\manage.py migrate` after pulling the change.
+with `python backend\manage.py migrate` after pulling the change. Invalid academic
+scores outside 0–100 are excluded and disclosed as a data-quality note; review
+snapshots include the assessment date and scoring-method version.
 
 ## Donation forecasting
 

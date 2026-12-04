@@ -28,7 +28,8 @@
 
 <div class="alert alert-warning" role="note">
   <strong>Human-reviewed decision support only.</strong>
-  The score is a rule-based review-priority signal, not a medical diagnosis or probability of harm. It does not use a trained Random Forest because the project does not have enough staff-reviewed outcome labels. Missing records are not treated as evidence that a child is well. No care, sponsorship, or access decision is made automatically.
+  {{ assessment.assessment_note }}
+  It does not use a trained Random Forest because the project does not have enough staff-reviewed outcome labels. No care, sponsorship, or access decision is made automatically.
 </div>
 
 <div class="row g-3 mb-4">
@@ -66,11 +67,35 @@
       <div class="card-body">
         <div class="text-muted small">Assessment method</div>
         <div class="fw-semibold mt-2">{{ assessment.method }}</div>
-        <div class="small text-muted">Signals and thresholds are shown below for staff review.</div>
+        <div class="small text-muted">Provisional point rules are available below.</div>
       </div>
     </div>
   </div>
 </div>
+
+<details class="card shadow-sm border-0 mb-4">
+  <summary class="card-header bg-white fw-semibold">Show scoring rules and provisional thresholds</summary>
+  <div class="card-body">
+    <p class="text-muted">{{ assessment.scoring_guidance.normalization_note }} At least {{ assessment.scoring_guidance.minimum_domains }} domains are needed. These operational thresholds have not been validated against child outcomes and are not probabilities.</p>
+    <div class="row g-3">
+      {% for domain in assessment.scoring_guidance.domains %}
+      <div class="col-lg-4">
+        <h2 class="h6">{{ domain.label }} (maximum {{ domain.weight }} points)</h2>
+        <ul class="small ps-3 mb-0">
+          {% for rule in domain.rules %}<li class="mb-2">{{ rule }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+    <hr>
+    <h2 class="h6">Overall score bands</h2>
+    <ul class="small ps-3 mb-0">
+      {% for level in assessment.scoring_guidance.risk_levels %}
+      <li>{{ level.range }}: {{ level.label }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</details>
 
 {% if not assessment.can_score %}
 <div class="alert alert-secondary" role="status">
@@ -99,6 +124,9 @@
         <ul class="mb-0 ps-3">
           {% for signal in domain.signals %}<li class="mb-2">{{ signal }}</li>{% endfor %}
         </ul>
+        {% if domain.data_note %}
+        <p class="small text-warning-emphasis mb-0 mt-3">Data quality: {{ domain.data_note }}</p>
+        {% endif %}
         {% else %}
         <p class="small text-muted mb-0">{{ domain.data_note }}</p>
         {% endif %}
