@@ -5,18 +5,16 @@
 {% block body_class %}app-shell{% if is_staff_owner %} staff-card-owner{% endif %}{% endblock %}
 
 {% block sidebar %}
-  {% if not is_staff_owner %}
+  {% if is_staff_owner %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% else %}
     {% include "accounts/dashboard/_sidebar.html" %}
   {% endif %}
 {% endblock %}
 
 {% block topbar %}
   {% if is_staff_owner %}
-    <header class="d-flex align-items-center justify-content-end flex-wrap gap-2 p-3 bg-white border-bottom no-print">
-      <a href="{% url 'dashboard' %}" class="btn btn-outline-success">Staff Dashboard</a>
-      <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-success">My Attendance</a>
-      <a href="{% url 'user_profile' %}" class="btn btn-outline-secondary">My Profile</a>
-    </header>
+    {% include "accounts/dashboard/_topbar.html" %}
   {% else %}
     {% include "accounts/dashboard/_topbar.html" %}
   {% endif %}
@@ -24,9 +22,6 @@
 
 {% block content %}
 <style>
-  body.staff-card-owner .admin-main {
-    margin-left: 0;
-  }
   .staff-card-preview {
     display: flex;
     justify-content: center;

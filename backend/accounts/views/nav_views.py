@@ -1,8 +1,6 @@
 from django.urls import reverse
 from django.utils.functional import lazy
 
-from ..models import AccountProfile
-
 # Use lazy reverse to avoid circular imports
 reverse_lazy = lazy(reverse, str)
 
@@ -134,24 +132,6 @@ def get_dashboard_nav_items(request=None):
                 for sub in item['subitems']:
                     if current_path == sub['url']:
                         sub['active'] = True
-        if (
-            request.user.is_authenticated
-            and AccountProfile.objects.filter(
-                user=request.user,
-                role=AccountProfile.ROLE_STAFF,
-            ).exists()
-        ):
-            staff_item = next(item for item in nav_items if item['id'] == 'staff')
-            staff_item['subitems'].append({
-                'label': 'My Attendance',
-                'icon': 'bi bi-calendar-check',
-                'url': reverse('staff_my_attendance'),
-            })
-            staff_item['is_active'] = (
-                staff_item['is_active']
-                or current_path == reverse('staff_my_attendance')
-            )
-    
     return nav_items
 
 

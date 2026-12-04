@@ -284,21 +284,30 @@ def _account_settings_context(request, profile, section):
     employee_card_available = False
     if role == AccountProfile.ROLE_STAFF:
         from staff_management.models import StaffMember
+        from staff_management.views.staff_portal import staff_workspace_context
 
-        employee_card_available = StaffMember.objects.filter(
+        staff_member = StaffMember.objects.filter(
             user=request.user,
-        ).exists()
-
-    if role == AccountProfile.ROLE_DONOR:
+        ).first()
+        context = staff_workspace_context(
+            request,
+            staff_member,
+            'user_profile' if section == 'profile' else 'user_change_password',
+        )
+        employee_card_available = context['employee_card_available']
+        profile_home_url = context['profile_home_url']
+    elif role == AccountProfile.ROLE_DONOR:
         from .donor_views import donor_dashboard_context
 
         context = donor_dashboard_context(request)
         context['active_section'] = 'profile'
+        profile_home_url = reverse('donor_dashboard')
     elif role == AccountProfile.ROLE_SPONSOR:
         from .sponsor_views import sponsor_dashboard_context
 
         context = sponsor_dashboard_context(request)
         context['active_section'] = 'profile'
+        profile_home_url = reverse('sponsor_dashboard')
     elif role == AccountProfile.ROLE_CHILD:
         from .child_portal_views import child_portal_nav_items
 
@@ -318,6 +327,7 @@ def _account_settings_context(request, profile, section):
             ),
             'show_dashboard_nav': True,
         }
+        profile_home_url = reverse('child_portal_dashboard')
     else:
         from .nav_views import get_dashboard_nav_items
 
@@ -325,30 +335,7 @@ def _account_settings_context(request, profile, section):
             'nav_items': get_dashboard_nav_items(request),
             'active_section': 'profile',
         }
-
-    profile_home_url = reverse('dashboard')
-    if role == AccountProfile.ROLE_DONOR:
-        profile_home_url = reverse('donor_dashboard')
-    elif role == AccountProfile.ROLE_SPONSOR:
-        profile_home_url = reverse('sponsor_dashboard')
-    elif role == AccountProfile.ROLE_CHILD:
-        profile_home_url = reverse('child_portal_dashboard')
-    elif role == AccountProfile.ROLE_STAFF:
-        from staff_management.access import (
-            get_active_staff_member,
-            is_caretaker,
-            is_doctor,
-            is_teacher,
-        )
-        staff_member = get_active_staff_member(request.user)
-        if is_teacher(staff_member):
-            profile_home_url = reverse('teacher_dashboard')
-        elif is_doctor(staff_member):
-            profile_home_url = reverse('doctor_dashboard')
-        elif is_caretaker(staff_member):
-            profile_home_url = reverse('caretaker_dashboard')
-        else:
-            profile_home_url = reverse('staff_my_attendance')
+        profile_home_url = reverse('dashboard')
 
     context.update({
         'account_role': role,

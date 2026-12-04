@@ -5,7 +5,9 @@
 
 class DarkThemeToggle {
     constructor() {
-        this.storageKey = 'theme';
+        // Do not reuse the old key: earlier initialization wrote system defaults
+        // as if they were user choices, which prevented the OS theme from syncing.
+        this.storageKey = 'themePreference';
         this.darkModeClass = 'dark-mode';
         this.init();
     }
@@ -17,12 +19,7 @@ class DarkThemeToggle {
     }
 
     applyStoredTheme() {
-        const isDarkMode = this.isDarkModeEnabled();
-        if (isDarkMode) {
-            this.enableDarkMode();
-        } else {
-            this.disableDarkMode();
-        }
+        this.applyTheme(this.isDarkModeEnabled());
     }
 
     isDarkModeEnabled() {
@@ -42,23 +39,14 @@ class DarkThemeToggle {
 
     toggle() {
         const isDarkMode = document.body.classList.contains(this.darkModeClass);
-        if (isDarkMode) {
-            this.disableDarkMode();
-        } else {
-            this.enableDarkMode();
-        }
+        const nextTheme = isDarkMode ? 'light' : 'dark';
+        localStorage.setItem(this.storageKey, nextTheme);
+        this.applyTheme(nextTheme === 'dark');
     }
 
-    enableDarkMode() {
-        document.body.classList.add(this.darkModeClass);
-        localStorage.setItem(this.storageKey, 'dark');
-        this.updateToggleButton(true);
-    }
-
-    disableDarkMode() {
-        document.body.classList.remove(this.darkModeClass);
-        localStorage.setItem(this.storageKey, 'light');
-        this.updateToggleButton(false);
+    applyTheme(isDarkMode) {
+        document.body.classList.toggle(this.darkModeClass, isDarkMode);
+        this.updateToggleButton(isDarkMode);
     }
 
     updateToggleButton(isDarkMode) {
@@ -87,11 +75,7 @@ class DarkThemeToggle {
             const stored = localStorage.getItem(this.storageKey);
             // Only apply system theme if user hasn't explicitly set a preference
             if (stored === null) {
-                if (e.matches) {
-                    this.enableDarkMode();
-                } else {
-                    this.disableDarkMode();
-                }
+                this.applyTheme(e.matches);
             }
         });
     }

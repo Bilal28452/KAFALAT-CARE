@@ -37,6 +37,7 @@ def doctor_shell_context(request, staff_member, active_section):
 
     return {
         'staff_member': staff_member,
+        'employee_card_available': True,
         'temporary_coverage_child_ids': coverage_child_ids_for_staff(
             staff_member,
             StaffCoverage.ROLE_DOCTOR,

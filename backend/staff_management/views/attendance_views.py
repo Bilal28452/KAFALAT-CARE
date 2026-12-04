@@ -268,7 +268,10 @@ def staff_my_attendance(request):
         )
     )
 
-    return render(request, 'staff_management/staff_my_attendance.html', {
+    from .staff_portal import staff_workspace_context
+
+    context = staff_workspace_context(request, staff_member, 'staff_my_attendance')
+    context.update({
         'staff_member': staff_member,
         'attendance_page': attendance_page,
         'attendance_summaries': [
@@ -286,6 +289,7 @@ def staff_my_attendance(request):
             },
         ],
     })
+    return render(request, 'staff_management/staff_my_attendance.html', context)
 
 
 @login_required(login_url='admin_login')
@@ -302,12 +306,17 @@ def staff_card(request, pk):
             return HttpResponseForbidden('Access denied.')
         is_staff_owner = True
 
-    return render(request, 'staff_management/staff_card.html', {
+    context = {
         'staff_member': staff_member,
         'staff_name': staff_qr_name(staff_member),
         'is_staff_owner': is_staff_owner,
         'photo_form': StaffPhotoForm() if is_staff_owner else None,
-    })
+    }
+    if is_staff_owner:
+        from .staff_portal import staff_workspace_context
+
+        context.update(staff_workspace_context(request, staff_member, 'staff_my_card'))
+    return render(request, 'staff_management/staff_card.html', context)
 
 
 @login_required(login_url='admin_login')
@@ -328,12 +337,16 @@ def staff_my_card(request):
             messages.success(request, 'Your employee-card picture was updated.')
             return redirect('staff_my_card')
 
-    return render(request, 'staff_management/staff_card.html', {
+    from .staff_portal import staff_workspace_context
+
+    context = staff_workspace_context(request, staff_member, 'staff_my_card')
+    context.update({
         'staff_member': staff_member,
         'staff_name': staff_qr_name(staff_member),
         'is_staff_owner': True,
         'photo_form': photo_form,
     })
+    return render(request, 'staff_management/staff_card.html', context)
 
 
 @login_required(login_url='admin_login')

@@ -1,7 +1,13 @@
 {% extends "core/base.html" %}
 
 {% block title %}{% if is_staff_portal %}My Leave Requests{% else %}Leave Requests{% endif %} - KafalatCare{% endblock %}
-{% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
+{% block sidebar %}
+  {% if is_staff_portal %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% endif %}
+{% endblock %}
 {% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
 
 {% block content %}

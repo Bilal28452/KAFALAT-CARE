@@ -9,6 +9,8 @@
     {% include "accounts/dashboard/_sponsor_sidebar.html" %}
   {% elif account_role == 'child' %}
     {% include "accounts/dashboard/_child_portal_sidebar.html" %}
+  {% elif account_role == 'staff' %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
   {% else %}
     {% include "accounts/dashboard/_sidebar.html" %}
   {% endif %}
