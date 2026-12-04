@@ -19,8 +19,10 @@ from qrcode.image.svg import SvgPathImage
 from accounts.views.auth_views import is_admin_user
 from accounts.dashboard import record_audit_log
 from sponsorships.notifications import notify_users
+from ..access import get_active_staff_member
 from ..attendance_qr import create_staff_qr_token, load_staff_qr_token, staff_qr_name
 from ..coverage import sync_emergency_coverage
+from ..forms import StaffPhotoForm
 from ..models import StaffCoverage, StaffMember, StaffAttendance
 
 
@@ -293,26 +295,44 @@ def staff_card(request, pk):
         pk=pk,
     )
     is_admin = is_admin_user(request.user)
-    if not is_admin and staff_member.user_id != request.user.pk:
-        return HttpResponseForbidden('Access denied.')
+    is_staff_owner = False
+    if not is_admin:
+        active_staff_member = get_active_staff_member(request.user)
+        if active_staff_member is None or active_staff_member.pk != staff_member.pk:
+            return HttpResponseForbidden('Access denied.')
+        is_staff_owner = True
 
     return render(request, 'staff_management/staff_card.html', {
         'staff_member': staff_member,
         'staff_name': staff_qr_name(staff_member),
-        'is_staff_owner': staff_member.user_id == request.user.pk and not is_admin,
+        'is_staff_owner': is_staff_owner,
+        'photo_form': StaffPhotoForm() if is_staff_owner else None,
     })
 
 
 @login_required(login_url='admin_login')
 def staff_my_card(request):
-    staff_member = get_object_or_404(
-        StaffMember.objects.select_related('user'),
-        user=request.user,
-    )
+    staff_member = get_active_staff_member(request.user)
+    if staff_member is None:
+        return HttpResponseForbidden('Access denied.')
+
+    photo_form = StaffPhotoForm()
+    if request.method == 'POST':
+        photo_form = StaffPhotoForm(
+            request.POST,
+            request.FILES,
+        )
+        if photo_form.is_valid():
+            staff_member.photo = photo_form.cleaned_data['photo']
+            staff_member.save(update_fields=['photo'])
+            messages.success(request, 'Your employee-card picture was updated.')
+            return redirect('staff_my_card')
+
     return render(request, 'staff_management/staff_card.html', {
         'staff_member': staff_member,
         'staff_name': staff_qr_name(staff_member),
         'is_staff_owner': True,
+        'photo_form': photo_form,
     })
 
 
@@ -322,8 +342,10 @@ def staff_attendance_qr(request, pk):
         StaffMember.objects.select_related('user'),
         pk=pk,
     )
-    if not is_admin_user(request.user) and staff_member.user_id != request.user.pk:
-        return HttpResponseForbidden('Access denied.')
+    if not is_admin_user(request.user):
+        active_staff_member = get_active_staff_member(request.user)
+        if active_staff_member is None or active_staff_member.pk != staff_member.pk:
+            return HttpResponseForbidden('Access denied.')
 
     qr_code = qrcode.QRCode(
         error_correction=qrcode.constants.ERROR_CORRECT_M,

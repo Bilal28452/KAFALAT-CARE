@@ -2,16 +2,31 @@
 
 {% block title %}Staff Card - {{ staff_name }} - KafalatCare{% endblock %}
 
+{% block body_class %}app-shell{% if is_staff_owner %} staff-card-owner{% endif %}{% endblock %}
+
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if not is_staff_owner %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
-  {% include "accounts/dashboard/_topbar.html" %}
+  {% if is_staff_owner %}
+    <header class="d-flex align-items-center justify-content-end flex-wrap gap-2 p-3 bg-white border-bottom no-print">
+      <a href="{% url 'dashboard' %}" class="btn btn-outline-success">Staff Dashboard</a>
+      <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-success">My Attendance</a>
+      <a href="{% url 'user_profile' %}" class="btn btn-outline-secondary">My Profile</a>
+    </header>
+  {% else %}
+    {% include "accounts/dashboard/_topbar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block content %}
 <style>
+  body.staff-card-owner .admin-main {
+    margin-left: 0;
+  }
   .staff-card-preview {
     display: flex;
     justify-content: center;
@@ -236,14 +251,12 @@
 
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4 no-print">
   <div>
-    <div class="dashboard-kicker">Staff Management</div>
+    <div class="dashboard-kicker">{% if is_staff_owner %}Staff Portal{% else %}Staff Management{% endif %}</div>
     <h1 class="dashboard-title">Employee Card</h1>
     <p class="dashboard-subtitle">Front and back are shown below. Print the two pages double-sided.</p>
   </div>
   <div class="d-flex gap-2">
-    {% if is_staff_owner %}
-      <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-secondary">My Attendance</a>
-    {% else %}
+    {% if not is_staff_owner %}
       <a href="{% url 'staff_detail' staff_member.pk %}" class="btn btn-outline-secondary">Back to Staff</a>
     {% endif %}
     <button type="button" class="btn btn-primary" onclick="window.print()">
@@ -251,6 +264,28 @@
     </button>
   </div>
 </section>
+
+{% if is_staff_owner %}
+<section class="dashboard-card border-0 mb-4 no-print">
+  <div class="dashboard-card-header">
+    <h2 class="dashboard-card-title"><i class="bi bi-camera me-1"></i> Update your picture</h2>
+    <p class="dashboard-card-subtitle">Your picture appears on the front of your employee card.</p>
+  </div>
+  <form method="post" action="{% url 'staff_my_card' %}" enctype="multipart/form-data" class="d-flex align-items-start flex-wrap gap-3">
+    {% csrf_token %}
+    <div class="flex-grow-1">
+      <label class="form-label" for="{{ photo_form.photo.id_for_label }}">Choose a picture</label>
+      {{ photo_form.photo }}
+      {% if photo_form.photo.errors %}
+        <div class="text-danger small mt-1">{{ photo_form.photo.errors.0 }}</div>
+      {% endif %}
+    </div>
+    <button type="submit" class="btn btn-success mt-md-4">
+      <i class="bi bi-upload me-1"></i> Save picture
+    </button>
+  </form>
+</section>
+{% endif %}
 
 <div id="staff-card-print" class="staff-card-preview">
   <section class="staff-card-side">

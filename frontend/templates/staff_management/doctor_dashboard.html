@@ -16,9 +16,14 @@
     <h2 class="dashboard-title">{{ page_title }}</h2>
     <p class="dashboard-subtitle">Medical follow-ups and records for patients assigned to you.</p>
   </div>
-  <a href="{% url 'doctor_patients' %}" class="btn btn-success">
-    <i class="bi bi-heart-pulse me-1"></i> View My Patients
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'doctor_patients' %}" class="btn btn-success">
+      <i class="bi bi-heart-pulse me-1"></i> View My Patients
+    </a>
+    <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-success">
+      <i class="bi bi-person-check me-1"></i> My Attendance
+    </a>
+  </div>
 </section>
 
 <div class="education-metric-grid mb-4">

@@ -93,10 +93,13 @@ class StaffQrAttendanceTests(TestCase):
         self.assertContains(card_response, self.staff.staff_id)
         self.assertContains(card_response, 'Photo not available for Ayesha Khan')
         self.assertContains(card_response, 'Employee card QR code')
+        self.assertContains(card_response, 'data-admin-sidebar')
+        self.assertNotContains(card_response, 'Update your picture')
         self.assertContains(
             card_response,
             reverse('staff_attendance_qr', args=[self.staff.pk]),
         )
+        self.assertEqual(self.client.get(reverse('staff_my_card')).status_code, 403)
 
         attendance_response = self.client.get(reverse('staff_attendance'))
         self.assertContains(attendance_response, 'QR Attendance Scanner')
@@ -262,9 +265,12 @@ class StaffQrAttendanceTests(TestCase):
         card_response = self.client.get(reverse('staff_card', args=[self.staff.pk]))
         self.assertContains(card_response, 'Print Both Sides')
         self.assertContains(
-            self.client.get(reverse('staff_my_card')),
+            card_response,
             'Print Both Sides',
         )
+        self.assertNotContains(card_response, 'data-admin-sidebar')
+        self.assertContains(card_response, 'Update your picture')
+        self.assertContains(card_response, reverse('staff_my_attendance'))
         qr_response = self.client.get(
             reverse('staff_attendance_qr', args=[self.staff.pk]),
         )
@@ -286,12 +292,45 @@ class StaffQrAttendanceTests(TestCase):
             self.client.get(reverse('staff_card', args=[other_staff.pk])).status_code,
             403,
         )
+        self.assertEqual(self.client.get(reverse('staff_my_card')).status_code, 200)
         self.assertEqual(
             self.client.get(
                 reverse('staff_attendance_qr', args=[other_staff.pk]),
             ).status_code,
             403,
         )
+
+    def test_staff_can_update_their_own_employee_card_picture(self):
+        self.client.force_login(self.staff_user)
+        invalid_photo_response = self.client.post(
+            reverse('staff_my_card'),
+            {'photo': SimpleUploadedFile(
+                'not-an-image.png',
+                b'not an image',
+                content_type='image/png',
+            )},
+        )
+        self.assertEqual(invalid_photo_response.status_code, 200)
+        self.assertIn('photo', invalid_photo_response.context['photo_form'].errors)
+
+        image_buffer = BytesIO()
+        Image.new('RGB', (8, 8), color='blue').save(image_buffer, format='PNG')
+        photo = SimpleUploadedFile(
+            'my-photo.png',
+            image_buffer.getvalue(),
+            content_type='image/png',
+        )
+        response = self.client.post(
+            reverse('staff_my_card'),
+            {'photo': photo},
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse('staff_my_card'))
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.photo.name)
+        self.assertContains(response, self.staff.photo.url)
+        self.addCleanup(self.staff.photo.delete, save=False)
 
     def test_admin_manual_attendance_mark_sends_in_app_notification(self):
         response = self.client.post(
@@ -446,6 +485,7 @@ class TeacherDashboardTests(TestCase):
         self.assertEqual(response.context['result_count'], 1)
         self.assertContains(response, 'Assigned Student')
         self.assertNotContains(response, 'Unassigned Student')
+        self.assertContains(response, reverse('staff_my_attendance'))
 
     def test_my_students_page_only_lists_students_assigned_to_teacher(self):
         assigned_child = Child.objects.create(child_id='CH101', full_name='Assigned Student')
@@ -740,6 +780,7 @@ class DoctorDashboardTests(TestCase):
         self.assertEqual(response.context['pending_followup_count'], 1)
         self.assertContains(response, 'Assigned Patient')
         self.assertNotContains(response, 'Unassigned Patient')
+        self.assertContains(response, reverse('staff_my_attendance'))
         self.assertContains(response, 'data-admin-sidebar')
         self.assertContains(response, 'theme-toggle-btn')
 
@@ -933,6 +974,7 @@ class CaretakerDashboardTests(TestCase):
         self.assertContains(response, 'Education Tracking')
         self.assertContains(response, 'Health Tracking')
         self.assertContains(response, 'Child Messages')
+        self.assertContains(response, reverse('staff_my_attendance'))
         self.assertContains(response, 'data-admin-sidebar')
         self.assertContains(response, 'theme-toggle-btn')
 

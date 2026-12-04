@@ -601,3 +601,13 @@ class StaffMemberForm(forms.ModelForm):
             cleaned_data['specialization'] = ''
             cleaned_data['medical_license'] = ''
         return cleaned_data
+
+
+class StaffPhotoForm(forms.Form):
+    photo = forms.ImageField(
+        label='Profile picture',
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-control',
+            'accept': 'image/*',
+        }),
+    )

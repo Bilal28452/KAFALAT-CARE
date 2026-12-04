@@ -16,9 +16,14 @@
     <h1 class="dashboard-title">{{ page_title }}</h1>
     <p class="dashboard-subtitle">Daily meal care for children assigned to you.</p>
   </div>
-  <a href="{% url 'caretaker_children' %}" class="btn btn-success">
-    <i class="bi bi-people me-1"></i> View My Children
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'caretaker_children' %}" class="btn btn-success">
+      <i class="bi bi-people me-1"></i> View My Children
+    </a>
+    <a href="{% url 'staff_my_attendance' %}" class="btn btn-outline-success">
+      <i class="bi bi-person-check me-1"></i> My Attendance
+    </a>
+  </div>
 </section>
 
 <div class="row g-3 mb-4">
