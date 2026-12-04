@@ -11,6 +11,28 @@ from .education_progress import analyze_education_progress
 from .models import Attendance, Child, Course, EducationResult, HealthRecord
 
 
+class ChildListTemplateTests(TestCase):
+    def setUp(self):
+        admin = get_user_model().objects.create_superuser(
+            username='children-admin',
+            email='children-admin@example.com',
+            password='test-password',
+        )
+        self.client.force_login(admin)
+        self.child = Child.objects.create(
+            child_id='LIST001',
+            full_name='Child List Test',
+        )
+
+    def test_child_list_renders_and_searches_children(self):
+        response = self.client.get(reverse('child_list'), {'search': 'LIST001'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.child.full_name)
+        self.assertContains(response, self.child.child_id)
+        self.assertContains(response, reverse('child_detail', args=[self.child.pk]))
+
+
 class HealthPatternIntegrationTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_superuser(
