@@ -89,12 +89,12 @@
           <div class="card-header bg-light"><h5 class="mb-0">Payment History</h5></div>
           <div class="table-responsive">
             <table class="table align-middle mb-0">
-              <thead><tr><th>Date</th><th>Purpose</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
+              <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Purpose</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
               <tbody>
                 {% for payment in payment_transactions %}
-                <tr><td>{{ payment.created_at }}</td><td>{% if payment.child_contribution_id %}{{ payment.child_contribution.title }}{% else %}Monthly sponsorship{% endif %}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
+                <tr><td>{% row_serial forloop.counter %}</td><td>{{ payment|kc_id|default:"—" }}</td><td>{{ payment.created_at }}</td><td>{% if payment.child_contribution_id %}{{ payment.child_contribution.title }}{% else %}Monthly sponsorship{% endif %}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
                 {% empty %}
-                <tr><td colspan="5" class="text-center text-muted py-3">No online payments have been recorded.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-3">No online payments have been recorded.</td></tr>
                 {% endfor %}
               </tbody>
             </table>
@@ -109,10 +109,12 @@
             {% if child_needs_contributions %}
             <div class="table-responsive mb-4">
               <table class="table align-middle mb-0">
-                <thead><tr><th>Purpose</th><th>Details</th><th>Amount</th><th>Requested</th><th>Status</th></tr></thead>
+                <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Purpose</th><th>Details</th><th>Amount</th><th>Requested</th><th>Status</th></tr></thead>
                 <tbody>
                   {% for contribution in child_needs_contributions %}
                   <tr>
+                    <td>{% row_serial forloop.counter %}</td>
+                    <td>{{ contribution|kc_id|default:"—" }}</td>
                     <td>{{ contribution.title }}</td>
                     <td>{{ contribution.details }}</td>
                     <td class="text-nowrap">PKR {{ contribution.amount|floatformat:2 }}</td>

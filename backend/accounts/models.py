@@ -2,10 +2,11 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from core.models import KCIdentifiedModel
 from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 
 
-class AccountProfile(models.Model):
+class AccountProfile(KCIdentifiedModel):
     ROLE_ADMIN = 'admin'
     ROLE_DONOR = 'donor'
     ROLE_SPONSOR = 'sponsor'
@@ -73,7 +74,7 @@ class AuditLogQuerySet(models.QuerySet):
         raise ValidationError('Audit log entries cannot be deleted.')
 
 
-class AuditLog(models.Model):
+class AuditLog(KCIdentifiedModel):
     STATUS_SUCCESS = 'success'
     STATUS_FAILED = 'failed'
 
@@ -108,3 +109,15 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f'{self.created_at:%Y-%m-%d %H:%M} - {self.action} - {self.module}'
+
+
+class KCUserIdentifier(KCIdentifiedModel):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='kc_identifier_record',
+    )
+
+    class Meta:
+        verbose_name = 'User KC identifier'
+        verbose_name_plural = 'User KC identifiers'

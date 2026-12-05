@@ -25,7 +25,7 @@ def user_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
     
-    users = User.objects.select_related('account_profile').all().order_by('-date_joined')
+    users = User.objects.select_related('account_profile', 'kc_identifier_record').all().order_by('-date_joined')
     
     search_query = request.GET.get('search', '')
     if search_query:

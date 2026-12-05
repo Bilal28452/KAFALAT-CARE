@@ -33,11 +33,11 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">Health History</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Date</th><th>Record</th><th>Status</th><th>Next checkup</th><th>Follow-up</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Record</th><th>Status</th><th>Next checkup</th><th>Follow-up</th></tr></thead>
       <tbody>
         {% for record in health_records %}
-        <tr><td>{{ record.last_checkup }}</td><td>{{ record.get_record_type_display }}</td><td>{{ record.get_status_display }}</td><td>{{ record.next_checkup|default:"-" }}</td><td>{{ record.follow_up_due|default:"-" }}</td></tr>
-        {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No health history is available.</td></tr>{% endfor %}
+        <tr><td>{% row_serial forloop.counter %}</td><td>{{ record|kc_id|default:"—" }}</td><td>{{ record.last_checkup }}</td><td>{{ record.get_record_type_display }}</td><td>{{ record.get_status_display }}</td><td>{{ record.next_checkup|default:"-" }}</td><td>{{ record.follow_up_due|default:"-" }}</td></tr>
+        {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No health history is available.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
@@ -62,11 +62,11 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">Education Results</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Course</th><th>Term</th><th>Score</th><th>Grade</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Course</th><th>Term</th><th>Score</th><th>Grade</th></tr></thead>
       <tbody>
         {% for result in education_results %}
-        <tr><td>{{ result.course.title|default:"Course" }}</td><td>{{ result.get_term_display|default:"-" }}</td><td>{{ result.score|default:"-" }}</td><td>{{ result.grade|default:"-" }}</td></tr>
-        {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No education results are available.</td></tr>{% endfor %}
+        <tr><td>{% row_serial forloop.counter %}</td><td>{{ result|kc_id|default:"—" }}</td><td>{{ result.course.title|default:"Course" }}</td><td>{{ result.get_term_display|default:"-" }}</td><td>{{ result.score|default:"-" }}</td><td>{{ result.grade|default:"-" }}</td></tr>
+        {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No education results are available.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
@@ -75,11 +75,11 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">Attendance</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Date</th><th>Status</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Status</th></tr></thead>
       <tbody>
         {% for record in attendances %}
-        <tr><td>{{ record.date }}</td><td>{{ record.get_status_display }}</td></tr>
-        {% empty %}<tr><td colspan="2" class="text-center text-muted py-4">No attendance records are available.</td></tr>{% endfor %}
+        <tr><td>{% row_serial forloop.counter %}</td><td>{{ record|kc_id|default:"—" }}</td><td>{{ record.date }}</td><td>{{ record.get_status_display }}</td></tr>
+        {% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No attendance records are available.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
@@ -155,10 +155,12 @@
   {% if day.is_today %}<div class="px-3 pt-3"><div class="alert alert-info py-2 mb-0 small">Today's meal log is still in progress. Meals not entered yet are not counted as missing.</div></div>{% endif %}
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Meal</th><th>Food served</th><th>Outcome</th><th>Care team note</th><th>Last updated</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Meal</th><th>Food served</th><th>Outcome</th><th>Care team note</th><th>Last updated</th></tr></thead>
       <tbody>
         {% for meal in day.rows %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ meal.record|kc_id|default:"—" }}</td>
           <td class="fw-semibold">{{ meal.label }}</td>
           <td>{{ meal.food|default:"-" }}</td>
           <td>
@@ -171,7 +173,7 @@
           <td>{% if meal.notes %}{{ meal.notes }}{% elif meal.is_missing %}<span class="text-muted">Waiting for care team log</span>{% else %}<span class="text-muted">No note provided</span>{% endif %}</td>
           <td class="small text-muted">{% if meal.updated_at %}{{ meal.updated_at|date:"M d, Y, g:i a" }}{% else %}-{% endif %}</td>
         </tr>
-        {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No meals have been recorded for today yet.</td></tr>{% endfor %}
+        {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No meals have been recorded for today yet.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>

@@ -5,8 +5,10 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.cnic import normalize_cnic
+from core.models import KCIdentifiedModel
 
-class StaffMember(models.Model):
+
+class StaffMember(KCIdentifiedModel):
     STATUS_CHOICES = [
         ('active', 'Active'),
         ('probation', 'Probation'),
@@ -60,7 +62,7 @@ class StaffMember(models.Model):
         return self.user.get_full_name().strip() or self.user.get_username()
 
 
-class StaffAttendance(models.Model):
+class StaffAttendance(KCIdentifiedModel):
     STATUS_CHOICES = [
         ('present', 'Present'),
         ('absent', 'Absent'),
@@ -87,7 +89,7 @@ class StaffAttendance(models.Model):
         return f"{self.staff.staff_id} - {self.date} - {self.get_status_display()}"
 
 
-class LeaveRequest(models.Model):
+class LeaveRequest(KCIdentifiedModel):
     LEAVE_TYPES = [
         ('sick', 'Sick Leave'),
         ('casual', 'Casual Leave'),
@@ -126,7 +128,7 @@ class LeaveRequest(models.Model):
         return delta.days + 1
 
 
-class StaffCoverage(models.Model):
+class StaffCoverage(KCIdentifiedModel):
     ROLE_CARETAKER = 'caretaker'
     ROLE_DOCTOR = 'doctor'
     ROLE_TEACHER = 'teacher'
@@ -229,7 +231,7 @@ class StaffCoverage(models.Model):
         return f'{self.get_role_display()} coverage for {self.child}'
 
 
-class SalaryRecord(models.Model):
+class SalaryRecord(KCIdentifiedModel):
     PAYMENT_STATUS = [
         ('paid', 'Paid'),
         ('pending', 'Pending'),
@@ -296,7 +298,7 @@ class SalaryRecord(models.Model):
         return max(Decimal('0.00'), self.net_salary - self.amount_paid)
 
 
-class DailyCareLog(models.Model):
+class DailyCareLog(KCIdentifiedModel):
     HYGIENE_CHOICES = [
         ('completed', 'Completed'),
         ('assistance_needed', 'Assistance Needed'),
@@ -349,7 +351,7 @@ class DailyCareLog(models.Model):
         return f'{self.child.full_name} - {self.date} - {self.get_shift_display()} care'
 
 
-class CareIncident(models.Model):
+class CareIncident(KCIdentifiedModel):
     CATEGORY_CHOICES = [
         ('injury', 'Injury'),
         ('illness', 'Illness'),

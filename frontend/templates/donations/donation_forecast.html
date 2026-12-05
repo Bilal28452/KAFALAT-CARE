@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
+{% load static %}
 
-{% block title %}Donation Forecast - KafalatCare{% endblock %}
+{% block title %}Donation Forecasting - KafalatCare{% endblock %}
 
 {% block sidebar %}
   {% include "accounts/dashboard/_sidebar.html" %}
@@ -10,333 +11,329 @@
   {% include "accounts/dashboard/_topbar.html" %}
 {% endblock %}
 
+{% block extra_css %}
+<style>
+  .forecast-source-switch .btn { min-width: 112px; }
+  .forecast-metric { height: 100%; }
+  .forecast-metric-label { color: #687782; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .forecast-metric-value { color: #075f4d; font-size: clamp(1.3rem, 2vw, 1.8rem); font-weight: 700; line-height: 1.2; }
+  .forecast-chart-frame { height: clamp(300px, 42vw, 430px); position: relative; }
+  .forecast-history-filter { min-width: 150px; }
+  .forecast-mode-note { border-left: 4px solid #d69a2d; }
+  body.dark-mode .forecast-metric-value { color: #64c7a4; }
+  body.dark-mode .forecast-metric-label { color: #b9c8c6; }
+</style>
+{% endblock %}
+
 {% block content %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
-    <div class="dashboard-kicker">Donations</div>
-    <h1 class="dashboard-title">Donation Forecast</h1>
-    <p class="dashboard-subtitle">A transparent trend-based estimate for {{ forecast_month|date:"F Y" }}.</p>
+    <div class="dashboard-kicker">AI &amp; Monitoring</div>
+    <h1 class="dashboard-title">Donation Forecasting</h1>
+    <p class="dashboard-subtitle">Review completed donation trends and a 30-day model estimate.</p>
   </div>
-  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
-    <i class="bi bi-arrow-left"></i> Back to AI &amp; Monitoring Tools
-  </a>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="btn-group forecast-source-switch" role="group" aria-label="Choose forecast data source">
+      <a
+        class="btn {% if selected_source == 'demo' %}btn-success{% else %}btn-outline-success{% endif %}"
+        href="{% url 'donation_forecast' %}?source=demo&amp;year={{ year_filter }}&amp;month={{ month_filter }}"
+        aria-pressed="{% if selected_source == 'demo' %}true{% else %}false{% endif %}"
+      ><i class="bi bi-stars me-1"></i>Demo data</a>
+      <a
+        class="btn {% if selected_source == 'real' %}btn-success{% else %}btn-outline-success{% endif %}"
+        href="{% url 'donation_forecast' %}?source=real&amp;year={{ year_filter }}&amp;month={{ month_filter }}"
+        aria-pressed="{% if selected_source == 'real' %}true{% else %}false{% endif %}"
+      ><i class="bi bi-database-check me-1"></i>Real data</a>
+    </div>
+    <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+      <i class="bi bi-arrow-left"></i> AI tools
+    </a>
+  </div>
 </section>
 
-<div class="card shadow-sm border-0 mb-4">
-  <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3">
+{% if forecast.error %}
+<div class="alert alert-danger d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+  <div>{{ forecast.message }}</div>
+</div>
+{% else %}
+  {% for alert in forecast_alerts %}
+  <div class="alert alert-{{ alert.tone }} d-flex align-items-start gap-2" role="status">
+    <i class="{{ alert.icon }} mt-1"></i>
     <div>
-      <h2 class="h5 mb-1">Forecast data source</h2>
-      <p class="text-muted mb-0">Demo totals are sanitized monthly aggregates, not donation ledger entries.</p>
-    </div>
-    <div class="btn-group" role="group" aria-label="Choose forecast data source">
-      <a href="{{ source_url }}?source=demo" class="btn {% if is_demo %}btn-success{% else %}btn-outline-success{% endif %}" {% if is_demo %}aria-current="page"{% endif %}>Demo data</a>
-      <a href="{{ source_url }}?source=actual" class="btn {% if not is_demo %}btn-success{% else %}btn-outline-success{% endif %}" {% if not is_demo %}aria-current="page"{% endif %}>Actual donations</a>
+      <strong>{{ alert.title }}</strong>
+      <div>{{ alert.body }}</div>
     </div>
   </div>
-</div>
+  {% endfor %}
 
-{% if is_demo %}
-  <div class="alert alert-info" role="status">
-    <strong>Demo forecast — synthetic Kaggle data.</strong>
-    This fictional wildlife-charity dataset is not KafalatCare history. Its 10,000 synthetic records cover June 2023–June 2025; only 25 monthly totals were imported, with donor names and emails omitted. Month labels are shifted to fit the current demo timeline, and the source currency is unspecified, so amounts are shown in dataset units, not PKR.
-    Source: <a href="https://www.kaggle.com/datasets/jaderz/synthetic-animal-charity-donations" target="_blank" rel="noopener noreferrer">Kaggle dataset by Weiwei Zhu (CC0)</a>.
+  {% if forecast.mode == 'synthetic' %}
+  <div class="alert alert-warning forecast-mode-note d-flex align-items-start gap-2" role="status">
+    <i class="bi bi-stars mt-1"></i>
+    <div><strong>Demo forecast.</strong> The chart uses generated sample data, not KafalatCare income. Choose <strong>Real data</strong> above to inspect saved completed donations.</div>
   </div>
-{% else %}
-  <div class="alert alert-secondary" role="status">
-    Actual mode uses completed donation records only. The current month is excluded because it is incomplete; pending and failed donations are not counted.
+  {% elif not forecast.forecast_available %}
+  <div class="alert alert-info forecast-mode-note d-flex align-items-start gap-2" role="status">
+    <i class="bi bi-info-circle-fill mt-1"></i>
+    <div><strong>Real donation history.</strong> {{ forecast.message }}</div>
   </div>
-{% endif %}
-
-{% if can_forecast %}
-  {% if drop_warning %}
-    <div class="alert alert-warning" role="alert">
-      <h2 class="h5">Possible donation drop ahead</h2>
-      <p>The time-series estimate is {{ change_from_recent_percent|floatformat:1 }}% below the average of the latest three complete months ({{ recent_average_display }}).</p>
-      <p class="mb-0">Review recent records and consider donor outreach before {{ forecast_month|date:"F Y" }}. This is a planning alert only; no messages or campaigns are sent automatically. Check the confidence level before acting.</p>
-    </div>
   {% else %}
-    <div class="alert alert-success" role="status">
-      No {{ drop_warning_threshold_percent|floatformat:0 }}% or greater drop is projected against the latest three-month average for {{ forecast_month|date:"F Y" }}.
-    </div>
+    {% if not forecast_alerts %}<p class="text-muted mb-3">{{ forecast.message }}</p>{% endif %}
   {% endif %}
+
   <div class="row g-3 mb-4">
-    <div class="col-md-6 col-xl-3">
-      <div class="card shadow-sm border-0 h-100">
-        <div class="card-body">
-          <div class="text-muted small">Forecast for {{ forecast_month|date:"F Y" }}</div>
-          <div class="fs-3 fw-bold">{{ forecast_amount_display }}</div>
-          <div class="small text-muted">Trend: {{ trend }}</div>
-        </div>
-      </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="card dashboard-card forecast-metric border-0"><div class="card-body dashboard-card-body">
+        <div class="forecast-metric-label">Selected source</div>
+        <div class="forecast-metric-value">{% if forecast.mode == 'synthetic' %}Demo{% else %}Real{% endif %}</div>
+        <div class="small text-muted">{% if forecast.mode == 'synthetic' %}Generated preview data{% else %}Completed donation records{% endif %}</div>
+      </div></div>
     </div>
-    <div class="col-md-6 col-xl-3">
-      <div class="card shadow-sm border-0 h-100">
-        <div class="card-body">
-          <div class="text-muted small">Estimated range</div>
-          <div class="fs-5 fw-semibold">{{ lower_bound_display }} – {{ upper_bound_display }}</div>
-          <div class="small text-muted">Model-based range, not a guarantee</div>
-        </div>
-      </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="card dashboard-card forecast-metric border-0"><div class="card-body dashboard-card-body">
+        <div class="forecast-metric-label">Recent 30-day total</div>
+        <div class="forecast-metric-value">PKR {{ history_total|floatformat:0 }}</div>
+        <div class="small text-muted">Daily totals shown in the chart</div>
+      </div></div>
     </div>
-    <div class="col-md-6 col-xl-3">
-      <div class="card shadow-sm border-0 h-100">
-        <div class="card-body">
-          <div class="text-muted small">Data confidence</div>
-          <div><span class="badge bg-{{ confidence_color }} fs-6">{{ confidence }}</span></div>
-          <div class="small text-muted mt-2">{{ history_months }} months; {{ active_months }} with donations</div>
-        </div>
-      </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="card dashboard-card forecast-metric border-0"><div class="card-body dashboard-card-body">
+        <div class="forecast-metric-label">Next 30-day estimate</div>
+        <div class="forecast-metric-value">{% if forecast_available %}PKR {{ forecast_total|floatformat:0 }}{% else %}Not ready{% endif %}</div>
+        <div class="small text-muted">{% if forecast_available %}Model estimate, not guaranteed income{% else %}More real history is needed{% endif %}</div>
+      </div></div>
     </div>
-    <div class="col-md-6 col-xl-3">
-      <div class="card shadow-sm border-0 h-100">
-        <div class="card-body">
-          <div class="text-muted small">Forecast method</div>
-          <div class="fw-semibold">Holt linear trend</div>
-          <div class="small text-muted">Recent trend; seasonal effects are not modeled</div>
-        </div>
-      </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+      <div class="card dashboard-card forecast-metric border-0"><div class="card-body dashboard-card-body">
+        <div class="forecast-metric-label">Model confidence</div>
+        <div class="forecast-metric-value text-capitalize">{% if forecast_available %}{{ forecast.confidence }}{% else %}Insufficient{% endif %}</div>
+        <div class="small text-muted">Based on history and holdout error, not a probability</div>
+      </div></div>
     </div>
   </div>
-{% else %}
-  <div class="alert alert-warning" role="alert">
-    <h2 class="h5">Not enough actual donation history yet</h2>
-    <p class="mb-0">{{ confidence_detail }} Add verified donations over time, or switch to demo data to preview the forecasting screen. No actual-data estimate is being shown.</p>
-  </div>
+
+  <section class="card dashboard-card module-panel border-0 mb-4">
+    <div class="card-header dashboard-card-header bg-white d-flex align-items-start justify-content-between flex-wrap gap-2">
+      <div>
+        <h2 class="dashboard-card-title"><i class="bi bi-graph-up-arrow"></i> Daily donation trend</h2>
+        <p class="dashboard-card-subtitle mb-0">Completed donation totals by day{% if forecast_available %}, followed by the next 30 days{% endif %}.</p>
+      </div>
+      {% if forecast.mode == 'real' and forecast_available %}
+      <span class="badge text-bg-success text-capitalize">Real model | {{ forecast.confidence }} confidence</span>
+      {% elif forecast.mode == 'synthetic' %}
+      <span class="badge text-bg-warning">Synthetic demo</span>
+      {% else %}
+      <span class="badge text-bg-secondary">Real history · forecast pending</span>
+      {% endif %}
+    </div>
+    <div class="card-body dashboard-card-body">
+      {% if chart_data.labels %}
+      <div class="forecast-chart-frame">
+        <canvas id="donationForecastChart" role="img" aria-label="Daily completed donation history and forecast"></canvas>
+      </div>
+      <div class="d-flex flex-wrap justify-content-between gap-2 small text-muted mt-3">
+        <span><i class="bi bi-circle-fill me-1" style="color:#08785e;"></i>Completed donations</span>
+        {% if forecast_available %}<span><i class="bi bi-circle-fill me-1" style="color:#d69a2d;"></i>30-day model forecast</span>{% endif %}
+        {% if forecast_available %}<span>Holdout MAE PKR {{ forecast.model_mae|floatformat:0 }}/day · same-weekday baseline PKR {{ forecast.baseline_mae|floatformat:0 }}/day</span>{% endif %}
+      </div>
+      {{ chart_data|json_script:"donation-forecast-data" }}
+      {% else %}
+      <div class="text-center py-5">
+        <i class="bi bi-bar-chart-line text-success" style="font-size:2.5rem;"></i>
+        <h3 class="h5 mt-3">No real donation history yet</h3>
+        <p class="text-muted mb-0">Choose Demo data to preview the chart. Completed donations will appear here when saved.</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
 {% endif %}
 
-<div class="card shadow-sm border-0 mb-4">
-  <div class="card-header bg-white border-bottom">
-    <h2 class="h5 mb-0">Monthly donation history and forecast</h2>
+<section class="card dashboard-card module-panel border-0" id="donation-history">
+  <div class="card-header dashboard-card-header bg-white d-flex align-items-start justify-content-between flex-wrap gap-2">
+    <div>
+      <h2 class="dashboard-card-title"><i class="bi bi-clock-history"></i> Completed donation history</h2>
+      <p class="dashboard-card-subtitle mb-0">{{ donation_count }} completed record{{ donation_count|pluralize }} · grouped by date for the model's training data.</p>
+    </div>
+    <span class="badge text-bg-light border">{{ page_obj.paginator.count }} matching date{{ page_obj.paginator.count|pluralize }}</span>
   </div>
-  <div class="card-body">
-    {% if history %}
-      <canvas id="donationForecastChart" height="110" aria-label="Monthly donations and forecast chart" role="img"></canvas>
-    {% else %}
-      <p class="text-muted mb-0">No completed donations are available in the selected actual-data window.</p>
+  <div class="card-body dashboard-card-body">
+    <form method="get" action="{% url 'donation_forecast' %}#donation-history" class="row g-3 align-items-end mb-4">
+      <input type="hidden" name="source" value="{{ selected_source }}">
+      <div class="col-12 col-sm-4 col-lg-3 forecast-history-filter">
+        <label for="history-year" class="form-label">Year</label>
+        <select class="form-select" id="history-year" name="year">
+          <option value="">All years</option>
+          {% for year in years %}<option value="{{ year }}" {% if year_filter == year|stringformat:"s" %}selected{% endif %}>{{ year }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-4 col-lg-3 forecast-history-filter">
+        <label for="history-month" class="form-label">Month</label>
+        <select class="form-select" id="history-month" name="month">
+          <option value="">All months</option>
+          {% for number,label in months %}<option value="{{ number }}" {% if month_filter == number|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-auto d-flex gap-2">
+        <button class="btn btn-success" type="submit"><i class="bi bi-funnel me-1"></i>Apply filters</button>
+        <a class="btn btn-outline-secondary" href="{% url 'donation_forecast' %}?source={{ selected_source }}#donation-history">Clear</a>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead><tr><th scope="col">Date</th><th scope="col" class="text-end">Completed donations</th><th scope="col" class="text-end">Daily total</th></tr></thead>
+        <tbody>
+          {% for row in page_obj %}
+          <tr>
+            <td class="fw-semibold">{{ row.donated_at|date:"d M Y" }}</td>
+            <td class="text-end">{{ row.donation_count }}</td>
+            <td class="text-end">PKR {{ row.amount|floatformat:2 }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="text-center text-muted py-5">No completed donations match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3" aria-label="Donation history pages">
+      <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      <div class="btn-group">
+        {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ filter_query }}{% if filter_query %}&{% endif %}page={{ page_obj.previous_page_number }}#donation-history">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ filter_query }}{% if filter_query %}&{% endif %}page={{ page_obj.next_page_number }}#donation-history">Next</a>{% endif %}
+      </div>
+    </nav>
     {% endif %}
-    <p class="small text-muted mb-0 mt-3">{{ confidence_detail }}</p>
   </div>
-</div>
+</section>
 
-{% if history %}
-  <div class="card shadow-sm border-0" id="donation-history">
-    <div class="card-header bg-white border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-      <h2 class="h5 mb-0">Donation history</h2>
-      <button
-        class="btn btn-outline-success btn-sm"
-        id="donation-history-toggle"
-        type="button"
-        aria-controls="donation-history-panel"
-        aria-expanded="false"
-      >Show history</button>
-    </div>
-    <div class="card-body" id="donation-history-panel" hidden>
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-3">
-        <div class="btn-group" role="tablist" aria-label="Donation history period">
-          <button
-            class="btn btn-success"
-            id="monthly-history-tab"
-            type="button"
-            role="tab"
-            aria-controls="monthly-history-panel"
-            aria-selected="true"
-            data-history-tab="monthly"
-          >Monthly</button>
-          <button
-            class="btn btn-outline-success"
-            id="yearly-history-tab"
-            type="button"
-            role="tab"
-            aria-controls="yearly-history-panel"
-            aria-selected="false"
-            data-history-tab="yearly"
-          >Yearly</button>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-          <div>
-            <label class="form-label small mb-1" for="history-year-filter">Year</label>
-            <select class="form-select form-select-sm" id="history-year-filter">
-              <option value="all">All years</option>
-            </select>
-          </div>
-          <div id="history-month-filter-group">
-            <label class="form-label small mb-1" for="history-month-filter">Month</label>
-            <select class="form-select form-select-sm" id="history-month-filter">
-              <option value="all">All months</option>
-              <option value="1">January</option>
-              <option value="2">February</option>
-              <option value="3">March</option>
-              <option value="4">April</option>
-              <option value="5">May</option>
-              <option value="6">June</option>
-              <option value="7">July</option>
-              <option value="8">August</option>
-              <option value="9">September</option>
-              <option value="10">October</option>
-              <option value="11">November</option>
-              <option value="12">December</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <p class="small text-muted">Monthly view can be filtered by year and month. Yearly totals include only the months available in this history; the incomplete current month is excluded.</p>
+{% if not forecast.error and chart_data.labels %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const canvas = document.getElementById('donationForecastChart');
+  const dataElement = document.getElementById('donation-forecast-data');
+  if (!canvas || !dataElement || typeof Chart === 'undefined') return;
 
-      <div id="monthly-history-panel" role="tabpanel" aria-labelledby="monthly-history-tab">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead>
-              <tr><th scope="col">Month</th><th scope="col" class="text-end">Donation total</th></tr>
-            </thead>
-            <tbody id="monthly-history-rows">
-              {% for item in history reversed %}
-                <tr data-monthly-history data-year="{{ item.month|date:'Y' }}" data-month="{{ item.month|date:'n' }}">
-                  <td>{{ item.month|date:"F Y" }}</td>
-                  <td class="text-end">{{ item.formatted_amount }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        <p class="small text-muted mt-3 mb-0" id="monthly-history-empty" hidden>No months match these filters.</p>
-      </div>
+  const data = JSON.parse(dataElement.textContent);
+  const hasForecast = data.forecast.some(value => value !== null);
+  const forecastStart = data.actual.findIndex(value => value === null);
+  const context = canvas.getContext('2d');
+  const historyFill = context.createLinearGradient(0, 0, 0, 430);
+  historyFill.addColorStop(0, 'rgba(8, 120, 94, 0.24)');
+  historyFill.addColorStop(1, 'rgba(8, 120, 94, 0.015)');
 
-      <div id="yearly-history-panel" role="tabpanel" aria-labelledby="yearly-history-tab" hidden>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead>
-              <tr><th scope="col">Year</th><th scope="col" class="text-end">Donation total</th></tr>
-            </thead>
-            <tbody id="yearly-history-rows">
-              {% for item in yearly_history %}
-                <tr data-yearly-history data-year="{{ item.year }}">
-                  <td>{{ item.year }}</td>
-                  <td class="text-end">{{ item.formatted_amount }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        <p class="small text-muted mt-3 mb-0" id="yearly-history-empty" hidden>No years match this filter.</p>
-      </div>
-    </div>
-  </div>
-{% endif %}
+  const datasets = [{
+    label: 'Completed donations',
+    data: data.actual,
+    borderColor: '#08785e',
+    backgroundColor: historyFill,
+    borderWidth: 3,
+    pointRadius: 2,
+    pointHoverRadius: 6,
+    pointBackgroundColor: '#ffffff',
+    pointBorderColor: '#08785e',
+    pointBorderWidth: 2,
+    fill: true,
+    tension: 0.32,
+    spanGaps: false,
+  }];
 
-{% if chart_data.labels %}
-  {{ chart_data|json_script:"donation-forecast-data" }}
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script>
-    const forecastData = JSON.parse(document.getElementById('donation-forecast-data').textContent);
-    const forecastCanvas = document.getElementById('donationForecastChart');
-    if (forecastCanvas && typeof Chart !== 'undefined') {
-      new Chart(forecastCanvas, {
-        type: 'bar',
-        data: {
-          labels: forecastData.labels,
-          datasets: [
-            {
-              label: 'Completed donations',
-              data: forecastData.actual,
-              backgroundColor: 'rgba(25, 135, 84, 0.65)',
-              borderColor: '#198754',
-              borderWidth: 1
-            },
-            {
-              label: 'Forecast (estimate)',
-              data: forecastData.forecast,
-              backgroundColor: 'rgba(13, 110, 253, 0.55)',
-              borderColor: '#0d6efd',
-              borderWidth: 1
-            }
-          ]
+  if (hasForecast) {
+    datasets.push({
+      label: '30-day model forecast',
+      data: data.forecast,
+      borderColor: '#d69a2d',
+      backgroundColor: 'rgba(214, 154, 45, 0.08)',
+      borderWidth: 3,
+      borderDash: [8, 5],
+      pointRadius: 2,
+      pointHoverRadius: 6,
+      pointBackgroundColor: '#fff8e8',
+      pointBorderColor: '#d69a2d',
+      pointBorderWidth: 2,
+      fill: false,
+      tension: 0.32,
+      spanGaps: false,
+    });
+  }
+
+  const forecastShade = {
+    id: 'forecastShade',
+    beforeDatasetsDraw(chart) {
+      if (!hasForecast || forecastStart < 0) return;
+      const x = chart.scales.x.getPixelForValue(forecastStart);
+      const { top, bottom, right } = chart.chartArea;
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(214, 154, 45, 0.045)';
+      ctx.fillRect(x, top, right - x, bottom - top);
+      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = 'rgba(214, 154, 45, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#946611';
+      ctx.font = '600 11px DM Sans, sans-serif';
+      ctx.fillText('FORECAST', Math.min(x + 8, right - 78), top + 16);
+      ctx.restore();
+    },
+  };
+
+  const shortDate = value => {
+    const date = new Date(`${value}T00:00:00`);
+    return new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(date);
+  };
+  const money = value => `PKR ${Number(value || 0).toLocaleString('en', { maximumFractionDigits: 0 })}`;
+
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: data.labels, datasets },
+    plugins: [forecastShade],
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 650, easing: 'easeOutQuart' },
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 8, right: 10, bottom: 0, left: 4 } },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { display: false },
+          ticks: {
+            color: '#72817f',
+            maxTicksLimit: 10,
+            maxRotation: 0,
+            callback(value) { return shortDate(data.labels[value]); },
+          },
         },
-        options: {
-          responsive: true,
-          scales: {
-            y: {
-              beginAtZero: true,
-              title: { display: true, text: '{{ amount_unit_label|escapejs }}' }
-            }
-          }
-        }
-      });
-    }
-
-    const historyToggle = document.getElementById('donation-history-toggle');
-    const historyPanel = document.getElementById('donation-history-panel');
-    if (historyToggle && historyPanel) {
-      const yearFilter = document.getElementById('history-year-filter');
-      const monthFilter = document.getElementById('history-month-filter');
-      const monthFilterGroup = document.getElementById('history-month-filter-group');
-      const monthlyRows = Array.from(document.querySelectorAll('[data-monthly-history]'));
-      const yearlyRows = Array.from(document.querySelectorAll('[data-yearly-history]'));
-      const monthlyPanel = document.getElementById('monthly-history-panel');
-      const yearlyPanel = document.getElementById('yearly-history-panel');
-      const tabs = Array.from(document.querySelectorAll('[data-history-tab]'));
-      let activeHistoryView = 'monthly';
-
-      const years = Array.from(new Set(
-        monthlyRows.map((row) => row.dataset.year)
-      )).sort((first, second) => Number(second) - Number(first));
-      years.forEach((year) => {
-        const option = document.createElement('option');
-        option.value = year;
-        option.textContent = year;
-        yearFilter.appendChild(option);
-      });
-
-      const applyHistoryFilters = () => {
-        const selectedYear = yearFilter.value;
-        const selectedMonth = monthFilter.value;
-        const rows = activeHistoryView === 'monthly' ? monthlyRows : yearlyRows;
-        let visibleRows = 0;
-
-        rows.forEach((row) => {
-          const matchesYear = selectedYear === 'all' || row.dataset.year === selectedYear;
-          const matchesMonth = (
-            activeHistoryView !== 'monthly'
-            || selectedMonth === 'all'
-            || row.dataset.month === selectedMonth
-          );
-          row.hidden = !(matchesYear && matchesMonth);
-          if (!row.hidden) visibleRows += 1;
-        });
-
-        document.getElementById('monthly-history-empty').hidden = (
-          activeHistoryView !== 'monthly' || visibleRows > 0
-        );
-        document.getElementById('yearly-history-empty').hidden = (
-          activeHistoryView !== 'yearly' || visibleRows > 0
-        );
-      };
-
-      historyToggle.addEventListener('click', () => {
-        historyPanel.hidden = !historyPanel.hidden;
-        historyToggle.setAttribute('aria-expanded', String(!historyPanel.hidden));
-        historyToggle.textContent = historyPanel.hidden ? 'Show history' : 'Hide history';
-      });
-
-      tabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-          activeHistoryView = tab.dataset.historyTab;
-          const showMonthly = activeHistoryView === 'monthly';
-          monthlyPanel.hidden = !showMonthly;
-          yearlyPanel.hidden = showMonthly;
-          monthFilterGroup.hidden = !showMonthly;
-          tabs.forEach((historyTab) => {
-            const isSelected = historyTab === tab;
-            historyTab.setAttribute('aria-selected', String(isSelected));
-            historyTab.classList.toggle('btn-success', isSelected);
-            historyTab.classList.toggle('btn-outline-success', !isSelected);
-          });
-          applyHistoryFilters();
-        });
-      });
-
-      yearFilter.addEventListener('change', applyHistoryFilters);
-      monthFilter.addEventListener('change', applyHistoryFilters);
-      applyHistoryFilters();
-    }
-  </script>
+        y: {
+          beginAtZero: true,
+          border: { display: false, dash: [3, 4] },
+          grid: { color: 'rgba(106, 127, 121, 0.12)' },
+          title: { display: true, text: 'PKR per day', color: '#72817f', font: { weight: '600' } },
+          ticks: { color: '#72817f', callback: value => money(value) },
+        },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#173a32',
+          padding: 12,
+          cornerRadius: 10,
+          displayColors: true,
+          callbacks: {
+            title(items) { return items.length ? new Date(`${data.labels[items[0].dataIndex]}T00:00:00`).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; },
+            label(item) { return `${item.dataset.label}: ${money(item.raw)}`; },
+          },
+        },
+      },
+    },
+  });
+});
+</script>
 {% endif %}
 {% endblock %}

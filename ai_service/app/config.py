@@ -10,3 +10,10 @@ class Config:
     )
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    PROGRESS_GEMINI_ENABLED = os.getenv(
+        'PROGRESS_GEMINI_ENABLED', ''
+    ).strip().lower() in {'1', 'true', 'yes', 'on'}
+    PROGRESS_GEMINI_API_KEY = os.getenv('PROGRESS_GEMINI_API_KEY', '')
+    PROGRESS_GEMINI_MODEL = os.getenv(
+        'PROGRESS_GEMINI_MODEL', 'gemini-2.5-flash-lite'
+    )

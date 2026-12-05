@@ -19,8 +19,9 @@ Response `200`: `{ "status": "ok", "service": "kafalatcare-ai" }`
 ## POST /health-pattern   (Status: READY)
 Analyses a child's health records and returns alerts (rule-based).
 
-**When to call:** when an authorized staff member clicks **Analyze Health Patterns** on a
-child's Health Timeline. The Django backend sends that child's saved health records.
+**When to call:** when an authorized user chooses **Analyze Health Patterns** from the
+child selector or child's Health Timeline. The Django backend sends that child's saved
+health records.
 The rules use the latest record and a rolling 30-day window where applicable.
 
 Request:
@@ -67,6 +68,83 @@ symptoms to `symptoms`. Results are shown on the child's Health Timeline for sta
 they are not persisted as medical records or treated as a diagnosis.
 
 Errors: `400 validation_error`, `401 unauthorized`
+
+---
+
+## POST /progress-analysis   (Status: READY)
+Adds exploratory per-child score and attendance trends and an IsolationForest
+unusual-pattern analysis to the Progress Monitoring page. Existing Django
+Rule-based checks remain authoritative and are calculated separately.
+
+The backend sends only generated aliases (`Student A`, etc.), score values and
+dates, and attendance statuses and dates. Names, database IDs, course names,
+and other profile fields are not accepted by this endpoint. Trends use a rolling
+180-day window. A score trend requires at least three distinct months with
+scored records. An attendance trend requires at least three months with at
+least five recorded school days per month; leave records are excluded.
+IsolationForest runs only when at least 15 children meet both trend
+requirements. Every finding includes its method, the input values, and date
+window. This is exploratory analysis, not a diagnosis or risk classifier.
+
+Request:
+```json
+{
+  "as_of": "2026-12-31",
+  "students": [
+    {
+      "alias": "Student A",
+      "scores": [
+        { "date": "2026-07-15", "score": 72.0 },
+        { "date": "2026-08-15", "score": 74.0 },
+        { "date": "2026-09-15", "score": 76.0 }
+      ],
+      "attendance": [
+        { "date": "2026-07-10", "status": "present" },
+        { "date": "2026-07-11", "status": "late" },
+        { "date": "2026-07-12", "status": "absent" }
+      ]
+    }
+  ]
+}
+```
+
+The Gemini summary is disabled by default. To opt in, set
+`PROGRESS_GEMINI_ENABLED=true` and `PROGRESS_GEMINI_API_KEY`. The summary
+provider receives only anonymous aliases and cohort aggregate numbers, never
+the raw per-child records or identifiers. Numeric claims in generated text are
+rejected; the UI presents the exact computed numbers separately. A deterministic
+template summary is used when Gemini is disabled or unavailable.
+
+The local demo command is run from `backend`:
+`python manage.py seed_progress_demo --confirm-demo-data`. It creates dated
+attendance and scores only for `DEMO-CH-` children and requires DEBUG mode,
+SQLite, and non-production SafePay settings.
+
+Errors: `400 validation_error`, `401 unauthorized`
+
+---
+
+## POST /donation-forecast   (Status: READY)
+Trains a daily Random Forest regressor in the AI service and predicts completed donation totals for the next 30 days. Django sends only date-level totals; donor names, account details, and transaction references are not sent.
+
+Request:
+```json
+{
+  "donations": [
+    { "date": "2026-01-01", "amount": 5000.00 },
+    { "date": "2026-01-02", "amount": 2500.00 }
+  ],
+  "horizon": 30,
+  "as_of": "2026-12-04",
+  "source": "auto"
+}
+```
+
+`source` accepts `auto`, `demo`, or `real`. When completed KafalatCare donations span at least 30 days and include a recent record, the service trains on up to 365 days of daily totals. It validates the model on a chronological holdout and compares its mean absolute error (MAE) with a same-weekday baseline. `auto` uses a clearly labelled deterministic synthetic series if real history is not eligible; `demo` always selects that generated sample; `real` always returns real history and only trains when the required history exists. In real mode with insufficient history, `forecast` is empty and `forecast_available` is false. Synthetic values are never written to the donation ledger.
+
+Response fields include `mode` (`real` or `synthetic`), `forecast_available`, `confidence`, `message`, `history`, `forecast`, `model_mae`, `baseline_mae`, `model_validated`, `observed_drop_percent`, `observed_drop_alert`, and `predicted_drop_alert`. Observed drop compares the latest 30 completed days with the preceding 30 days; both drop flags use a 10% threshold and only apply to real data. `campaign_alert` is set only for validated real-data forecasts that predict at least a 10% drop against the latest 30-day total. This asks an administrator to review and consider a campaign; it never starts one automatically. Django caches successful responses for six hours per source and donation-data signature.
+
+Errors: `400 validation_error`, `401 unauthorized`, `503 service_misconfigured`.
 
 ---
 
@@ -199,4 +277,4 @@ is not signed in; `413` when file or extracted text limits are exceeded; `422` w
 no selectable text can be extracted; `429 rate_limited`; `502 provider_error`;
 `503 service_unavailable`.
 
-Upcoming endpoints: `/progress-monitor`, `/risk-score`, `/forecast`, `/generate-report`
+Upcoming endpoints: `/progress-monitor`, `/risk-score`, `/generate-report`

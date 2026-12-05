@@ -1,0 +1,123 @@
+{% extends "core/base.html" %}
+
+{% block title %}Health Pattern Analysis - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Child Health</div>
+    <h1 class="dashboard-title">Health Pattern Analysis</h1>
+    <p class="dashboard-subtitle">Select a child to open their medical timeline or analyze saved health records.</p>
+  </div>
+  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+    <i class="bi bi-arrow-left"></i> AI tools
+  </a>
+</section>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-12 col-md-8 col-lg-6">
+        <label for="healthChildSearch" class="form-label">Find a child</label>
+        <input
+          id="healthChildSearch"
+          type="search"
+          name="search"
+          class="form-control"
+          value="{{ search_query }}"
+          placeholder="Search by name or child ID"
+        >
+      </div>
+      <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-success"><i class="bi bi-search me-1"></i>Search</button>
+        <a href="{% url 'health_pattern_child_list' %}" class="btn btn-outline-secondary">Clear</a>
+      </div>
+      <div class="col-12 col-md text-md-end small text-muted">
+        {{ page_obj.paginator.count }} child{{ page_obj.paginator.count|pluralize }}
+      </div>
+    </form>
+  </div>
+</section>
+
+<div class="alert alert-info d-flex align-items-start gap-2" role="note">
+  <i class="bi bi-info-circle-fill mt-1"></i>
+  <div>Choose <strong>Analyze &amp; open timeline</strong> to review health-pattern findings alongside the child’s saved medical history. Findings are for staff review and are not a diagnosis.</div>
+</div>
+
+<section class="row g-3">
+  {% for child in page_obj %}
+  <div class="col-12 col-md-6 col-xl-4">
+    <article class="card dashboard-card border-0 h-100">
+      <div class="card-body dashboard-card-body d-flex flex-column">
+        <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+          <div>
+            <h2 class="h5 mb-1">
+              <a class="text-decoration-none" href="{% url 'child_health_timeline' child.pk %}">{{ child.full_name }}</a>
+            </h2>
+            <span class="small text-muted">{{ child.child_id }}</span>
+          </div>
+          <span class="badge {% if child.health_status == 'medical_care' or child.health_status == 'under_care' %}text-bg-warning{% elif child.health_status == 'observation' %}text-bg-info{% else %}text-bg-success{% endif %}">
+            {{ child.get_health_status_display }}
+          </span>
+        </div>
+
+        <div class="d-flex justify-content-between gap-3 border-top border-bottom py-3 mb-3">
+          <div>
+            <div class="small text-muted">Saved health records</div>
+            <div class="fw-semibold">{{ child.health_record_count }}</div>
+          </div>
+          <div class="text-end">
+            <div class="small text-muted">Latest checkup</div>
+            <div class="fw-semibold">{% if child.latest_health_record %}{{ child.latest_health_record|date:"d M Y" }}{% else %}No records{% endif %}</div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-auto">
+          {% if child.health_record_count %}
+          <form method="post" action="{% url 'health_pattern_analyze' child.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success">
+              <i class="bi bi-activity me-1"></i>Analyze &amp; open timeline
+            </button>
+          </form>
+          <a href="{% url 'child_health_timeline' child.pk %}" class="btn btn-outline-secondary">
+            <i class="bi bi-clock-history me-1"></i>View history
+          </a>
+          {% else %}
+          <a href="{% url 'health_record_create' %}?child={{ child.pk }}" class="btn btn-outline-success">
+            <i class="bi bi-plus-circle me-1"></i>Add first health record
+          </a>
+          {% endif %}
+        </div>
+      </div>
+    </article>
+  </div>
+  {% empty %}
+  <div class="col-12">
+    <div class="card dashboard-card border-0"><div class="card-body text-center py-5">
+      <i class="bi bi-person-search text-success" style="font-size:2.5rem;"></i>
+      <h2 class="h5 mt-3">No children found</h2>
+      <p class="text-muted mb-0">Try a different name or child ID.</p>
+    </div></div>
+  </div>
+  {% endfor %}
+</section>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4" aria-label="Child pages">
+  <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  <div class="btn-group">
+    {% if page_obj.has_previous %}<a class="btn btn-outline-secondary" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+    {% if page_obj.has_next %}<a class="btn btn-outline-secondary" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endblock %}

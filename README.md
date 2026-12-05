@@ -90,6 +90,26 @@ python -m ai_service.run
 Django is available at `http://127.0.0.1:8000/`. The AI health check is
 `http://127.0.0.1:5000/health`.
 
+## Recreate local demo data
+
+After migrations, a classmate can create the same synthetic development data in
+their own local SQLite database. Run these from the repository root with
+`DEBUG=True` and SafePay configured for a non-production environment:
+
+```powershell
+python backend\manage.py seed_test_people --confirm-demo-data
+python backend\manage.py seed_progress_demo --confirm-demo-data
+python backend\manage.py seed_demo_donations --confirm-demo-data
+python backend\manage.py seed_meal_schedule
+```
+
+The first command creates clearly marked fictional child, staff, sponsorship,
+payment, support, and other demo records. The progress and donation commands add
+synthetic history for the monitoring and forecast screens. These commands seed a
+new local database; they do not copy this computer's SQLite database or its real
+records. The seeding commands refuse to run outside their configured local-demo
+conditions. Create a separate administrator account with `createsuperuser`.
+
 ## Health-pattern analysis and alerts
 
 Administrators can analyze any child's records. Doctors can analyze their assigned
@@ -144,33 +164,33 @@ snapshots include the assessment date and scoring-method version.
 
 ## Donation forecasting
 
-Administrators can open **AI & Monitoring Tools > Donation Forecasting** and switch
-between a clearly marked demo and actual donation records. The demo uses monthly
-aggregates from [Kaggle's Animal Charity: Wildlife Conservation Donations
-dataset](https://www.kaggle.com/datasets/jaderz/synthetic-animal-charity-donations),
-version 3, licensed CC0. The source is explicitly synthetic and fictional. Only
-its 10,000 synthetic records spanning June 2023 through June 2025 were used; only
-the 25 month/amount totals are stored in
-`backend/donations/data/kaggle_donation_demo_monthly.csv`. Donor names and emails
-are omitted. Demo month labels are shifted to the current timeline, and the
-dataset does not specify a currency, so demo amounts are not shown as PKR. Demo
-values are never inserted into the donation ledger or presented as KafalatCare's
-real history.
+Administrators can open **AI & Monitoring Tools > Donation Forecasting** to open
+the dedicated forecast page. Its top-right switch lets administrators compare
+the generated demo chart with real completed donation history. Selecting Real
+shows existing records even before there is enough history to train a model; in
+that case the chart explains that an actual-data forecast is not available yet.
+The page ends with date-grouped donation history and month/year filters.
 
-The forecast uses Holt's linear trend with smoothing parameters alpha 0.5 and
-beta 0.2. A planning warning appears when the next-month estimate is at least 10%
-below the average of the latest three complete months; it asks administrators to
-review the data and consider outreach but does not send messages or launch
-campaigns. The page also shows a model-error range and a heuristic confidence
-label. The model does not account for seasonal events, and neither the warning
-nor range is a guarantee or calibrated probability.
+The model and training code live in `ai_service/forecasting`; Django aggregates
+only completed donations into daily totals and calls the protected AI-service
+endpoint. No donor identity or transaction details are sent. The service trains
+a Random Forest on up to 365 days of real donation totals after the records span
+at least 30 days and include recent activity. It evaluates a chronological
+holdout against a same-weekday baseline before using the forecast for a campaign
+flag. The displayed confidence band summarizes the available history and holdout
+error; it is not a calibrated probability. Django caches successful forecasts
+for six hours.
 
-Actual forecasts use completed donations from the last 24 complete months;
-pending, failed, and current-month donations are excluded. The actual-data
-forecast is withheld until there are at least 12 months of history and completed
-donations in at least six different months. The history table is collapsed until
-opened; administrators can switch between monthly rows (filterable by year and
-month) and yearly totals for the months in the selected history window.
+When Demo is selected, the chart uses deterministic synthetic data and labels it
+clearly; those values are never added to the donations ledger and must not be
+treated as KafalatCare income. Real mode always shows saved completed donation
+history, but waits to train until the real-history threshold is met. If a
+validated real-data forecast predicts a drop of at least 10% from the latest
+30-day total, the page asks an administrator to review and consider a fundraising
+campaign. Low-confidence forecasts and observed or projected drops also create
+deduplicated in-app admin notifications when the admin dashboard or forecast page
+checks real data. They do not create or launch a campaign automatically. Install
+AI-service dependencies with `python -m pip install -r ai_service/requirements.txt`.
 
 ## Sponsor workflow
 

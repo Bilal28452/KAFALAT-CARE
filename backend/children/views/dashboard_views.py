@@ -11,6 +11,7 @@ from accounts.dashboard import record_audit_log
 from staff_management.models import StaffMember
 from ..models import Attendance, Child, EducationRecord, Course, EducationResult
 from ..education_progress import analyze_education_progress
+from ..progress_ai_client import build_anonymous_students, request_progress_analysis
 
 
 @login_required(login_url='admin_login')
@@ -175,9 +176,11 @@ def education_progress_monitoring(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
+    student_filter = request.GET.get('student', '').strip()
     today = timezone.localdate()
     attendance_start = today - timedelta(days=29)
-    children = Child.objects.select_related('education_record').prefetch_related(
+    ml_window_start = today - timedelta(days=179)
+    children = list(Child.objects.select_related('education_record').prefetch_related(
         Prefetch(
             'education_results',
             queryset=EducationResult.objects.select_related('course').order_by('created_at', 'pk'),
@@ -186,30 +189,72 @@ def education_progress_monitoring(request):
         Prefetch(
             'attendances',
             queryset=Attendance.objects.filter(
-                date__gte=attendance_start,
+                date__gte=ml_window_start,
                 date__lte=today,
             ).order_by('date', 'pk'),
             to_attr='progress_attendance',
         ),
-    ).order_by('child_id')
+    ).order_by('child_id'))
+
+    anonymous_students, child_aliases = build_anonymous_students(
+        children,
+        ml_window_start,
+        today,
+    )
+    alias_by_child_pk = {
+        child.pk: alias for alias, child in child_aliases.items()
+    }
+    ml_result = (
+        request_progress_analysis(anonymous_students, today)
+        if children else None
+    )
+    ml_error = ml_result.get('error') if ml_result else ''
+    findings_by_alias = {}
+    ml_notes_by_alias = {}
+    if ml_result and not ml_error:
+        findings_by_alias = {
+            student['alias']: student['findings']
+            for student in ml_result['student_findings']
+        }
+        ml_notes_by_alias = {
+            student['alias']: student['data_notes']
+            for student in ml_result['student_findings']
+        }
 
     student_rows = []
     students_with_findings = 0
     students_with_limited_data = 0
-    for child in children:
+    visible_children = [
+        child for child in children
+        if (
+            not student_filter
+            or student_filter.casefold() in child.full_name.casefold()
+            or student_filter.casefold() in child.child_id.casefold()
+        )
+    ]
+    for child in visible_children:
         analysis = analyze_education_progress(
             child.progress_results,
             child.progress_attendance,
             today=today,
         )
-        if analysis['findings']:
+        ml_findings = findings_by_alias.get(alias_by_child_pk[child.pk], [])
+        ml_data_notes = ml_notes_by_alias.get(alias_by_child_pk[child.pk], [])
+        ml_needs_staff_review = any(
+            finding['method'] == 'Unusual pattern' for finding in ml_findings
+        )
+        if analysis['findings'] or ml_findings:
             students_with_findings += 1
-        if analysis['data_notes']:
+        if analysis['data_notes'] or ml_data_notes:
             students_with_limited_data += 1
         student_rows.append({
             'child': child,
+            'is_demo_data': child.child_id.startswith('DEMO-CH-'),
             'grade': child.education_record.get_grade_level_display()
             if hasattr(child, 'education_record') else '',
+            'ml_findings': ml_findings,
+            'ml_data_notes': ml_data_notes,
+            'ml_needs_staff_review': ml_needs_staff_review,
             **analysis,
         })
 
@@ -221,11 +266,21 @@ def education_progress_monitoring(request):
     )
     return render(request, 'children/education_progress_monitoring.html', {
         'student_rows': student_rows,
+        'student_filter': student_filter,
         'student_count': len(student_rows),
         'students_with_findings': students_with_findings,
         'students_with_limited_data': students_with_limited_data,
         'attendance_start': attendance_start,
+        'ml_window_start': ml_window_start,
         'today': today,
+        'ml_error': ml_error,
+        'ml_summary': ml_result.get('summary') if ml_result and not ml_error else None,
+        'unusual_detection': (
+            ml_result.get('unusual_detection') if ml_result and not ml_error else None
+        ),
+        'has_demo_data': any(
+            child.child_id.startswith('DEMO-CH-') for child in children
+        ),
     })
 
 

@@ -7,7 +7,7 @@
 {% block content %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
-    <div class="dashboard-kicker">Student Workspace · {{ child.child_id }}</div>
+    <div class="dashboard-kicker">Student Workspace · {{ child.child_id }} · KC ID {{ child|kc_id|default:"—" }}</div>
     <h2 class="dashboard-title">{{ page_title }}</h2>
     <p class="dashboard-subtitle">Your education, wellbeing, meals, and profile in one place.</p>
   </div>
@@ -26,8 +26,8 @@
   <div class="col-12 col-xl-7">
     <section class="dashboard-card border-0 h-100">
       <div class="dashboard-card-header"><h3 class="dashboard-card-title"><i class="bi bi-journal-check"></i> Recent Results</h3><p class="dashboard-card-subtitle">Your most recent class results and grades.</p></div>
-      <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>Subject</th><th>Term</th><th>Score</th><th>Grade</th></tr></thead><tbody>
-        {% for result in recent_results %}<tr><td>{{ result.course.title|default:'Course' }}</td><td>{{ result.get_term_display|default:result.term|default:'—' }}</td><td>{% if result.score is not None %}{{ result.score }}%{% else %}—{% endif %}</td><td>{{ result.grade|default:'—' }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-muted py-4">Your results will appear here when your teacher records them.</td></tr>{% endfor %}
+      <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Subject</th><th>Term</th><th>Score</th><th>Grade</th></tr></thead><tbody>
+        {% for result in recent_results %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ result|kc_id|default:"—" }}</td><td>{{ result.course.title|default:'Course' }}</td><td>{{ result.get_term_display|default:result.term|default:'—' }}</td><td>{% if result.score is not None %}{{ result.score }}%{% else %}—{% endif %}</td><td>{{ result.grade|default:'—' }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">Your results will appear here when your teacher records them.</td></tr>{% endfor %}
       </tbody></table></div>
     </section>
   </div>
@@ -35,7 +35,7 @@
     <section class="dashboard-card border-0 h-100">
       <div class="dashboard-card-header"><h3 class="dashboard-card-title"><i class="bi bi-calendar2-week"></i> Recent Attendance</h3><p class="dashboard-card-subtitle">Your latest attendance records.</p></div>
       <div class="list-group list-group-flush">
-        {% for record in recent_attendance|slice:":6" %}<div class="list-group-item d-flex justify-content-between align-items-center"><span>{{ record.date|date:'M d, Y' }}</span><span class="badge {% if record.status == 'present' or record.status == 'late' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ record.get_status_display }}</span></div>{% empty %}<div class="list-group-item text-muted py-4">Your attendance updates will appear here.</div>{% endfor %}
+        {% for record in recent_attendance|slice:":6" %}<div class="list-group-item d-flex justify-content-between align-items-center"><span><span class="badge bg-light text-dark border me-1"># {% row_serial forloop.counter %}</span><span class="badge bg-primary-subtle text-primary me-1">{{ record|kc_id|default:"—" }}</span>{{ record.date|date:'M d, Y' }}</span><span class="badge {% if record.status == 'present' or record.status == 'late' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ record.get_status_display }}</span></div>{% empty %}<div class="list-group-item text-muted py-4">Your attendance updates will appear here.</div>{% endfor %}
       </div>
     </section>
   </div>
@@ -55,16 +55,16 @@
 {% elif active_section == 'results' %}
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><div><h3 class="dashboard-card-title"><i class="bi bi-award"></i> My Results</h3><p class="dashboard-card-subtitle">Results and teacher feedback recorded for you.</p></div></div>
-  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Subject</th><th>Term</th><th>Score</th><th>Grade</th><th>Teacher feedback</th></tr></thead><tbody>
-    {% for result in recent_results %}<tr><td>{{ result.course.title|default:'Course' }}</td><td>{{ result.get_term_display|default:result.term|default:'—' }}</td><td>{% if result.score is not None %}{{ result.score }}%{% else %}—{% endif %}</td><td>{{ result.grade|default:'—' }}</td><td>{{ result.remarks|default:'—' }}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No results have been recorded yet.</td></tr>{% endfor %}
+  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Subject</th><th>Term</th><th>Score</th><th>Grade</th><th>Teacher feedback</th></tr></thead><tbody>
+    {% for result in recent_results %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ result|kc_id|default:"—" }}</td><td>{{ result.course.title|default:'Course' }}</td><td>{{ result.get_term_display|default:result.term|default:'—' }}</td><td>{% if result.score is not None %}{{ result.score }}%{% else %}—{% endif %}</td><td>{{ result.grade|default:'—' }}</td><td>{{ result.remarks|default:'—' }}</td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No results have been recorded yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 
 {% elif active_section == 'attendance' %}
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><div><h3 class="dashboard-card-title"><i class="bi bi-calendar-check"></i> My Attendance</h3><p class="dashboard-card-subtitle">{{ attendance_percent }}% attendance · {{ present_count }} attended days out of {{ attendance_count }}</p></div></div>
-  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Date</th><th>Status</th></tr></thead><tbody>
-    {% for record in recent_attendance %}<tr><td>{{ record.date|date:'M d, Y' }}</td><td><span class="badge {% if record.status == 'present' or record.status == 'late' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ record.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="2" class="text-center text-muted py-4">No attendance records have been recorded yet.</td></tr>{% endfor %}
+  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Status</th></tr></thead><tbody>
+    {% for record in recent_attendance %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ record|kc_id|default:"—" }}</td><td>{{ record.date|date:'M d, Y' }}</td><td><span class="badge {% if record.status == 'present' or record.status == 'late' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ record.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No attendance records have been recorded yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 
@@ -79,16 +79,16 @@
 {% elif active_section == 'checkups' %}
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><div><h3 class="dashboard-card-title"><i class="bi bi-calendar2-heart"></i> Check-up History</h3><p class="dashboard-card-subtitle">Your recorded check-up dates and vaccination status.</p></div></div>
-  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Record</th><th>Last check-up</th><th>Next check-up</th><th>Vaccinations</th></tr></thead><tbody>
-    {% for record in checkup_history %}<tr><td>{{ record.get_record_type_display }}</td><td>{{ record.last_checkup|date:'M d, Y' }}</td><td>{{ record.next_checkup|date:'M d, Y'|default:'Not scheduled' }}</td><td>{{ record.get_vaccinations_display }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No check-up information has been recorded yet.</td></tr>{% endfor %}
+  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Record</th><th>Last check-up</th><th>Next check-up</th><th>Vaccinations</th></tr></thead><tbody>
+    {% for record in checkup_history %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ record|kc_id|default:"—" }}</td><td>{{ record.get_record_type_display }}</td><td>{{ record.last_checkup|date:'M d, Y' }}</td><td>{{ record.next_checkup|date:'M d, Y'|default:'Not scheduled' }}</td><td>{{ record.get_vaccinations_display }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No check-up information has been recorded yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 
 {% elif active_section == 'meal_history' %}
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><div><h3 class="dashboard-card-title"><i class="bi bi-egg-fried"></i> Meal History</h3><p class="dashboard-card-subtitle">Recent meal updates from your care team.</p></div></div>
-  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Date</th><th>Meal</th><th>Menu</th><th>Status</th></tr></thead><tbody>
-    {% for meal in recent_meals %}<tr><td>{{ meal.date|date:'M d, Y' }}</td><td>{{ meal.get_meal_type_display }}</td><td>{{ meal.scheduled_food }}</td><td>{{ meal.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-muted py-4">No meal updates have been recorded yet.</td></tr>{% endfor %}
+  <div class="table-responsive"><table class="table table-striped table-hover align-middle mb-0"><thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Meal</th><th>Menu</th><th>Status</th></tr></thead><tbody>
+    {% for meal in recent_meals %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ meal|kc_id|default:"—" }}</td><td>{{ meal.date|date:'M d, Y' }}</td><td>{{ meal.get_meal_type_display }}</td><td>{{ meal.scheduled_food }}</td><td>{{ meal.get_status_display }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No meal updates have been recorded yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 
@@ -105,7 +105,7 @@
 {% elif active_section == 'profile_details' %}
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header"><h3 class="dashboard-card-title"><i class="bi bi-person-circle"></i> My Profile</h3></div>
-  <div class="dashboard-card-body"><dl class="row mb-0"><dt class="col-sm-4">Child ID</dt><dd class="col-sm-8">{{ child.child_id }}</dd><dt class="col-sm-4">Name</dt><dd class="col-sm-8">{{ child.full_name }}</dd><dt class="col-sm-4">Class</dt><dd class="col-sm-8">{{ education.get_grade_level_display|default:'Not set' }}</dd><dt class="col-sm-4">Academic year</dt><dd class="col-sm-8">{{ education.academic_year|default:'Not set' }}</dd><dt class="col-sm-4">Admission date</dt><dd class="col-sm-8">{{ child.admission_date|date:'M d, Y' }}</dd></dl></div>
+  <div class="dashboard-card-body"><dl class="row mb-0"><dt class="col-sm-4">KC ID</dt><dd class="col-sm-8">{{ child|kc_id|default:"—" }}</dd><dt class="col-sm-4">Child ID</dt><dd class="col-sm-8">{{ child.child_id }}</dd><dt class="col-sm-4">Name</dt><dd class="col-sm-8">{{ child.full_name }}</dd><dt class="col-sm-4">Class</dt><dd class="col-sm-8">{{ education.get_grade_level_display|default:'Not set' }}</dd><dt class="col-sm-4">Academic year</dt><dd class="col-sm-8">{{ education.academic_year|default:'Not set' }}</dd><dt class="col-sm-4">Admission date</dt><dd class="col-sm-8">{{ child.admission_date|date:'M d, Y' }}</dd></dl></div>
 </section>
 
 {% elif active_section == 'change_password' %}

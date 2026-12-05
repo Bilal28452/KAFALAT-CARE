@@ -9,6 +9,7 @@ def sponsorships_section():
     rows = []
     for sponsorship in Sponsorship.objects.select_related('child')[:50]:
         rows.append({
+            'kc_id': sponsorship.kc_id,
             'view_url': reverse('sponsorship_detail', args=[sponsorship.pk]),
             'edit_url': reverse('sponsorship_update', args=[sponsorship.pk]),
             'delete_url': reverse('sponsorship_delete', args=[sponsorship.pk]),

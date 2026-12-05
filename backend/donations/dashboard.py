@@ -20,6 +20,7 @@ def donations_section():
     for donation in donations:
         paid_payment = donation.paid_receipt_payments[0] if donation.paid_receipt_payments else None
         rows.append({
+            'kc_id': donation.kc_id,
             'view_url': reverse('donation_detail', args=[donation.pk]),
             'receipt_url': reverse('payment_receipt_download', args=[paid_payment.pk]) if paid_payment else '',
             'cells': [

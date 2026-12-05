@@ -1,11 +1,12 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+from core.models import KCIdentifiedModel
 from children.models import Child
 from staff_management.models import StaffMember
 
 
-class MealSchedule(models.Model):
+class MealSchedule(KCIdentifiedModel):
     """Weekly meal schedule template"""
     
     DAY_CHOICES = [
@@ -41,7 +42,7 @@ class MealSchedule(models.Model):
         return f"{self.get_day_display()} - {self.get_meal_type_display()}: {self.food_items}"
 
 
-class MealRecord(models.Model):
+class MealRecord(KCIdentifiedModel):
     """Daily meal consumption record for a child"""
     
     EATING_STATUS_CHOICES = [
@@ -69,7 +70,7 @@ class MealRecord(models.Model):
         return f"{self.child.full_name} - {self.date} - {self.get_meal_type_display()}: {self.get_status_display()}"
 
 
-class ChildAllergy(models.Model):
+class ChildAllergy(KCIdentifiedModel):
     """Allergies for each child"""
     
     child = models.OneToOneField(Child, on_delete=models.CASCADE, related_name='allergies')

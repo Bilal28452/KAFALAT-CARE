@@ -3,6 +3,8 @@ from django.conf import settings
 from django.utils import timezone
 from django.core.validators import MaxValueValidator, MinValueValidator
 
+from core.models import KCIdentifiedModel
+
 
 EDUCATION_LEVEL_CHOICES = [
     ('montessori', 'Montessori'),
@@ -21,7 +23,7 @@ EDUCATION_LEVEL_CHOICES = [
 ]
 
 
-class Child(models.Model):
+class Child(KCIdentifiedModel):
     GENDER_CHOICES = [
         ('male', 'Male'),
         ('female', 'Female'),
@@ -130,7 +132,7 @@ class Child(models.Model):
         return f'{years} years'
 
 
-class HealthRecord(models.Model):
+class HealthRecord(KCIdentifiedModel):
     STATUS_CHOICES = Child.HEALTH_CHOICES
     VACCINATION_CHOICES = [
         ('complete', 'Complete'),
@@ -199,7 +201,7 @@ class HealthRecord(models.Model):
         return False
 
 
-class EducationRecord(models.Model):
+class EducationRecord(KCIdentifiedModel):
     """Basic education information - ONE record per child"""
     
     GRADE_LEVEL_CHOICES = EDUCATION_LEVEL_CHOICES
@@ -237,7 +239,7 @@ class EducationRecord(models.Model):
         return f'{self.child.full_name} - {self.get_grade_level_display() or "Grade not set"}'
 
 
-class Course(models.Model):
+class Course(KCIdentifiedModel):
     """Courses/Subjects taught at KafalatCare School"""
     
     title = models.CharField(max_length=140)
@@ -253,7 +255,7 @@ class Course(models.Model):
         return f'{self.code} - {self.title}'
 
 
-class EducationResult(models.Model):
+class EducationResult(KCIdentifiedModel):
     """Marks/Grades per child per course per term"""
     
     TERM_CHOICES = [
@@ -320,7 +322,7 @@ class EducationResult(models.Model):
         super().save(*args, **kwargs)
 
 
-class Attendance(models.Model):
+class Attendance(KCIdentifiedModel):
     """Daily attendance tracking for children"""
     
     STATUS_CHOICES = [
@@ -346,7 +348,7 @@ class Attendance(models.Model):
         return f'{self.child.full_name} - {self.date} - {self.get_status_display()}'
 
 
-class ChildRiskReview(models.Model):
+class ChildRiskReview(KCIdentifiedModel):
     RISK_LEVEL_CHOICES = [
         ('low', 'Routine review'),
         ('moderate', 'Review suggested'),

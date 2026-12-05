@@ -6,10 +6,11 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.cnic import normalize_cnic
+from core.models import KCIdentifiedModel
 from children.models import Child
 
 
-class Sponsorship(models.Model):
+class Sponsorship(KCIdentifiedModel):
     STATUS_CHOICES = [
         ('pending', 'Pending Admin Approval'),
         ('active', 'Active'),
@@ -82,7 +83,7 @@ class Sponsorship(models.Model):
         return f'{self.sponsor_name} -> {self.child or "Unassigned"}'
 
 
-class ChildNeedsContribution(models.Model):
+class ChildNeedsContribution(KCIdentifiedModel):
     SOURCE_SPONSOR = 'sponsor'
     SOURCE_ADMIN_REQUEST = 'admin_request'
     SOURCE_CHOICES = [
@@ -139,7 +140,7 @@ class ChildNeedsContribution(models.Model):
         return f'{self.title} - {self.amount} PKR ({self.get_status_display()})'
 
 
-class SponsorshipConversation(models.Model):
+class SponsorshipConversation(KCIdentifiedModel):
     sponsorship = models.ForeignKey(Sponsorship, on_delete=models.CASCADE, related_name='conversations')
     staff = models.ForeignKey(
         'staff_management.StaffMember',
@@ -160,7 +161,7 @@ class SponsorshipConversation(models.Model):
         return f'{self.sponsorship.sponsor_name} - {self.staff or "Unassigned staff"}'
 
 
-class SponsorshipMessage(models.Model):
+class SponsorshipMessage(KCIdentifiedModel):
     conversation = models.ForeignKey(
         SponsorshipConversation,
         on_delete=models.CASCADE,
@@ -178,7 +179,7 @@ class SponsorshipMessage(models.Model):
         return f'Message in conversation {self.conversation_id} by {self.sender}'
 
 
-class Notification(models.Model):
+class Notification(KCIdentifiedModel):
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

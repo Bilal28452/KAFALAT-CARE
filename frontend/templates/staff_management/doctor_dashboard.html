@@ -67,11 +67,13 @@
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Child ID</th><th>Name</th><th>Health Status</th><th>Health Records</th><th></th></tr>
+        <tr><th>Sr. No.</th><th>KC ID</th><th>Child ID</th><th>Name</th><th>Health Status</th><th>Health Records</th><th></th></tr>
       </thead>
       <tbody>
         {% for patient in patients %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ patient|kc_id|default:"—" }}</td>
           <td>{{ patient.child_id }}</td>
           <td>{{ patient.full_name }}{% if patient.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ patient.get_health_status_display }}</td>
@@ -79,7 +81,7 @@
           <td><a class="btn btn-outline-success btn-sm" href="{% url 'doctor_patient_detail' patient.pk %}">View health record</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">No patients are assigned to your account yet.</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">No patients are assigned to your account yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -96,10 +98,12 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Patient</th><th>Category</th><th>Severity</th><th>Status</th><th>Reported</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Patient</th><th>Category</th><th>Severity</th><th>Status</th><th>Reported</th><th></th></tr></thead>
       <tbody>
         {% for incident in open_incidents %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ incident|kc_id|default:"—" }}</td>
           <td>{{ incident.child.full_name }}</td>
           <td>{{ incident.get_category_display }}</td>
           <td>{{ incident.get_severity_display }}</td>
@@ -108,7 +112,7 @@
           <td><a href="{% url 'doctor_incident_review' incident.pk %}" class="btn btn-outline-primary btn-sm">Review</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">No open care incidents.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">No open care incidents.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -122,10 +126,12 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Patient</th><th>Record Type</th><th>Due Date</th><th>Priority</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Patient</th><th>Record Type</th><th>Due Date</th><th>Priority</th><th></th></tr></thead>
       <tbody>
         {% for record in upcoming_followups %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ record|kc_id|default:"—" }}</td>
           <td>{{ record.child.full_name }}</td>
           <td>{{ record.get_record_type_display }}</td>
           <td>{{ record.follow_up_due|date:"M d, Y" }}</td>
@@ -133,7 +139,7 @@
           <td><a class="btn btn-outline-secondary btn-sm" href="{% url 'doctor_patient_detail' record.child_id %}">View patient</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">No upcoming follow-ups.</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">No upcoming follow-ups.</td></tr>
         {% endfor %}
       </tbody>
     </table>

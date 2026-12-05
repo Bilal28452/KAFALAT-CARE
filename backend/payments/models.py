@@ -5,11 +5,12 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from core.models import KCIdentifiedModel
 from donations.models import Donation
 from sponsorships.models import ChildNeedsContribution, Sponsorship
 
 
-class Payment(models.Model):
+class Payment(KCIdentifiedModel):
     PURPOSE_DONATION = 'donation'
     PURPOSE_SPONSORSHIP = 'sponsorship'
     PURPOSE_CHILD_NEEDS = 'child_needs'
@@ -117,7 +118,7 @@ class Payment(models.Model):
         return f'{self.get_purpose_display()} {self.amount} {self.currency} ({self.status})'
 
 
-class PaymentWebhookEvent(models.Model):
+class PaymentWebhookEvent(KCIdentifiedModel):
     event_token = models.CharField(max_length=150, unique=True)
     event_type = models.CharField(max_length=100)
     received_at = models.DateTimeField(auto_now_add=True)

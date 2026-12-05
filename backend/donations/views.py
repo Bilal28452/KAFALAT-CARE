@@ -1,14 +1,17 @@
+from calendar import month_name
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseBadRequest
+from django.core.paginator import Paginator
+from django.db.models import Count, Sum
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
-from accounts.views import is_admin_user, resolve_redirect
+from accounts.views import dashboard_context, is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
 from payments.models import Payment
+from forecasting.django_adapter import get_forecast
+from .forecast_notifications import notify_admins_of_forecast
 from .models import Donation
 from .forms import DonationForm
-from .forecasting import make_forecast
 
 
 # ==================== DONATION CRUD VIEWS ====================
@@ -108,87 +111,69 @@ def donation_forecast(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    source = request.GET.get('source', 'demo')
-    if source not in {'demo', 'actual'}:
-        return HttpResponseBadRequest('Choose demo or actual donation data.')
+    requested_source = request.GET.get('source', '')
+    source = requested_source if requested_source in {'demo', 'real'} else 'auto'
+    forecast = get_forecast(source)
+    forecast_alerts = notify_admins_of_forecast(forecast)
+    selected_source = (
+        'demo' if forecast.get('mode') == 'synthetic'
+        else 'real' if forecast.get('mode') == 'real'
+        else source if source in {'demo', 'real'}
+        else 'demo'
+    )
 
-    forecast = make_forecast(source)
+    completed_donations = Donation.objects.filter(status='completed')
+    years = [
+        item.year
+        for item in completed_donations.dates('donated_at', 'year', order='DESC')
+    ]
+    year_filter = request.GET.get('year', '')
+    month_filter = request.GET.get('month', '')
+    year_value = int(year_filter) if year_filter.isdigit() and int(year_filter) in years else None
+    month_value = int(month_filter) if month_filter.isdigit() and 1 <= int(month_filter) <= 12 else None
+
+    filtered_donations = completed_donations
+    if year_value:
+        filtered_donations = filtered_donations.filter(donated_at__year=year_value)
+    if month_value:
+        filtered_donations = filtered_donations.filter(donated_at__month=month_value)
+
+    daily_history = (
+        filtered_donations.values('donated_at')
+        .annotate(donation_count=Count('pk'), amount=Sum('amount'))
+        .order_by('-donated_at')
+    )
+    page_obj = Paginator(daily_history, 25).get_page(request.GET.get('page'))
+    filter_params = request.GET.copy()
+    filter_params.pop('page', None)
+
     record_audit_log(
         request,
         'VIEW',
         'Donation Forecast',
-        details=f'Viewed donation forecast using {source} data',
+        details=f'Viewed donation forecast using {selected_source} data',
     )
 
-    history = forecast['history']
-    chart_labels = [item['month'].strftime('%b %Y') for item in history]
-    chart_actual = [float(item['amount']) for item in history]
-    chart_forecast = []
-    if history:
-        chart_labels.extend([
-            forecast['current_month'].strftime('%b %Y'),
-            forecast['forecast_month'].strftime('%b %Y'),
-        ])
-        chart_actual.extend([None, None])
-        chart_forecast = [None] * (len(history) + 2)
-        if forecast['can_forecast']:
-            chart_forecast[-1] = float(forecast['forecast_amount'])
-
-    amount_unit_label = 'dataset units (currency unspecified)' if forecast['is_demo'] else 'PKR'
-
-    def format_forecast_amount(amount):
-        if forecast['is_demo']:
-            return f'{amount:,.2f} dataset units'
-        return f'PKR {amount:,.0f}'
-
-    for item in history:
-        item['formatted_amount'] = format_forecast_amount(item['amount'])
-
-    yearly_totals = {}
-    for item in history:
-        year = item['month'].year
-        yearly_totals[year] = yearly_totals.get(year, 0) + item['amount']
-    yearly_history = [
-        {
-            'year': year,
-            'amount': amount,
-            'formatted_amount': format_forecast_amount(amount),
-        }
-        for year, amount in sorted(yearly_totals.items(), reverse=True)
-    ]
-
-    confidence_color = {
-        'Higher': 'success',
-        'Moderate': 'warning',
-        'Low': 'danger',
-        'Insufficient data': 'secondary',
-    }[forecast['confidence']]
-    context = {
-        **forecast,
-        'confidence_color': confidence_color,
-        'amount_unit_label': amount_unit_label,
-        'yearly_history': yearly_history,
-        'chart_data': {
-            'labels': chart_labels,
-            'actual': chart_actual,
-            'forecast': chart_forecast,
-        },
-        'forecast_amount_display': (
-            format_forecast_amount(forecast['forecast_amount'])
-            if forecast['can_forecast'] else ''
-        ),
-        'lower_bound_display': (
-            format_forecast_amount(forecast['lower_bound'])
-            if forecast['can_forecast'] else ''
-        ),
-        'upper_bound_display': (
-            format_forecast_amount(forecast['upper_bound'])
-            if forecast['can_forecast'] else ''
-        ),
-        'recent_average_display': (
-            format_forecast_amount(forecast['recent_average'])
-            if forecast['can_forecast'] else ''
-        ),
-        'source_url': reverse('donation_forecast'),
-    }
+    context = dashboard_context(
+        request,
+        active_section='ai',
+        load_management_section=False,
+    )
+    context.update({
+        'page_title': 'Donation Forecasting',
+        'forecast': forecast,
+        'forecast_alerts': forecast_alerts,
+        'selected_source': selected_source,
+        'chart_data': forecast.get('chart_data', {}),
+        'forecast_available': forecast.get('forecast_available', False),
+        'forecast_total': sum(item['amount'] for item in forecast.get('forecast', [])),
+        'history_total': sum(item['amount'] for item in forecast.get('history', [])),
+        'donation_count': completed_donations.count(),
+        'page_obj': page_obj,
+        'years': years,
+        'months': [(number, month_name[number]) for number in range(1, 13)],
+        'year_filter': str(year_value) if year_value else '',
+        'month_filter': str(month_value) if month_value else '',
+        'filter_query': filter_params.urlencode(),
+    })
     return render(request, 'donations/donation_forecast.html', context)

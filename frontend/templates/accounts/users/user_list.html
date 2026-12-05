@@ -94,6 +94,8 @@
       <table class="table table-hover mb-0">
         <thead class="table-light">
           <tr>
+            <th>Sr. No.</th>
+            <th>KC ID</th>
             <th>Username</th>
             <th>Full Name</th>
             <th>Email</th>
@@ -108,6 +110,8 @@
         <tbody>
           {% for user in page_obj %}
           <tr>
+            <td>{% row_serial forloop.counter %}</td>
+            <td>{{ user|kc_id|default:"—" }}</td>
             <td><strong>{{ user.username }}</strong></td>
             <td>{{ user.get_full_name|default:"-" }}</td>
             <td>{{ user.email|default:"-" }}</td>
@@ -154,7 +158,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="9" class="text-center text-muted py-5">
+            <td colspan="11" class="text-center text-muted py-5">
               <i class="bi bi-inbox" style="font-size: 2rem;"></i>
               <p class="mt-2">No users found.</p>
             </td>

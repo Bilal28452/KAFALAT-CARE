@@ -26,7 +26,7 @@
       <div class="d-flex align-items-start gap-2">
         {% if not notification.read_at %}<span class="rounded-circle bg-danger d-inline-block mt-2 flex-shrink-0" style="width:8px;height:8px" aria-label="Unread"></span>{% endif %}
         <a class="d-block flex-grow-1 text-decoration-none text-reset" href="{% url 'notification_open' notification.pk %}">
-          <h3 class="h6 mb-1">{{ notification.title }}</h3>
+          <h3 class="h6 mb-1"><span class="badge bg-light text-dark border me-1"># {% row_serial forloop.counter page_obj %}</span><span class="badge bg-primary-subtle text-primary me-1">{{ notification|kc_id|default:"—" }}</span>{{ notification.title }}</h3>
           <p class="mb-1">{{ notification.body }}</p>
           <small class="text-muted">{{ notification.created_at }}</small>
           <span class="d-block mt-2 text-success">{% if communication_role == "child" and notification.child_portal_url %}Open in your portal{% elif notification.url %}View related page{% else %}Open notification{% endif %} <i class="bi bi-arrow-up-right"></i></span>

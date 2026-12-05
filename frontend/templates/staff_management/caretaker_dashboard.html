@@ -64,10 +64,12 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Child</th><th>Review cue</th><th>Action</th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Child</th><th>Review cue</th><th>Action</th></tr></thead>
       <tbody>
         {% for item in meal_follow_ups %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ item.child|kc_id|default:"—" }}</td>
           <td>{{ item.child.full_name }} <span class="text-muted small">({{ item.child.child_id }})</span></td>
           <td>
             {% if item.refused_count >= 2 %}<span class="badge bg-warning text-dark me-1">{{ item.refused_count }} refused meals</span>{% endif %}
@@ -76,7 +78,7 @@
           <td><a href="{{ item.review_url }}" class="btn btn-outline-success btn-sm">Review meal log</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="3" class="text-center text-muted py-4">No meal follow-ups are waiting for review.</td></tr>
+        <tr><td colspan="5" class="text-center text-muted py-4">No meal follow-ups are waiting for review.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -91,11 +93,13 @@
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Child ID</th><th>Name</th><th>Today's Meal Logs</th><th>Actions</th></tr>
+        <tr><th>Sr. No.</th><th>KC ID</th><th>Child ID</th><th>Name</th><th>Today's Meal Logs</th><th>Actions</th></tr>
       </thead>
       <tbody>
         {% for child in children %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ child|kc_id|default:"—" }}</td>
           <td>{{ child.child_id }}</td>
           <td>{{ child.full_name }}{% if child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ child.today_meal_count }}</td>
@@ -106,7 +110,7 @@
           </div></td>
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="text-center text-muted py-4">No children are assigned to your account yet.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">No children are assigned to your account yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -123,10 +127,12 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Child</th><th>Incident</th><th>Severity</th><th>Status</th><th>Reported</th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Child</th><th>Incident</th><th>Severity</th><th>Status</th><th>Reported</th></tr></thead>
       <tbody>
         {% for incident in recent_incidents %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ incident|kc_id|default:"—" }}</td>
           <td>{{ incident.child.full_name }}</td>
           <td>{{ incident.get_category_display }}</td>
           <td>{{ incident.get_severity_display }}</td>
@@ -134,7 +140,7 @@
           <td>{{ incident.created_at|date:"M d, Y H:i" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">No incident reports for assigned children.</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">No incident reports for assigned children.</td></tr>
         {% endfor %}
       </tbody>
     </table>

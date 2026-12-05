@@ -15,7 +15,8 @@
   <div>
     <div class="dashboard-kicker">Education Support</div>
     <h1 class="dashboard-title">Progress Monitoring</h1>
-    <p class="dashboard-subtitle">Review attendance and recorded-score patterns with the evidence behind each finding.</p>
+    <p class="dashboard-subtitle">Simple summaries show what changed and what to check next.</p>
+    {% if has_demo_data %}<span class="badge bg-info text-dark">Demo data{% if student_filter %} in group{% endif %}</span>{% endif %}
   </div>
   <a href="{% url 'education_dashboard' %}" class="btn btn-outline-secondary">
     <i class="bi bi-arrow-left me-1"></i>Education Dashboard
@@ -23,26 +24,117 @@
 </section>
 
 <div class="alert alert-info" role="note">
-  <strong>How this works:</strong> this is transparent, rule-based monitoring—not a trained machine-learning model,
-  prediction, or diagnosis. Findings use saved KafalatCare records and need staff review.
+  <strong>What this page tells you:</strong> it summarizes saved scores and attendance, then shows what may be worth checking.
+  An unusual pattern means the numbers differ from the comparison group; it does not explain why.
+  Check the original records before deciding whether follow-up is needed.
+  <details class="mt-2">
+    <summary>How are these summaries calculated?</summary>
+    <div class="mt-2">
+      Existing Rule-based checks remain unchanged. ML trends need at least 3 months of data;
+      each attendance month needs at least 5 recorded school days. Unusual-pattern comparison
+      runs only when at least 15 children have enough score and attendance history. Leave days are excluded.
+    </div>
+  </details>
 </div>
+
+{% if has_demo_data %}
+<div class="alert alert-warning" role="note">
+  {% if student_filter %}
+  The group summary may include synthetic demo records from other students, not actual student history.
+  {% else %}
+  Rows marked <strong>Demo data</strong> contain synthetic records for testing, not actual student history.
+  {% endif %}
+</div>
+{% endif %}
+
+<form method="get" class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <label for="student-filter" class="form-label fw-semibold">Find a student</label>
+    <div class="input-group">
+      <input
+        id="student-filter"
+        type="search"
+        name="student"
+        value="{{ student_filter }}"
+        class="form-control"
+        placeholder="Enter a name or student ID"
+        maxlength="100"
+      >
+      <button type="submit" class="btn btn-success">Search</button>
+      {% if student_filter %}
+      <a href="{% url 'education_progress_monitoring' %}" class="btn btn-outline-secondary">Clear</a>
+      {% endif %}
+    </div>
+    <div class="form-text">You can enter all or part of the student's name or ID.</div>
+  </div>
+</form>
+
+{% if student_filter %}
+<div class="alert alert-info" role="note">
+  Showing {{ student_count }} matching student{{ student_count|pluralize }}.
+  The ML group summary and unusual-pattern comparison use all students with enough records; only matching student cards are shown below.
+</div>
+{% endif %}
+
+{% if ml_error %}
+<div class="alert alert-warning" role="alert">
+  {{ ml_error }} Existing Rule-based findings remain available.
+</div>
+{% elif ml_summary %}
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <h2 class="h5 mb-0">{% if student_filter %}Group overview (all students){% else %}Progress summary{% endif %}</h2>
+      <span class="badge bg-secondary">
+        {% if ml_summary.source == 'gemini' %}AI summary (anonymous totals)
+        {% elif ml_summary.source == 'template_fallback' %}Template fallback
+        {% else %}Template{% endif %}
+      </span>
+    </div>
+    <p class="mb-2">{{ ml_summary.text }}</p>
+    <div class="small text-muted">
+      Period: {{ ml_summary.evidence.date_window.start }} to {{ ml_summary.evidence.date_window.end }}.
+      Score summaries available: {{ ml_summary.evidence.score_trend_children }};
+      attendance summaries available: {{ ml_summary.evidence.attendance_trend_children }};
+      students compared: {{ ml_summary.evidence.eligible_for_unusual_detection }};
+      unusual patterns to check: {{ ml_summary.evidence.unusual_pattern_children }}.
+    </div>
+    {% if unusual_detection %}
+    <div class="small text-muted mt-2">
+      {{ unusual_detection.message }}
+    </div>
+    {% endif %}
+    <details class="small mt-2">
+      <summary>Average changes across students</summary>
+      <ul class="mt-2 mb-0">
+        {% if ml_summary.evidence.score_trend_children %}
+        <li>Average score change from first to latest month: {{ ml_summary.evidence.average_score_change_points }} percentage points.</li>
+        {% endif %}
+        {% if ml_summary.evidence.attendance_trend_children %}
+        <li>Average attendance change from first to latest month: {{ ml_summary.evidence.average_attendance_change_percentage_points }} percentage points.</li>
+        {% endif %}
+      </ul>
+    </details>
+  </div>
+</section>
+{% endif %}
 
 <div class="row g-3 mb-4">
   <div class="col-sm-4">
     <div class="card border-0 shadow-sm h-100"><div class="card-body">
-      <div class="small text-muted">Children reviewed</div>
+      <div class="small text-muted">{% if student_filter %}Students shown{% else %}Children reviewed{% endif %}</div>
       <div class="h3 mb-0">{{ student_count }}</div>
     </div></div>
   </div>
   <div class="col-sm-4">
     <div class="card border-0 shadow-sm h-100"><div class="card-body">
-      <div class="small text-muted">Children with findings</div>
+      <div class="small text-muted">{% if student_filter %}Shown with findings{% else %}Children with findings{% endif %}</div>
       <div class="h3 mb-0">{{ students_with_findings }}</div>
     </div></div>
   </div>
   <div class="col-sm-4">
     <div class="card border-0 shadow-sm h-100"><div class="card-body">
-      <div class="small text-muted">More data needed</div>
+      <div class="small text-muted">{% if student_filter %}Shown needing more data{% else %}More data needed{% endif %}</div>
       <div class="h3 mb-0">{{ students_with_limited_data }}</div>
     </div></div>
   </div>
@@ -52,6 +144,7 @@
   Attendance uses recorded school days from {{ attendance_start|date:"M d, Y" }} through {{ today|date:"M d, Y" }}.
   Leave days are excluded. An attendance rate requires at least 5 recorded school days;
   score averages require at least 3 scored results. Subject trends compare the latest two saved scores for that subject.
+  ML trends use records from {{ ml_window_start|date:"M d, Y" }} through {{ today|date:"M d, Y" }}.
 </div>
 
 {% for row in student_rows %}
@@ -62,12 +155,13 @@
         <a class="text-decoration-none" href="{% url 'child_detail' row.child.pk %}">{{ row.child.full_name }}</a>
       </h2>
       <div class="small text-muted">
-        {{ row.child.child_id }}
+        # {% row_serial forloop.counter %} · {{ row.child|kc_id|default:"—" }} · {{ row.child.child_id }}
+        {% if row.is_demo_data %}<span class="badge bg-info text-dark ms-1">Demo data</span>{% endif %}
         {% if row.grade %}| {{ row.grade }}{% endif %}
       </div>
     </div>
-    <span class="badge {% if row.findings %}bg-warning text-dark{% elif row.data_notes %}bg-secondary{% else %}bg-success{% endif %}">
-      {% if row.findings %}Review suggested{% elif row.data_notes %}More data needed{% else %}No rule-based finding{% endif %}
+    <span class="badge {% if row.findings or row.ml_needs_staff_review %}bg-warning text-dark{% elif row.ml_findings %}bg-info text-dark{% elif row.data_notes or row.ml_data_notes or ml_error %}bg-secondary{% else %}bg-success{% endif %}">
+      {% if row.findings or row.ml_needs_staff_review %}Needs staff review{% elif row.ml_findings %}Trend summary{% elif ml_error %}Rule-based only{% elif row.data_notes or row.ml_data_notes %}More data needed{% else %}No finding{% endif %}
     </span>
   </div>
   <div class="card-body">
@@ -75,21 +169,34 @@
     <div class="list-group mb-3">
       {% for finding in row.findings %}
       <div class="list-group-item">
+        <div class="mb-2"><span class="badge bg-primary">{{ finding.method }}</span></div>
         <span class="badge {% if finding.severity == 'high' %}bg-danger{% else %}bg-warning text-dark{% endif %} mb-2">
           {{ finding.severity|title }} review
         </span>
-        <p class="mb-1">{{ finding.message }}</p>
+        <div class="fw-semibold">What this means</div>
+        <p class="mb-2">{{ finding.message }}</p>
+        <div class="alert alert-light border py-2 mb-2">
+          <strong>Suggested next step:</strong> Check the original records. If they are accurate,
+          discuss whether follow-up is needed with the assigned education staff.
+        </div>
         <details class="small">
-          <summary>Evidence</summary>
+          <summary>Numbers used ({{ finding.date_window.start }} to {{ finding.date_window.end }})</summary>
           <ul class="mt-2 mb-0">
             {% if finding.code == 'ABSENCE_STREAK' %}
-            <li>Absent on recorded dates: {{ finding.evidence.dates|join:", " }}</li>
+            <li>{{ finding.evidence.recorded_school_days }} recent recorded school days were absent: {{ finding.evidence.dates|join:", " }}</li>
             {% elif finding.code == 'LOW_ATTENDANCE' %}
             <li>{{ finding.evidence.attended_days }} of {{ finding.evidence.recorded_school_days }} recorded school days attended.</li>
             <li>Attendance rate: {{ finding.evidence.attendance_percent }}% over {{ finding.evidence.window_days }} days.</li>
             {% elif finding.code == 'LOW_RECORDED_AVERAGE' %}
             <li>Average: {{ finding.evidence.average_score }}% across {{ finding.evidence.scored_results }} scored results.</li>
             <li>Review threshold: below {{ finding.evidence.review_threshold }}%.</li>
+            <li>Scores used:
+              <ul>
+                {% for score in finding.evidence.scores_used %}
+                <li>{{ score.score }}% recorded {{ score.recorded_at }}</li>
+                {% endfor %}
+              </ul>
+            </li>
             {% elif finding.code == 'SCORE_DECLINE' %}
             <li>{{ finding.evidence.course }}: {{ finding.evidence.previous_score }}% on {{ finding.evidence.previous_recorded_at }} to {{ finding.evidence.latest_score }}% on {{ finding.evidence.latest_recorded_at }}.</li>
             <li>Change: {{ finding.evidence.drop_points }} percentage points.</li>
@@ -99,28 +206,102 @@
       </div>
       {% endfor %}
     </div>
-    {% elif not row.data_notes %}
-    <p class="text-muted mb-3">No rule-based finding from the available records. This does not guarantee that the child has no education needs.</p>
     {% endif %}
 
-    {% if row.data_notes %}
+    {% if row.ml_findings %}
+    <div class="list-group mb-3">
+      {% for finding in row.ml_findings %}
+      <div class="list-group-item">
+        <div class="mb-2">
+          <span class="badge {% if finding.method == 'Unusual pattern' %}bg-danger{% else %}bg-primary{% endif %}">
+            {{ finding.method }}
+          </span>
+        </div>
+        <div class="fw-semibold mb-1">
+          {% if finding.metric == 'Score' %}Score changes
+          {% elif finding.metric == 'Attendance' %}Attendance changes
+          {% else %}Unusual score and attendance pattern{% endif %}
+        </div>
+        <p class="mb-2">{{ finding.message }}</p>
+        <div class="alert alert-light border py-2 mb-2">
+          <strong>Suggested next step:</strong> {{ finding.action }}
+        </div>
+        <details class="small">
+          <summary>How this was calculated</summary>
+          <div class="mt-2">
+            <p>Records from {{ finding.date_window.start }} through {{ finding.date_window.end }}.</p>
+            {% if finding.metric == 'Score' %}
+            <ul>
+              <li>First month average ({{ finding.numbers.start_month }}): {{ finding.numbers.start_score }}%.</li>
+              <li>Latest month average ({{ finding.numbers.end_month }}): {{ finding.numbers.end_score }}%.</li>
+              <li>Change from first to latest month: {{ finding.numbers.change_points }} percentage points.</li>
+              <li>Average of the monthly averages: {{ finding.numbers.mean_score }}%.</li>
+              <li>Scores included: {{ finding.numbers.source_records }} across {{ finding.numbers.observations }} months.</li>
+              <li>Model trend estimate: {{ finding.numbers.slope_points_per_month }} percentage points per month. This summarizes past records; it is not a future guarantee.</li>
+            </ul>
+            <strong>Monthly averages</strong>
+            <ul>
+              {% for point in finding.numbers.monthly_values %}
+              <li>{{ point.month_label }}: {{ point.mean_score }}% from {{ point.score_count }} score(s).</li>
+              {% endfor %}
+            </ul>
+            {% elif finding.metric == 'Attendance' %}
+            <ul>
+              <li>First qualifying month ({{ finding.numbers.start_month }}): {{ finding.numbers.start_attendance_percent }}%.</li>
+              <li>Latest qualifying month ({{ finding.numbers.end_month }}): {{ finding.numbers.end_attendance_percent }}%.</li>
+              <li>Change from first to latest month: {{ finding.numbers.change_percentage_points }} percentage points.</li>
+              <li>Average across qualifying months: {{ finding.numbers.mean_attendance_percent }}%.</li>
+              <li>Attendance entries included: {{ finding.numbers.source_records }} across {{ finding.numbers.observations }} months. Leave days are excluded.</li>
+              <li>Model trend estimate: {{ finding.numbers.slope_percentage_points_per_month }} percentage points per month.</li>
+            </ul>
+            <strong>Monthly attendance</strong>
+            <ul>
+              {% for point in finding.numbers.monthly_values %}
+              <li>{{ point.month_label }}: {{ point.attended_days }} of {{ point.recorded_school_days }} recorded school days ({{ point.attendance_percent }}%).</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <ul>
+              <li>Comparison group: {{ finding.numbers.eligible_cohort_size }} children with enough records.</li>
+              <li>Score average: {{ finding.numbers.score_mean }}%; score trend estimate: {{ finding.numbers.score_slope_points_per_month }} points per month.</li>
+              <li>Attendance average: {{ finding.numbers.attendance_mean_percent }}%; attendance trend estimate: {{ finding.numbers.attendance_slope_percentage_points_per_month }} percentage points per month.</li>
+              <li>Data included: {{ finding.numbers.score_months }} score months, {{ finding.numbers.attendance_months }} attendance months, and {{ finding.numbers.attendance_days_in_eligible_months }} attendance entries.</li>
+              <li>Technical comparison score: {{ finding.numbers.isolation_forest_score }}. This is not a probability; lower values indicate a more unusual combination.</li>
+            </ul>
+            {% endif %}
+          </div>
+        </details>
+      </div>
+      {% endfor %}
+    </div>
+    {% elif not row.findings and not row.data_notes and not row.ml_data_notes and not ml_error %}
+    <p class="text-muted mb-3">No finding from the available records. This does not guarantee that the child has no education needs.</p>
+    {% endif %}
+
+    {% if row.data_notes or row.ml_data_notes %}
     <div class="alert alert-secondary mb-0">
       <strong>Data coverage</strong>
       <ul class="mb-0 mt-1">
         {% for note in row.data_notes %}<li>{{ note }}</li>{% endfor %}
+        {% for note in row.ml_data_notes %}<li>{{ note }}</li>{% endfor %}
       </ul>
     </div>
     {% else %}
     <div class="small text-muted">
-      Reviewed {{ row.attendance_days }} attendance record(s) and {{ row.scored_results }} scored result(s).
+    Rule-based checks used {{ row.attendance_days }} attendance entries from the last 30 days and {{ row.scored_results }} scored results.
     </div>
     {% endif %}
   </div>
 </section>
 {% empty %}
 <div class="card border-0 shadow-sm"><div class="card-body text-center py-5">
+  {% if student_filter %}
+  <p class="text-muted mb-3">No students matched "{{ student_filter }}". Try another name or ID.</p>
+  <a href="{% url 'education_progress_monitoring' %}" class="btn btn-outline-secondary">Clear search</a>
+  {% else %}
   <p class="text-muted mb-3">No child records are available to review yet.</p>
   <a href="{% url 'child_create' %}" class="btn btn-success">Add a child record</a>
+  {% endif %}
 </div></div>
 {% endfor %}
 {% endblock %}

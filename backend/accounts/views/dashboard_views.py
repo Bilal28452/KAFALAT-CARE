@@ -20,6 +20,8 @@ from staff_management import dashboard as staff_dashboard
 from staff_management.access import get_active_staff_member, is_caretaker, is_doctor, is_teacher
 from ..models import AccountProfile, AuditLog
 from reports.catalog import REPORT_DEFINITIONS
+from donations.forecast_notifications import notify_admins_of_forecast
+from forecasting.django_adapter import get_forecast
 
 
 def determine_active_section(request):
@@ -99,6 +101,8 @@ def dashboard_context(request, active_section=None, load_management_section=True
         sponsorship_stats = sponsorships_dashboard.stats()
         donation_stats = donations_dashboard.stats()
         payment_stats = payments_dashboard.stats()
+        forecast_result = get_forecast('auto')
+        notify_admins_of_forecast(forecast_result)
         activity_context = communication_activity(request.user)
         stats = [
             {'label': 'Total Children', 'value': child_stats['total_children'], 'change': f"{child_stats['sponsored_children']} sponsored", 'change_icon': 'bi bi-heart', 'icon': 'bi bi-people-fill', 'icon_class': 'icon-emerald'},
@@ -141,7 +145,7 @@ def dashboard_context(request, active_section=None, load_management_section=True
         'ai_tools': [
             {'label': 'Child Risk Scoring', 'icon': 'bi bi-shield-exclamation', 'url': reverse('child_risk_scoring_list')},
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
-            {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': '?section=health'},
+            {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': reverse('health_pattern_child_list')},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
             {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': reverse('donation_forecast')},
         ],

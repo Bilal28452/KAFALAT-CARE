@@ -45,6 +45,7 @@ def staff_section(request=None):
             email = '-'
         
         rows.append({
+            'kc_id': staff.kc_id,
             'view_url': reverse('staff_detail', args=[staff.pk]),
             'edit_url': reverse('staff_update', args=[staff.pk]),
             'delete_url': reverse('staff_delete', args=[staff.pk]),
