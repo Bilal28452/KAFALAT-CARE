@@ -142,36 +142,6 @@ with `python backend\manage.py migrate` after pulling the change. Invalid academ
 scores outside 0–100 are excluded and disclosed as a data-quality note; review
 snapshots include the assessment date and scoring-method version.
 
-## Donation forecasting
-
-Administrators can open **AI & Monitoring Tools > Donation Forecasting** and switch
-between a clearly marked demo and actual donation records. The demo uses monthly
-aggregates from [Kaggle's Animal Charity: Wildlife Conservation Donations
-dataset](https://www.kaggle.com/datasets/jaderz/synthetic-animal-charity-donations),
-version 3, licensed CC0. The source is explicitly synthetic and fictional. Only
-its 10,000 synthetic records spanning June 2023 through June 2025 were used; only
-the 25 month/amount totals are stored in
-`backend/donations/data/kaggle_donation_demo_monthly.csv`. Donor names and emails
-are omitted. Demo month labels are shifted to the current timeline, and the
-dataset does not specify a currency, so demo amounts are not shown as PKR. Demo
-values are never inserted into the donation ledger or presented as KafalatCare's
-real history.
-
-The forecast uses Holt's linear trend with smoothing parameters alpha 0.5 and
-beta 0.2. A planning warning appears when the next-month estimate is at least 10%
-below the average of the latest three complete months; it asks administrators to
-review the data and consider outreach but does not send messages or launch
-campaigns. The page also shows a model-error range and a heuristic confidence
-label. The model does not account for seasonal events, and neither the warning
-nor range is a guarantee or calibrated probability.
-
-Actual forecasts use completed donations from the last 24 complete months;
-pending, failed, and current-month donations are excluded. The actual-data
-forecast is withheld until there are at least 12 months of history and completed
-donations in at least six different months. The history table is collapsed until
-opened; administrators can switch between monthly rows (filterable by year and
-month) and yearly totals for the months in the selected history window.
-
 ## Sponsor workflow
 
 Staff and sponsor accounts must provide a valid 13-digit CNIC. Sponsors must also

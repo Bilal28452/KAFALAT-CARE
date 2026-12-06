@@ -143,7 +143,6 @@ def dashboard_context(request, active_section=None, load_management_section=True
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
             {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': '?section=health'},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
-            {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': reverse('donation_forecast')},
         ],
     }
 

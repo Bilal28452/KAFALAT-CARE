@@ -73,7 +73,7 @@ class AccountNavigationTests(TestCase):
         self.assertContains(response, reverse('sponsor_matching_dashboard'))
         self.assertContains(response, '?section=health')
         self.assertContains(response, reverse('education_progress_monitoring'))
-        self.assertContains(response, reverse('donation_forecast'))
+        self.assertNotContains(response, 'Donation Forecasting')
         self.assertNotContains(response, 'Smart Document Search')
         self.assertNotContains(response, 'Automated Report Generator')
         self.assertNotContains(response, 'Sentiment Analysis')
