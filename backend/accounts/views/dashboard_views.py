@@ -141,7 +141,7 @@ def dashboard_context(request, active_section=None, load_management_section=True
         'ai_tools': [
             {'label': 'Child Risk Scoring', 'icon': 'bi bi-shield-exclamation', 'url': reverse('child_risk_scoring_list')},
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
-            {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': '?section=health'},
+            {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': reverse('health_pattern_child_list')},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
         ],
     }

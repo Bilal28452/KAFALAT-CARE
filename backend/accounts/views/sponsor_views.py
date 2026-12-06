@@ -468,6 +468,7 @@ def _sponsor_tracking_page(request, child_id, tracking_section):
                 schedule = scheduled_for_day.get(meal_type)
                 is_missing = bool(not is_today and schedule and not record)
                 meal_rows.append({
+                    'record': record,
                     'label': meal_labels.get(meal_type, meal_type.replace('_', ' ').title()),
                     'food': record.scheduled_food if record else getattr(schedule, 'food_items', ''),
                     'status': record.get_status_display() if record else 'Not recorded',

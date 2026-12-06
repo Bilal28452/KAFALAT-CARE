@@ -3,10 +3,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.db.models import Count, Q
+from django.db.models.functions import Trim
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
@@ -24,6 +25,7 @@ from .matching import (
     eligible_children_for_sponsorship,
     request_sponsor_recommendations,
     SponsorMatchingError,
+    SponsorMatchingTimeout,
 )
 from .staff_assignment import (
     attach_sponsor_contact_to_child,
@@ -339,9 +341,12 @@ def sponsor_matching_dashboard(request):
         .select_related('sponsor', 'assigned_staff__user')
         .order_by('created_at')
     )
-    available_children = eligible_child_candidates()
-    missing_profile_count = available_children.filter(needs_summary='').count()
-    eligible_candidates = list(available_children.exclude(needs_summary=''))
+    available_children = eligible_child_candidates().annotate(
+        trimmed_needs_summary=Trim('needs_summary'),
+    )
+    missing_profile_children = available_children.filter(trimmed_needs_summary='')
+    missing_profile_count = missing_profile_children.count()
+    eligible_candidates = list(available_children.exclude(trimmed_needs_summary=''))
 
     for sponsorship in pending_requests:
         eligible = eligible_children_for_sponsorship(
@@ -369,6 +374,7 @@ def sponsor_matching_dashboard(request):
     context = {
         'pending_requests': pending_requests,
         'missing_profile_count': missing_profile_count,
+        'missing_profile_children': missing_profile_children,
         'selected_request_id': request.GET.get('request', ''),
         'active_section': 'ai',
         'page_title': 'AI Sponsor Matching',
@@ -380,10 +386,14 @@ def sponsor_matching_dashboard(request):
 @login_required(login_url='admin_login')
 @require_POST
 def sponsorship_match_generate(request, pk):
+    wants_json = 'application/json' in request.headers.get('Accept', '')
     if not is_admin_user(request.user):
+        if wants_json:
+            return JsonResponse({'message': 'Only administrators can generate sponsor matching recommendations.'}, status=403)
         return HttpResponseForbidden('Only administrators can generate sponsor matching recommendations.')
 
     sponsorship = get_object_or_404(Sponsorship, pk=pk, status='pending')
+    dashboard_url = f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}"
     previously_seen_ids = {
         child_id
         for child_id in (sponsorship.match_seen_child_ids or [])
@@ -400,11 +410,14 @@ def sponsorship_match_generate(request, pk):
         if child.pk not in previously_seen_ids
     ]
     if not children:
+        message = 'No new eligible matches remain. Previously shown and previously sponsored children are skipped.'
+        if wants_json:
+            return JsonResponse({'message': message}, status=400)
         messages.warning(
             request,
-            'No new eligible matches remain. Previously shown and previously sponsored children are skipped.',
+            message,
         )
-        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+        return redirect(dashboard_url)
 
     try:
         model_name, recommendations = request_sponsor_recommendations(
@@ -413,13 +426,19 @@ def sponsorship_match_generate(request, pk):
             limit=1,
         )
     except SponsorMatchingError as exc:
+        if wants_json:
+            status = 504 if isinstance(exc, SponsorMatchingTimeout) else 503
+            return JsonResponse({'message': str(exc)}, status=status)
         messages.error(request, str(exc))
-        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+        return redirect(dashboard_url)
 
     recommendations = recommendations[:1]
     if not recommendations:
-        messages.error(request, 'The matching model did not return a new eligible child.')
-        return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+        message = 'The matching model did not return a new eligible child.'
+        if wants_json:
+            return JsonResponse({'message': message}, status=502)
+        messages.error(request, message)
+        return redirect(dashboard_url)
 
     previously_seen_ids.update(item['child_id'] for item in recommendations)
     sponsorship.match_recommendations = recommendations
@@ -437,7 +456,9 @@ def sponsorship_match_generate(request, pk):
         details=f'Generated one new recommendation using {model_name}.',
     )
     messages.success(request, 'The best eligible match is ready. Generate another match to see a different child.')
-    return redirect(f"{reverse('sponsor_matching_dashboard')}?request={sponsorship.pk}")
+    if wants_json:
+        return JsonResponse({'redirect_url': dashboard_url})
+    return redirect(dashboard_url)
 
 
 @login_required(login_url='admin_login')

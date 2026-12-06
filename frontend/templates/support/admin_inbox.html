@@ -37,10 +37,12 @@
   </div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Ticket</th><th>Sender</th><th>Category</th><th>Status</th><th>Priority</th><th>Assigned To</th><th>Updated</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Ticket</th><th>Sender</th><th>Category</th><th>Status</th><th>Priority</th><th>Assigned To</th><th>Updated</th></tr></thead>
       <tbody>
       {% for ticket in page_obj %}
       <tr>
+        <td>{% row_serial forloop.counter %}</td>
+        <td>{{ ticket|kc_id|default:"—" }}</td>
         <td><a class="fw-semibold" href="{% url 'support_admin_ticket' ticket.pk %}">{{ ticket.subject }}</a>{% if ticket.urgent_flag %}<span class="badge text-bg-warning ms-2">User flagged urgent</span>{% endif %}{% if ticket.unread_message_count %}<span class="badge rounded-pill bg-danger ms-2">{{ ticket.unread_message_count }} unread</span>{% endif %}</td>
         <td>{{ ticket.requester.get_full_name|default:ticket.requester.username }}<span class="d-block text-muted small">{{ ticket.get_requester_role_display }} · {{ ticket.requester.email }}</span></td>
         <td>{{ ticket.category_label }}</td>
@@ -50,7 +52,7 @@
         <td>{{ ticket.updated_at|date:"M d, Y g:i a" }}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="7" class="text-center text-muted py-5">No support tickets match these filters.</td></tr>
+      <tr><td colspan="9" class="text-center text-muted py-5">No support tickets match these filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>

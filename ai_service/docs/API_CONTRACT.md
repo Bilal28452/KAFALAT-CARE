@@ -19,8 +19,9 @@ Response `200`: `{ "status": "ok", "service": "kafalatcare-ai" }`
 ## POST /health-pattern   (Status: READY)
 Analyses a child's health records and returns alerts (rule-based).
 
-**When to call:** when an authorized staff member clicks **Analyze Health Patterns** on a
-child's Health Timeline. The Django backend sends that child's saved health records.
+**When to call:** when an authorized user chooses **Analyze Health Patterns** from the
+child selector or child's Health Timeline. The Django backend sends that child's saved
+health records.
 The rules use the latest record and a rolling 30-day window where applicable.
 
 Request:
@@ -65,6 +66,59 @@ The Django integration maps `last_checkup` to `date`, the optional `temperature_
 `temperature_c`, parseable kilogram weights to `weight_kg`, and comma/semicolon/newline-separated
 symptoms to `symptoms`. Results are shown on the child's Health Timeline for staff review;
 they are not persisted as medical records or treated as a diagnosis.
+
+Errors: `400 validation_error`, `401 unauthorized`
+
+---
+
+## POST /progress-analysis   (Status: READY)
+Adds exploratory per-child score and attendance trends and an IsolationForest
+unusual-pattern analysis to the Progress Monitoring page. Existing Django
+Rule-based checks remain authoritative and are calculated separately.
+
+The backend sends only generated aliases (`Student A`, etc.), score values and
+dates, and attendance statuses and dates. Names, database IDs, course names,
+and other profile fields are not accepted by this endpoint. Trends use a rolling
+180-day window. A score trend requires at least three distinct months with
+scored records. An attendance trend requires at least three months with at
+least five recorded school days per month; leave records are excluded.
+IsolationForest runs only when at least 15 children meet both trend
+requirements. Every finding includes its method, the input values, and date
+window. This is exploratory analysis, not a diagnosis or risk classifier.
+
+Request:
+```json
+{
+  "as_of": "2026-12-31",
+  "students": [
+    {
+      "alias": "Student A",
+      "scores": [
+        { "date": "2026-07-15", "score": 72.0 },
+        { "date": "2026-08-15", "score": 74.0 },
+        { "date": "2026-09-15", "score": 76.0 }
+      ],
+      "attendance": [
+        { "date": "2026-07-10", "status": "present" },
+        { "date": "2026-07-11", "status": "late" },
+        { "date": "2026-07-12", "status": "absent" }
+      ]
+    }
+  ]
+}
+```
+
+The Gemini summary is disabled by default. To opt in, set
+`PROGRESS_GEMINI_ENABLED=true` and `PROGRESS_GEMINI_API_KEY`. The summary
+provider receives only anonymous aliases and cohort aggregate numbers, never
+the raw per-child records or identifiers. Numeric claims in generated text are
+rejected; the UI presents the exact computed numbers separately. A deterministic
+template summary is used when Gemini is disabled or unavailable.
+
+The local demo command is run from `backend`:
+`python manage.py seed_progress_demo --confirm-demo-data`. It creates dated
+attendance and scores only for `DEMO-CH-` children and requires DEBUG mode,
+SQLite, and non-production SafePay settings.
 
 Errors: `400 validation_error`, `401 unauthorized`
 
@@ -199,4 +253,4 @@ is not signed in; `413` when file or extracted text limits are exceeded; `422` w
 no selectable text can be extracted; `429 rate_limited`; `502 provider_error`;
 `503 service_unavailable`.
 
-Upcoming endpoints: `/progress-monitor`, `/risk-score`, `/forecast`, `/generate-report`
+Upcoming endpoints: `/progress-monitor`, `/risk-score`, `/generate-report`

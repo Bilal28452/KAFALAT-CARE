@@ -14,6 +14,15 @@ class MatchingModelUnavailable(RuntimeError):
     pass
 
 
+def preload_sponsor_matching_model(model_name=None):
+    if model_name is None:
+        model_name = current_app.config.get(
+            'SPONSOR_MATCH_MODEL_NAME',
+            'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
+        )
+    return _load_model(model_name)
+
+
 def _clean_text(value, field_name, max_length, required=False):
     if value is None:
         value = ''
@@ -137,7 +146,7 @@ def rank_sponsor_children(payload):
         'SPONSOR_MATCH_MODEL_NAME',
         'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
     )
-    model = _load_model(model_name)
+    model = preload_sponsor_matching_model(model_name)
 
     interests = ', '.join(data['support_interests']) or 'no specific category; open to priority needs'
     sponsor_text = (

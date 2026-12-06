@@ -32,10 +32,12 @@
   <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-clock-history"></i> Salary history</h2><p class="dashboard-card-subtitle">Only your own salary records are shown here.</p></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Period</th><th>Base</th><th>Bonus & overtime</th><th>Deductions & advances</th><th>Net salary</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Reference</th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Period</th><th>Base</th><th>Bonus & overtime</th><th>Deductions & advances</th><th>Net salary</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Reference</th></tr></thead>
       <tbody>
         {% for salary in salaries %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ salary|kc_id|default:"—" }}</td>
           <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
           <td>PKR {{ salary.base_salary|floatformat:2 }}</td>
           <td>Bonus: PKR {{ salary.attendance_bonus|floatformat:2 }}<div class="small text-muted">Overtime: PKR {{ salary.overtime_pay|floatformat:2 }}</div></td>
@@ -53,7 +55,7 @@
           <td>{{ salary.payment_reference|default:"—" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-receipt fs-2 d-block mb-2"></i>No salary records have been published for your account yet. Ask administration if you think one is missing.</td></tr>
+        <tr><td colspan="11" class="text-center text-muted py-5"><i class="bi bi-receipt fs-2 d-block mb-2"></i>No salary records have been published for your account yet. Ask administration if you think one is missing.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -80,10 +82,12 @@
   <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-cash-stack"></i> Salary records</h2></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Staff</th><th>Period</th><th>Net salary</th><th>Amount paid</th><th>Payment date</th><th>Method / reference</th><th>Status</th><th>Actions</th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Staff</th><th>Period</th><th>Net salary</th><th>Amount paid</th><th>Payment date</th><th>Method / reference</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>
         {% for salary in salaries %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ salary|kc_id|default:"—" }}</td>
           <td>{{ salary.staff.user.get_full_name|default:salary.staff.user.username|default:salary.staff.staff_id }}<div class="small text-muted">{{ salary.staff.staff_id }}</div></td>
           <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
           <td>PKR {{ salary.net_salary|floatformat:2 }}</td>
@@ -104,7 +108,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-muted py-5">No salary records match these filters.</td></tr>
+        <tr><td colspan="10" class="text-center text-muted py-5">No salary records match these filters.</td></tr>
         {% endfor %}
       </tbody>
     </table>

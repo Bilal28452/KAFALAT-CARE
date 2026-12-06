@@ -109,6 +109,8 @@
         <table class="table table-hover mb-0">
           <thead class="table-light">
             <tr>
+              <th>Sr. No.</th>
+              <th>KC ID</th>
               <th>Staff ID</th>
               <th>Name</th>
               <th>Department</th>
@@ -122,6 +124,8 @@
           <tbody>
             {% for item in staff_list %}
             <tr>
+              <td>{% row_serial forloop.counter %}</td>
+              <td>{{ item.staff|kc_id|default:"—" }}</td>
               <td data-staff-pk="{{ item.staff.pk }}"><strong>{{ item.staff.staff_id }}</strong></td>
               <td>{{ item.staff.user.get_full_name|default:item.staff.user.username }}</td>
               <td>{{ item.staff.department|title }}</td>
@@ -144,7 +148,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="8" class="text-center text-muted py-5">
+              <td colspan="10" class="text-center text-muted py-5">
                 <i class="bi bi-inbox" style="font-size: 2rem;"></i>
                 <p class="mt-2">No staff members found matching the filters.</p>
               </td>

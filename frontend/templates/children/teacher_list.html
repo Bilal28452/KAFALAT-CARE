@@ -28,6 +28,8 @@
       <table class="table table-hover mb-0">
         <thead class="table-light">
           <tr>
+            <th>Sr. No.</th>
+            <th>KC ID</th>
             <th>Staff ID</th>
             <th>Name</th>
             <th>Position</th>
@@ -40,6 +42,8 @@
         <tbody>
           {% for teacher in teachers %}
           <tr>
+            <td>{% row_serial forloop.counter %}</td>
+            <td>{{ teacher|kc_id|default:"—" }}</td>
             <td><strong>{{ teacher.staff_id }}</strong></td>
             <td>{{ teacher.user.get_full_name|default:teacher.user.username }}</td>
             <td>{{ teacher.position }}</td>
@@ -66,7 +70,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="7" class="text-center text-muted py-5">
+            <td colspan="9" class="text-center text-muted py-5">
               <i class="bi bi-inbox" style="font-size: 2rem;"></i>
               <p class="mt-2">No teachers found.</p>
               <small>Add staff members with position "Teacher" in Staff Management.</small>

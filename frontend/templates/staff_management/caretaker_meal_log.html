@@ -48,10 +48,12 @@
       {% if schedules %}
       <div class="table-responsive">
         <table class="table table-hover align-middle">
-          <thead class="table-light"><tr><th>Meal</th><th>Scheduled Food</th><th>Status</th><th>Notes</th></tr></thead>
+          <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Meal</th><th>Scheduled Food</th><th>Status</th><th>Notes</th></tr></thead>
           <tbody>
             {% for row in meal_rows %}
             <tr>
+              <td>{% row_serial forloop.counter %}</td>
+              <td>{{ row.schedule|kc_id|default:"—" }}</td>
               <td>{{ row.schedule.get_meal_type_display }}</td>
               <td>{{ row.schedule.food_items }}</td>
               <td>

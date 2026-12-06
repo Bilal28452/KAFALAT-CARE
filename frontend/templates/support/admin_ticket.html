@@ -7,7 +7,7 @@
   <div>
     <div class="dashboard-kicker">Support Inbox · {{ ticket.get_requester_role_display }}</div>
     <h1 class="dashboard-title">{{ ticket.subject }}</h1>
-    <p class="dashboard-subtitle">{{ ticket.category_label }} · Opened {{ ticket.created_at|date:"M d, Y g:i a" }}</p>
+    <p class="dashboard-subtitle">KC ID {{ ticket|kc_id|default:"—" }} · {{ ticket.category_label }} · Opened {{ ticket.created_at|date:"M d, Y g:i a" }}</p>
   </div>
   <a href="{% url 'support_admin_inbox' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Back to Inbox</a>
 </section>
@@ -52,7 +52,7 @@
     {% for message in conversation_messages %}
     <article class="list-group-item py-3 {% if message.is_internal_note %}list-group-item-warning{% endif %}">
       <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
-        <strong>{% if message.is_internal_note %}Internal note · {% endif %}{{ message.sender.get_full_name|default:message.sender.username }}</strong>
+        <strong><span class="badge bg-light text-dark border me-1"># {% row_serial forloop.counter %}</span><span class="badge bg-primary-subtle text-primary me-1">{{ message|kc_id|default:"—" }}</span>{% if message.is_internal_note %}Internal note · {% endif %}{{ message.sender.get_full_name|default:message.sender.username }}</strong>
         <time class="text-muted small">{{ message.created_at|date:"M d, Y g:i a" }}</time>
       </div>
       <div class="text-break">{{ message.body|linebreaksbr }}</div>

@@ -154,6 +154,8 @@
           {% for record in health_records %}
           <div class="timeline-item d-flex gap-3 py-4 border-bottom">
             <div class="timeline-marker d-flex flex-column align-items-center text-center text-muted" style="width:110px; min-width:110px;">
+              <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter %}</span>
+              <span class="badge bg-primary-subtle text-primary mb-1">{{ record|kc_id|default:"—" }}</span>
               <span class="d-block fw-semibold">{{ record.last_checkup|date:'M d' }}</span>
               <small>{{ record.last_checkup|date:'Y' }}</small>
             </div>
@@ -206,6 +208,8 @@
           <div class="list-group-item px-0">
             <div class="d-flex justify-content-between gap-3">
               <div>
+                <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter %}</span>
+                <span class="badge bg-primary-subtle text-primary mb-1">{{ record|kc_id|default:"—" }}</span>
                 <strong>{{ record.get_record_type_display }}</strong>
                 <div class="small text-muted">Checkup: {{ record.last_checkup|date:'M d, Y' }}</div>
                 {% if record.follow_up_due %}<div class="small">Follow-up due: {{ record.follow_up_due|date:'M d, Y' }}</div>{% endif %}

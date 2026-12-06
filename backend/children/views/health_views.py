@@ -1,6 +1,8 @@
 import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Count, Max, Q
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -18,6 +20,39 @@ from ..health_analysis import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@login_required(login_url='admin_login')
+def health_pattern_child_list(request):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Access denied.')
+        return redirect('index')
+
+    search_query = request.GET.get('search', '').strip()
+    children = Child.objects.annotate(
+        health_record_count=Count('health_records'),
+        latest_health_record=Max('health_records__last_checkup'),
+    ).order_by('full_name', 'child_id')
+    if search_query:
+        children = children.filter(
+            Q(full_name__icontains=search_query)
+            | Q(child_id__icontains=search_query)
+        )
+
+    page_obj = Paginator(children, 24).get_page(request.GET.get('page'))
+    filter_params = request.GET.copy()
+    filter_params.pop('page', None)
+    record_audit_log(
+        request,
+        'VIEW',
+        'Health Pattern Analysis',
+        details='Opened child selector for health pattern analysis',
+    )
+    return render(request, 'children/health_pattern_child_list.html', {
+        'page_obj': page_obj,
+        'search_query': search_query,
+        'filter_query': filter_params.urlencode(),
+    })
 
 
 @login_required(login_url='admin_login')

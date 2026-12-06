@@ -25,11 +25,13 @@
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Child</th><th>Role</th><th>Absent staff</th><th>Dates</th><th>Status</th><th>Reason / source</th><th>Assign cover</th></tr></thead>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Child</th><th>Role</th><th>Absent staff</th><th>Dates</th><th>Status</th><th>Reason / source</th><th>Assign cover</th></tr></thead>
       <tbody>
         {% for row in coverage_rows %}
         {% with coverage=row.coverage %}
         <tr>
+          <td>{% row_serial forloop.counter %}</td>
+          <td>{{ coverage|kc_id|default:"—" }}</td>
           <td>{{ coverage.child.full_name }} <span class="text-muted small">({{ coverage.child.child_id }})</span></td>
           <td>{{ coverage.get_role_display }}</td>
           <td>{{ coverage.absent_staff.user.get_full_name|default:coverage.absent_staff.staff_id }}</td>
@@ -63,7 +65,7 @@
         </tr>
         {% endwith %}
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-2 d-block mb-2"></i>No active or unresolved coverage items.</td></tr>
+        <tr><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-2 d-block mb-2"></i>No active or unresolved coverage items.</td></tr>
         {% endfor %}
       </tbody>
     </table>

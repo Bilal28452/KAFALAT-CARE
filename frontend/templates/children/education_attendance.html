@@ -131,7 +131,8 @@
       <table class="table table-hover">
         <thead class="table-light">
           <tr>
-            <th>S.No</th>
+            <th>Sr. No.</th>
+            <th>KC ID</th>
             <th>Child ID</th>
             <th>Child Name</th>
             <th>Grade Level</th>
@@ -146,7 +147,8 @@
         <tbody>
           {% for record in education_records %}
           <tr>
-            <td>{{ forloop.counter }}</td>
+            <td>{% row_serial forloop.counter %}</td>
+            <td>{{ record|kc_id|default:"—" }}</td>
             <td>{{ record.child.child_id }}</td>
             <td>
               <strong>{{ record.child.full_name }}</strong>
@@ -187,7 +189,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="10" class="text-center text-muted py-5">
+            <td colspan="11" class="text-center text-muted py-5">
               <i class="bi bi-inbox" style="font-size: 2rem;"></i>
               <p class="mt-2">No attendance records found.</p>
               <small>Please add education records for children first.</small>

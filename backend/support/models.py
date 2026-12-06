@@ -1,10 +1,11 @@
 from django.conf import settings
 from django.db import models
 
+from core.models import KCIdentifiedModel
 from .constants import PRIORITY_CHOICES, ROLE_CHOICES, STATUS_CHOICES
 
 
-class SupportTicket(models.Model):
+class SupportTicket(KCIdentifiedModel):
     STATUS_OPEN = 'open'
     STATUS_IN_PROGRESS = 'in_progress'
     STATUS_WAITING_USER = 'waiting_user'
@@ -68,7 +69,7 @@ class SupportTicket(models.Model):
         )
 
 
-class SupportMessage(models.Model):
+class SupportMessage(KCIdentifiedModel):
     ticket = models.ForeignKey(
         SupportTicket,
         on_delete=models.CASCADE,

@@ -12,6 +12,10 @@ class SponsorMatchingError(Exception):
     pass
 
 
+class SponsorMatchingTimeout(SponsorMatchingError):
+    pass
+
+
 def eligible_child_candidates():
     return Child.objects.filter(
         sponsor_status='available',
@@ -75,12 +79,14 @@ def request_sponsor_recommendations(sponsorship, children, limit=5):
             f"{settings.AI_SERVICE_URL.rstrip('/')}/match",
             json=payload,
             headers=headers,
-            timeout=(5, 180),
+            timeout=(5, 60),
         )
         response.raise_for_status()
         result = response.json()
     except requests.Timeout as exc:
-        raise SponsorMatchingError('The matching model took too long to respond. Try again shortly.') from exc
+        raise SponsorMatchingTimeout(
+            'The matching model did not respond within 60 seconds. Restart the AI service and try again.'
+        ) from exc
     except requests.ConnectionError as exc:
         raise SponsorMatchingError('The AI service is not reachable. Start the AI service and try again.') from exc
     except requests.RequestException as exc:

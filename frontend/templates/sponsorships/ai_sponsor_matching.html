@@ -21,9 +21,17 @@
 </div>
 
 {% if missing_profile_count %}
-<div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2" role="status">
-  <span>{{ missing_profile_count }} available child{{ missing_profile_count|pluralize }} need a staff-reviewed needs summary before the model can match them.</span>
-  <a href="{% url 'child_list' %}" class="btn btn-sm btn-outline-dark">Complete child profiles</a>
+<div class="alert alert-warning" role="status">
+  <p class="mb-2"><strong>{{ missing_profile_count }} available child{{ missing_profile_count|pluralize }} need a staff-reviewed needs summary before the model can match them:</strong></p>
+  <ul class="mb-0 ps-3">
+    {% for child in missing_profile_children %}
+    <li class="mb-1">
+      <span class="fw-semibold">{{ child.full_name }}</span>
+      <span class="small text-muted">({{ child.child_id }})</span>
+      <a href="{% url 'child_update' child.pk %}" class="alert-link ms-1">Complete this profile</a>
+    </li>
+    {% endfor %}
+  </ul>
 </div>
 {% endif %}
 
@@ -43,9 +51,10 @@
       {% if sponsorship.support_notes %}<div class="col-12"><div class="small text-muted">Sponsor preference</div><p class="mb-0">{{ sponsorship.support_notes }}</p></div>{% endif %}
     </div>
 
-    <form method="post" action="{% url 'sponsorship_match_generate' sponsorship.pk %}" class="mb-4">
+    <form method="post" action="{% url 'sponsorship_match_generate' sponsorship.pk %}" class="mb-4 sponsor-match-form">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline-success"><i class="bi bi-stars me-1"></i>{% if sponsorship.match_generated_at %}Find another match{% else %}Find best match{% endif %}</button>
+      <div class="match-request-status alert alert-info py-2 mt-2 mb-0" role="status" aria-live="polite" hidden></div>
       {% if sponsorship.match_generated_at %}<span class="small text-muted ms-2">{{ sponsorship.matching_model }} | Generated {{ sponsorship.match_generated_at|date:"M d, Y g:i a" }}</span>{% endif %}
     </form>
 
@@ -117,4 +126,70 @@
 {% empty %}
 <section class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5"><i class="bi bi-check2-circle fs-3 d-block mb-2"></i>No sponsorship requests are waiting for matching.</div></section>
 {% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.sponsor-match-form').forEach(function (form) {
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+
+      const button = form.querySelector('button[type="submit"]');
+      const status = form.querySelector('.match-request-status');
+      if (!button || !status || button.disabled) return;
+
+      const originalButtonContent = button.innerHTML;
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(function () {
+        controller.abort();
+      }, 70000);
+
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Finding best match…';
+      status.hidden = false;
+      status.className = 'match-request-status alert alert-info py-2 mt-2 mb-0';
+      status.textContent = 'Comparing eligible child profiles. The result or an error will appear here when the request finishes.';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          credentials: 'same-origin',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          signal: controller.signal
+        });
+        let result;
+        try {
+          result = await response.json();
+        } catch (_error) {
+          throw new Error('The server returned an unexpected response. Refresh the page and try again.');
+        }
+        if (!response.ok) {
+          throw new Error(result.message || 'The matching service could not complete this request.');
+        }
+        if (!result.redirect_url) {
+          throw new Error('The matching service finished without a result page. Refresh and try again.');
+        }
+        window.location.assign(result.redirect_url);
+      } catch (error) {
+        status.className = 'match-request-status alert alert-danger py-2 mt-2 mb-0';
+        status.textContent = error.name === 'AbortError'
+          ? 'Matching took longer than 70 seconds and was stopped. Check that the AI service is running, then try again.'
+          : (error.message || 'The matching service could not be reached. Check that it is running and try again.');
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.innerHTML = originalButtonContent;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    });
+  });
+});
+</script>
 {% endblock %}

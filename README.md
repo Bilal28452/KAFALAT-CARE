@@ -90,6 +90,27 @@ python -m ai_service.run
 Django is available at `http://127.0.0.1:8000/`. The AI health check is
 `http://127.0.0.1:5000/health`.
 
+## Recreate local demo data
+
+After migrations, a classmate can create the same synthetic development data in
+their own local SQLite database. Run these from the repository root with
+`DEBUG=True` and SafePay configured for a non-production environment:
+
+```powershell
+python backend\manage.py seed_test_people --confirm-demo-data
+python backend\manage.py seed_progress_demo --confirm-demo-data
+python backend\manage.py seed_demo_donations --confirm-demo-data
+python backend\manage.py seed_meal_schedule
+```
+
+The first command creates clearly marked fictional child, staff, sponsorship,
+payment, support, and other demo records. The progress and donation commands add
+synthetic history for monitoring and donation-management demos. These commands
+seed a new local database; they do not copy this computer's SQLite database or
+its real records. The seeding commands refuse to run outside their configured
+local-demo conditions. Create a separate administrator account with
+`createsuperuser`.
+
 ## Health-pattern analysis and alerts
 
 Administrators can analyze any child's records. Doctors can analyze their assigned

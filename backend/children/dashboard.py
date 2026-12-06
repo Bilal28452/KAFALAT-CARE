@@ -37,6 +37,7 @@ def children_section():
             photo_cell = f'<div class="avatar-sm bg-primary text-white">{initials(child.full_name)}</div>'
 
         rows.append({
+            'kc_id': child.kc_id,
             'view_url': reverse('child_detail', args=[child.pk]),
             'edit_url': reverse('child_update', args=[child.pk]),
             'delete_url': reverse('child_delete', args=[child.pk]),
@@ -121,6 +122,7 @@ def health_section():
             followup_status = '<span class="badge bg-success">All Clear</span>'
         
         rows.append({
+            'kc_id': child.kc_id,
             'view_url': reverse('child_health_timeline', args=[child.pk]),
             'edit_url': reverse('health_record_update', args=[latest_record.pk]),
             'delete_url': reverse('health_record_delete', args=[latest_record.pk]),
@@ -166,6 +168,7 @@ def education_section():
                 teacher_name = record.class_teacher.staff_id
         
         rows.append({
+            'kc_id': record.kc_id,
             'view_url': reverse('education_record_detail', args=[record.pk]),
             'edit_url': reverse('education_record_update', args=[record.pk]),
             'delete_url': reverse('education_record_delete', args=[record.pk]),

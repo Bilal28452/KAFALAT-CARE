@@ -26,6 +26,14 @@ def analyze_education_progress(results, attendance_records, today=None):
     findings = []
     data_notes = []
 
+    def add_finding(finding, start, end):
+        finding['method'] = 'Rule-based'
+        finding['date_window'] = {
+            'start': start.isoformat(),
+            'end': end.isoformat(),
+        }
+        findings.append(finding)
+
     recent_school_days = sorted(
         recorded_school_days,
         key=lambda record: (record.date, record.pk),
@@ -34,14 +42,15 @@ def analyze_education_progress(results, attendance_records, today=None):
         record.status == 'absent' for record in recent_school_days[-3:]
     ):
         latest_absences = recent_school_days[-3:]
-        findings.append({
+        add_finding({
             'code': 'ABSENCE_STREAK',
             'severity': 'high',
             'message': 'The three most recently recorded school days are marked absent.',
             'evidence': {
+                'recorded_school_days': len(latest_absences),
                 'dates': [record.date.isoformat() for record in latest_absences],
             },
-        })
+        }, latest_absences[0].date, latest_absences[-1].date)
 
     if len(recorded_school_days) >= MIN_ATTENDANCE_DAYS:
         attended_days = sum(
@@ -49,7 +58,7 @@ def analyze_education_progress(results, attendance_records, today=None):
         )
         attendance_percent = attended_days / len(recorded_school_days) * 100
         if attendance_percent < ATTENDANCE_REVIEW_THRESHOLD:
-            findings.append({
+            add_finding({
                 'code': 'LOW_ATTENDANCE',
                 'severity': 'medium',
                 'message': (
@@ -62,7 +71,7 @@ def analyze_education_progress(results, attendance_records, today=None):
                     'recorded_school_days': len(recorded_school_days),
                     'window_days': 30,
                 },
-            })
+            }, window_start, today)
     else:
         data_notes.append(
             f'Attendance review needs at least {MIN_ATTENDANCE_DAYS} recorded school days '
@@ -72,7 +81,11 @@ def analyze_education_progress(results, attendance_records, today=None):
     if len(scored_results) >= MIN_RESULTS_FOR_AVERAGE:
         average_score = sum(float(result.score) for result in scored_results) / len(scored_results)
         if average_score < LOW_SCORE_THRESHOLD:
-            findings.append({
+            score_dates = [
+                timezone.localtime(result.created_at).date()
+                for result in scored_results
+            ]
+            add_finding({
                 'code': 'LOW_RECORDED_AVERAGE',
                 'severity': 'medium',
                 'message': (
@@ -83,8 +96,15 @@ def analyze_education_progress(results, attendance_records, today=None):
                     'average_score': round(average_score, 1),
                     'scored_results': len(scored_results),
                     'review_threshold': LOW_SCORE_THRESHOLD,
+                    'scores_used': [
+                        {
+                            'recorded_at': timezone.localtime(result.created_at).date().isoformat(),
+                            'score': float(result.score),
+                        }
+                        for result in scored_results
+                    ],
                 },
-            })
+            }, min(score_dates), max(score_dates))
     else:
         data_notes.append(
             f'Score-average review needs at least {MIN_RESULTS_FOR_AVERAGE} scored results '
@@ -107,7 +127,7 @@ def analyze_education_progress(results, attendance_records, today=None):
         drop = float(previous.score) - float(latest.score)
         if drop >= MIN_SCORE_DROP_POINTS:
             course_name = latest.course.title if latest.course else 'Course'
-            findings.append({
+            add_finding({
                 'code': 'SCORE_DECLINE',
                 'severity': 'medium',
                 'message': (
@@ -122,7 +142,8 @@ def analyze_education_progress(results, attendance_records, today=None):
                     'latest_recorded_at': timezone.localtime(latest.created_at).date().isoformat(),
                     'drop_points': round(drop, 1),
                 },
-            })
+            }, timezone.localtime(previous.created_at).date(),
+               timezone.localtime(latest.created_at).date())
 
     severity_order = {'high': 0, 'medium': 1, 'low': 2}
     findings.sort(key=lambda finding: severity_order[finding['severity']])
