@@ -21,8 +21,8 @@
 </div></div>
 {% endif %}
 {% if payment_transactions %}
-<div class="card border-0 shadow-sm mt-4"><div class="card-header bg-transparent"><h2 class="h6 mb-0">Payment attempts</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Amount</th><th>Reference</th><th>Status</th><th></th></tr></thead><tbody>
-{% for payment in payment_transactions %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ payment|kc_id|default:"—" }}</td><td>{{ payment.created_at }}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout not started" }}</td><td>{{ payment.get_status_display }}</td><td>{% if payment.status == 'paid' %}<a class="btn btn-sm btn-outline-success" href="{% url 'payment_receipt_download' payment.pk %}"><i class="bi bi-download me-1"></i>Receipt</a>{% endif %}</td></tr>{% endfor %}
+<div class="card border-0 shadow-sm mt-4"><div class="card-header bg-transparent"><h2 class="h6 mb-0">Payment attempts</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Sr. No.</th><th>Date</th><th>Amount</th><th>Reference</th><th>Status</th><th></th></tr></thead><tbody>
+{% for payment in payment_transactions %}<tr><td>{% row_serial forloop.counter %}</td><td>{{ payment.created_at }}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout not started" }}</td><td>{{ payment.get_status_display }}</td><td>{% if payment.status == 'paid' %}<a class="btn btn-sm btn-outline-success" href="{% url 'payment_receipt_download' payment.pk %}"><i class="bi bi-download me-1"></i>Receipt</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></div>
 {% endif %}
 {% endblock %}

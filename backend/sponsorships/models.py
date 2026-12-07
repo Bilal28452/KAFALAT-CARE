@@ -6,11 +6,10 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.cnic import normalize_cnic
-from core.models import KCIdentifiedModel
 from children.models import Child
 
 
-class Sponsorship(KCIdentifiedModel):
+class Sponsorship(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending Admin Approval'),
         ('active', 'Active'),
@@ -83,7 +82,7 @@ class Sponsorship(KCIdentifiedModel):
         return f'{self.sponsor_name} -> {self.child or "Unassigned"}'
 
 
-class ChildNeedsContribution(KCIdentifiedModel):
+class ChildNeedsContribution(models.Model):
     SOURCE_SPONSOR = 'sponsor'
     SOURCE_ADMIN_REQUEST = 'admin_request'
     SOURCE_CHOICES = [
@@ -140,7 +139,7 @@ class ChildNeedsContribution(KCIdentifiedModel):
         return f'{self.title} - {self.amount} PKR ({self.get_status_display()})'
 
 
-class SponsorshipConversation(KCIdentifiedModel):
+class SponsorshipConversation(models.Model):
     sponsorship = models.ForeignKey(Sponsorship, on_delete=models.CASCADE, related_name='conversations')
     staff = models.ForeignKey(
         'staff_management.StaffMember',
@@ -161,7 +160,7 @@ class SponsorshipConversation(KCIdentifiedModel):
         return f'{self.sponsorship.sponsor_name} - {self.staff or "Unassigned staff"}'
 
 
-class SponsorshipMessage(KCIdentifiedModel):
+class SponsorshipMessage(models.Model):
     conversation = models.ForeignKey(
         SponsorshipConversation,
         on_delete=models.CASCADE,
@@ -179,7 +178,7 @@ class SponsorshipMessage(KCIdentifiedModel):
         return f'Message in conversation {self.conversation_id} by {self.sender}'
 
 
-class Notification(KCIdentifiedModel):
+class Notification(models.Model):
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -188,11 +187,21 @@ class Notification(KCIdentifiedModel):
     title = models.CharField(max_length=160)
     body = models.CharField(max_length=300)
     url = models.CharField(max_length=500, blank=True)
+    portal_role = models.CharField(max_length=20, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.portal_role and self.recipient_id:
+            profile = getattr(self.recipient, 'account_profile', None)
+            if profile:
+                self.portal_role = profile.role
+            elif self.recipient.is_superuser:
+                self.portal_role = 'admin'
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.title} for {self.recipient}'

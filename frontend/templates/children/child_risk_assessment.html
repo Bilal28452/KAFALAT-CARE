@@ -171,7 +171,6 @@
       <thead>
         <tr>
           <th scope="col">Sr. No.</th>
-          <th scope="col">KC ID</th>
           <th scope="col">Date</th>
           <th scope="col">Suggested</th>
           <th scope="col">Staff-reviewed</th>
@@ -183,7 +182,6 @@
         {% for review in recent_reviews %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ review|kc_id|default:"—" }}</td>
           <td>{{ review.created_at|date:"M d, Y H:i" }}</td>
           <td>{{ review.get_suggested_level_display }} ({{ review.score }}/100)</td>
           <td>{{ review.get_final_level_display }}</td>

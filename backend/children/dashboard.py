@@ -37,7 +37,6 @@ def children_section():
             photo_cell = f'<div class="avatar-sm bg-primary text-white">{initials(child.full_name)}</div>'
 
         rows.append({
-            'kc_id': child.kc_id,
             'view_url': reverse('child_detail', args=[child.pk]),
             'edit_url': reverse('child_update', args=[child.pk]),
             'delete_url': reverse('child_delete', args=[child.pk]),
@@ -73,19 +72,19 @@ def children_section():
 def health_section():
     rows = []
     today = timezone.localdate()
-    
+
     children_with_records = Child.objects.filter(
         health_records__isnull=False
     ).distinct().prefetch_related('health_records')[:50]
-    
+
     for child in children_with_records:
         records = list(child.health_records.all())
-        
+
         if not records:
             continue
-        
+
         latest_record = max(records, key=lambda r: r.last_checkup)
-        
+
         pending_followups = sum(
             1 for r in records
             if r.follow_up_status == 'pending' and r.follow_up_due
@@ -94,15 +93,15 @@ def health_section():
             1 for r in records
             if r.follow_up_status == 'pending' and r.follow_up_due and r.follow_up_due < today
         )
-        
+
         next_followup_dates = [
             r.follow_up_due for r in records
             if r.follow_up_status == 'pending' and r.follow_up_due and r.follow_up_due >= today
         ]
         next_followup = min(next_followup_dates) if next_followup_dates else None
-        
+
         status_badge = badge(child.get_health_status_display(), HEALTH_BADGES.get(child.health_status, 'success'))
-        
+
         record_type_colors = {
             'checkup': 'info',
             'vaccination': 'success',
@@ -112,7 +111,7 @@ def health_section():
             'lab': 'primary',
         }
         latest_type_badge = badge(latest_record.get_record_type_display(), record_type_colors.get(latest_record.record_type, 'info'))
-        
+
         followup_status = ''
         if overdue_followups > 0:
             followup_status = f'<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>{overdue_followups} Overdue</span>'
@@ -120,9 +119,8 @@ def health_section():
             followup_status = f'<span class="badge bg-warning text-dark">{pending_followups} Pending</span>'
         else:
             followup_status = '<span class="badge bg-success">All Clear</span>'
-        
+
         rows.append({
-            'kc_id': child.kc_id,
             'view_url': reverse('child_health_timeline', args=[child.pk]),
             'edit_url': reverse('health_record_update', args=[latest_record.pk]),
             'delete_url': reverse('health_record_delete', args=[latest_record.pk]),
@@ -158,7 +156,7 @@ def education_section():
     rows = []
     for record in EducationRecord.objects.select_related('child', 'class_teacher__user')[:50]:
         attendance_kind = 'danger' if record.attendance_percent < 75 else 'success'
-        
+
         # Get teacher name
         teacher_name = '-'
         if record.class_teacher:
@@ -166,9 +164,8 @@ def education_section():
                 teacher_name = record.class_teacher.user.get_full_name() or record.class_teacher.user.username
             else:
                 teacher_name = record.class_teacher.staff_id
-        
+
         rows.append({
-            'kc_id': record.kc_id,
             'view_url': reverse('education_record_detail', args=[record.pk]),
             'edit_url': reverse('education_record_update', args=[record.pk]),
             'delete_url': reverse('education_record_delete', args=[record.pk]),

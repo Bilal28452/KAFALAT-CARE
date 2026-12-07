@@ -22,7 +22,7 @@ from staff_management.access import (
 )
 from staff_management.models import StaffMember
 
-from .communication import mark_support_notifications_read
+from .communication import mark_all_support_read, mark_support_notifications_read
 from .constants import ALL_CATEGORY_CHOICES
 from .forms import (
     SupportAdminMessageForm,
@@ -305,6 +305,16 @@ def ticket_close(request, pk):
         )
         messages.success(request, 'Your support ticket was closed.')
     return redirect('support_ticket_thread', pk=ticket.pk)
+
+
+@login_required(login_url='login')
+@require_POST
+def support_mark_all_read(request):
+    mark_all_support_read(request.user)
+    messages.success(request, 'All support messages marked as read.')
+    if is_support_admin(request.user):
+        return redirect('support_admin_inbox')
+    return redirect('support_ticket_list')
 
 
 @login_required(login_url='login')

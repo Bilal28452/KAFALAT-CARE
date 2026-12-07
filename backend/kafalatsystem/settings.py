@@ -12,16 +12,26 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BASE_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 load_dotenv(REPO_ROOT / '.env')
 
 AI_SERVICE_URL = os.getenv('AI_SERVICE_URL', 'http://127.0.0.1:5000')
 AI_SERVICE_API_KEY = os.getenv('AI_SERVICE_API_KEY', '')
+MONTHLY_SPONSOR_REPORTS_GEMINI_ENABLED = os.getenv(
+    'MONTHLY_SPONSOR_REPORTS_GEMINI_ENABLED', 'false'
+).strip().lower() in {'1', 'true', 'yes', 'on'}
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '').strip()
+MONTHLY_SPONSOR_REPORTS_GEMINI_MODEL = os.getenv(
+    'MONTHLY_SPONSOR_REPORTS_GEMINI_MODEL', 'gemini-3.5-flash-lite'
+).strip()
 CHATBOT_RATE_LIMIT_PER_MINUTE = int(os.getenv('CHATBOT_RATE_LIMIT_PER_MINUTE', '10'))
 CHATBOT_RATE_LIMIT_PER_DAY = int(os.getenv('CHATBOT_RATE_LIMIT_PER_DAY', '100'))
 
@@ -92,6 +102,7 @@ INSTALLED_APPS = [
     'meals',
     'support',
     'reports',
+    'ai_service.sponsor_reports.apps.SponsorReportsConfig',
 
 ]
 
@@ -104,6 +115,7 @@ MIDDLEWARE = [
     'allauth.account.middleware.AccountMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'core.middleware.GlobalErrorOverlayMiddleware',
 ]
 
 ROOT_URLCONF = 'kafalatsystem.urls'

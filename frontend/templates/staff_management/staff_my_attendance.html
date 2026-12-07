@@ -62,13 +62,12 @@
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Remarks</th></tr>
+        <tr><th>Sr. No.</th><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Remarks</th></tr>
       </thead>
       <tbody>
         {% for attendance in attendance_page %}
         <tr>
           <td>{% row_serial forloop.counter attendance_page %}</td>
-          <td>{{ attendance|kc_id|default:"—" }}</td>
           <td>{{ attendance.date|date:"M d, Y" }}</td>
           <td>{{ attendance.get_status_display }}</td>
           <td>{{ attendance.check_in_time|time:"H:i"|default:"-" }}</td>

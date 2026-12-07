@@ -6,11 +6,11 @@ from .models import StaffMember
 
 def staff_section(request=None):
     staff_members = StaffMember.objects.select_related('user__account_profile').all().order_by('-created_at')
-    
+
     search_query = ''
     status_filter = ''
     department_filter = ''
-    
+
     if request:
         search_query = request.GET.get('search', '')
         if search_query:
@@ -21,15 +21,15 @@ def staff_section(request=None):
                 Q(user__username__icontains=search_query) |
                 Q(position__icontains=search_query)
             )
-        
+
         status_filter = request.GET.get('status', '')
         if status_filter:
             staff_members = staff_members.filter(employment_status=status_filter)
-        
+
         department_filter = request.GET.get('department', '')
         if department_filter:
             staff_members = staff_members.filter(department__icontains=department_filter)
-    
+
     rows = []
     for staff in staff_members[:50]:
         if staff.user:
@@ -43,9 +43,8 @@ def staff_section(request=None):
             user_status_badge = badge('No User', 'danger')
             phone = '-'
             email = '-'
-        
+
         rows.append({
-            'kc_id': staff.kc_id,
             'view_url': reverse('staff_detail', args=[staff.pk]),
             'edit_url': reverse('staff_update', args=[staff.pk]),
             'delete_url': reverse('staff_delete', args=[staff.pk]),
@@ -66,10 +65,10 @@ def staff_section(request=None):
                 badge(staff.get_employment_status_display(), 'success' if staff.employment_status == 'active' else 'warning'),
             ],
         })
-    
+
     departments = StaffMember.objects.values_list('department', flat=True).distinct()
     status_choices = StaffMember.STATUS_CHOICES
-    
+
     return {
         'id': 'staff',
         'title': 'Staff & HR Management',

@@ -176,7 +176,7 @@
           {% for child in attention_records %}
           <div class="education-list-row">
             <span>
-              <strong># {% row_serial forloop.counter %} · {{ child|kc_id|default:"—" }} · {{ child.full_name }}</strong>
+              <strong># {% row_serial forloop.counter %} ·  · {{ child.full_name }}</strong>
               <small>{{ child.education_record.grade_level|default:"No grade set" }}</small>
             </span>
             <span class="text-danger fw-bold">{{ child.avg_score|floatformat:1 }}%</span>
@@ -204,7 +204,7 @@
           {% for result in recent_results %}
           <a href="{% url 'education_result_detail' result.pk %}" class="education-list-row">
             <span>
-              <strong># {% row_serial forloop.counter %} · {{ result|kc_id|default:"—" }} · {{ result.child.full_name }}</strong>
+              <strong># {% row_serial forloop.counter %} ·  · {{ result.child.full_name }}</strong>
               <small>{{ result.course.title }} - {{ result.get_term_display }}</small>
             </span>
             <span class="{% if result.score >= 80 %}text-success{% elif result.score >= 50 %}text-warning{% else %}text-danger{% endif %} fw-bold">
@@ -229,7 +229,7 @@
           {% for child in top_performers %}
           <div class="education-list-row">
             <span>
-              <strong># {% row_serial forloop.counter %} · {{ child|kc_id|default:"—" }} · {{ child.full_name }}</strong>
+              <strong># {% row_serial forloop.counter %} ·  · {{ child.full_name }}</strong>
               <small>{{ child.education_record.grade_level|default:"No grade" }}</small>
             </span>
             <span class="badge-soft-success fw-bold">{{ child.avg_score|floatformat:1 }}%</span>
@@ -255,7 +255,7 @@
           {% for child in children_without_records %}
           <a href="{% url 'education_record_create' %}?child={{ child.pk }}&next={{ request.path }}" class="education-list-row">
             <span>
-              <strong># {% row_serial forloop.counter %} · {{ child|kc_id|default:"—" }} · {{ child.full_name }}</strong>
+              <strong># {% row_serial forloop.counter %} ·  · {{ child.full_name }}</strong>
               <small>{{ child.child_id }}</small>
             </span>
             <i class="bi bi-plus-circle text-success"></i>

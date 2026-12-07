@@ -23,7 +23,6 @@
       <thead class="table-light">
         <tr>
           <th>Sr. No.</th>
-          <th>KC ID</th>
           {% for heading in section.headings %}
           <th>{{ heading }}</th>
           {% endfor %}
@@ -34,7 +33,6 @@
         {% for row in section.rows %}
         <tr data-search-row>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ row.kc_id|default:"—" }}</td>
           {% for cell in row.cells %}
           <td>{{ cell|safe }}</td>
           {% endfor %}

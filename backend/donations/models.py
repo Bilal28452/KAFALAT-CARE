@@ -4,10 +4,9 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.models import KCIdentifiedModel
 
 
-class Donation(KCIdentifiedModel):
+class Donation(models.Model):
     DONOR_TYPE_CHOICES = [
         ('individual', 'Individual'),
         ('corporate', 'Corporate'),

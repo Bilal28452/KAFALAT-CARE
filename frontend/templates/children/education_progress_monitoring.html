@@ -155,7 +155,7 @@
         <a class="text-decoration-none" href="{% url 'child_detail' row.child.pk %}">{{ row.child.full_name }}</a>
       </h2>
       <div class="small text-muted">
-        # {% row_serial forloop.counter %} · {{ row.child|kc_id|default:"—" }} · {{ row.child.child_id }}
+        # {% row_serial forloop.counter %} ·  · {{ row.child.child_id }}
         {% if row.is_demo_data %}<span class="badge bg-info text-dark ms-1">Demo data</span>{% endif %}
         {% if row.grade %}| {{ row.grade }}{% endif %}
       </div>

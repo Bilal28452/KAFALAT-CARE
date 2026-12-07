@@ -36,6 +36,7 @@ from sponsorships.forms import SponsorMessageForm
 from sponsorships.models import ChildNeedsContribution, Sponsorship, SponsorshipConversation
 from sponsorships.communication_context import communication_activity
 from sponsorships.notifications import notify_users
+from ai_service.sponsor_reports.models import MonthlyReport
 
 
 def is_sponsor_user(user):
@@ -578,6 +579,37 @@ def _sponsor_tracking_page(request, child_id, tracking_section):
             'has_active_meal_schedule': bool(schedules_by_weekday),
         })
     return render(request, 'accounts/sponsor_tracking_page.html', context)
+
+
+@login_required(login_url='sponsor_login')
+def sponsor_child_reports(request):
+    if not is_sponsor_user(request.user):
+        return redirect('index')
+
+    eligible_sponsorships = list(Sponsorship.objects.filter(
+        sponsor=request.user,
+        status='active',
+        child__isnull=False,
+        payment_transactions__status=Payment.STATUS_PAID,
+    ).select_related('child').distinct().order_by('-start_date', '-created_at'))
+    eligible_sponsorship = eligible_sponsorships[0] if eligible_sponsorships else None
+    reports = MonthlyReport.objects.filter(
+        sponsor=request.user,
+        status=MonthlyReport.STATUS_APPROVED,
+        child_id__in=[sponsorship.child_id for sponsorship in eligible_sponsorships],
+    ).select_related('child').order_by('-month', 'child__full_name', '-created_at')
+
+    context = sponsor_dashboard_context(request)
+    context.update({
+        'active_section': 'my_sponsorships',
+        'tracking_section': 'reports',
+        'active_sponsorship': eligible_sponsorship,
+        'child': eligible_sponsorship.child if eligible_sponsorship else None,
+        'monthly_sponsor_reports': reports,
+        'page_title': 'Child Reports',
+    })
+    record_audit_log(request, 'VIEW', 'Child Reports', details='Viewed approved child reports')
+    return render(request, 'accounts/sponsor_child_reports.html', context)
 
 
 @login_required(login_url='sponsor_login')

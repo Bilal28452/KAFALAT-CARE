@@ -4,6 +4,48 @@
 {% block sidebar %}{% include "accounts/dashboard/_sidebar.html" %}{% endblock %}
 {% block topbar %}{% include "accounts/dashboard/_topbar.html" %}{% endblock %}
 
+{% block extra_css %}
+<style>
+  .staff-coverage-table-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .staff-coverage-table {
+    min-width: 1824px;
+    table-layout: fixed;
+  }
+
+  .staff-coverage-table td:nth-child(5) {
+    white-space: nowrap;
+  }
+
+  .staff-coverage-status {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .staff-coverage-assign-form {
+    min-width: 330px;
+    flex-wrap: nowrap;
+  }
+
+  .staff-coverage-assign-form select {
+    flex: 1 1 auto;
+    min-width: 250px;
+  }
+
+  .staff-coverage-assign-form button {
+    min-width: 72px;
+    flex-shrink: 0;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
@@ -23,21 +65,31 @@
     <h2 class="dashboard-card-title"><i class="bi bi-person-check"></i> Active and unresolved coverage</h2>
     <p class="dashboard-card-subtitle">Coverage is effective only for the dates shown. Original child assignments are not changed.</p>
   </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light"><tr><th>Sr. No.</th><th>KC ID</th><th>Child</th><th>Role</th><th>Absent staff</th><th>Dates</th><th>Status</th><th>Reason / source</th><th>Assign cover</th></tr></thead>
+  <div class="small text-muted px-4 pt-3">Scroll horizontally to view all columns.</div>
+  <div class="table-responsive staff-coverage-table-scroll" tabindex="0" role="region" aria-label="Staff coverage table; scroll horizontally to view all columns">
+    <table class="table table-hover align-middle mb-0 staff-coverage-table">
+      <colgroup>
+        <col style="width: 84px">
+        <col style="width: 190px">
+        <col style="width: 135px">
+        <col style="width: 205px">
+        <col style="width: 290px">
+        <col style="width: 300px">
+        <col style="width: 250px">
+        <col style="width: 370px">
+      </colgroup>
+      <thead class="table-light"><tr><th>Sr. No.</th><th>Child</th><th>Role</th><th>Absent staff</th><th>Dates</th><th>Status</th><th>Reason / source</th><th>Assign cover</th></tr></thead>
       <tbody>
         {% for row in coverage_rows %}
         {% with coverage=row.coverage %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ coverage|kc_id|default:"—" }}</td>
           <td>{{ coverage.child.full_name }} <span class="text-muted small">({{ coverage.child.child_id }})</span></td>
           <td>{{ coverage.get_role_display }}</td>
           <td>{{ coverage.absent_staff.user.get_full_name|default:coverage.absent_staff.staff_id }}</td>
           <td>{{ coverage.start_date|date:"M d, Y" }} – {{ coverage.end_date|date:"M d, Y" }}</td>
           <td>
-            {% if coverage.status == 'assigned' %}<span class="badge bg-success">Covered by {{ coverage.cover_staff.user.get_full_name|default:coverage.cover_staff.staff_id }}</span>
+            {% if coverage.status == 'assigned' %}<span class="badge bg-success staff-coverage-status">Covered by {{ coverage.cover_staff.user.get_full_name|default:coverage.cover_staff.staff_id }}</span>
             {% else %}<span class="badge bg-warning text-dark">Needs cover</span>{% endif %}
           </td>
           <td>
@@ -47,7 +99,7 @@
           </td>
           <td>
             {% if row.cover_choices %}
-            <form method="post" class="d-flex gap-2">
+            <form method="post" class="d-flex gap-2 staff-coverage-assign-form">
               {% csrf_token %}
               <input type="hidden" name="coverage_id" value="{{ coverage.pk }}">
               <select name="cover_staff" class="form-select form-select-sm" required>
@@ -65,7 +117,7 @@
         </tr>
         {% endwith %}
         {% empty %}
-        <tr><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-2 d-block mb-2"></i>No active or unresolved coverage items.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-5"><i class="bi bi-check2-circle fs-2 d-block mb-2"></i>No active or unresolved coverage items.</td></tr>
         {% endfor %}
       </tbody>
     </table>

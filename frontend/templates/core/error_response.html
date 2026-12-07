@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ error_title }} - KafalatCare{% endblock %}
+
+{% block content %}
+<div class="kc-error-page" data-kc-page-error data-error-title="{{ error_title }}" data-error-message="{{ error_message }}">
+  <span class="kc-error-page-code">{{ error_status }}</span>
+  <h1>{{ error_title }}</h1>
+  <p>{{ error_message }}</p>
+  <a href="/" class="btn btn-primary">Return to home</a>
+</div>
+{% endblock %}

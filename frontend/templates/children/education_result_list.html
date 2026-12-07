@@ -49,7 +49,6 @@
         <thead class="table-light">
           <tr>
             <th>Sr. No.</th>
-            <th>KC ID</th>
             <th>Child</th>
             <th>Course</th>
             <th>Teacher</th>
@@ -64,7 +63,6 @@
           {% for result in results %}
           <tr>
             <td>{% row_serial forloop.counter %}</td>
-            <td>{{ result|kc_id|default:"—" }}</td>
             <td>
               <div class="fw-bold">{{ result.child.full_name }}</div>
               <div class="text-muted small">{{ result.child.child_id }}</div>

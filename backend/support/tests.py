@@ -70,6 +70,52 @@ class SupportTicketTests(TestCase):
         )
         return ticket
 
+    def test_admin_can_mark_all_support_messages_read(self):
+        ticket = self.create_ticket()
+        unread_reply = SupportMessage.objects.create(
+            ticket=ticket,
+            sender=self.donor,
+            body='Another requester message.',
+        )
+        notification = Notification.objects.create(
+            recipient=self.admin,
+            title='New support ticket',
+            body='A requester sent a message.',
+            url=reverse('support_admin_ticket', args=[ticket.pk]),
+        )
+
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('support_mark_all_read'))
+
+        self.assertRedirects(response, reverse('support_admin_inbox'))
+        unread_reply.refresh_from_db()
+        notification.refresh_from_db()
+        self.assertIsNotNone(unread_reply.read_at)
+        self.assertIsNotNone(notification.read_at)
+
+    def test_user_can_mark_all_support_messages_read(self):
+        ticket = self.create_ticket()
+        unread_reply = SupportMessage.objects.create(
+            ticket=ticket,
+            sender=self.admin,
+            body='An admin reply.',
+        )
+        notification = Notification.objects.create(
+            recipient=self.donor,
+            title='Admin replied',
+            body='The admin replied to your ticket.',
+            url=reverse('support_ticket_thread', args=[ticket.pk]),
+        )
+
+        self.client.force_login(self.donor)
+        response = self.client.post(reverse('support_mark_all_read'))
+
+        self.assertRedirects(response, reverse('support_ticket_list'))
+        unread_reply.refresh_from_db()
+        notification.refresh_from_db()
+        self.assertIsNotNone(unread_reply.read_at)
+        self.assertIsNotNone(notification.read_at)
+
     def test_each_supported_role_can_create_a_ticket(self):
         role_users = (
             (self.donor, 'donor'),
@@ -114,6 +160,7 @@ class SupportTicketTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, ticket.subject)
+        self.assertContains(response, 'Mark all as read')
 
     def test_admin_can_assign_ticket_and_set_final_priority(self):
         second_admin = self.create_user('support-admin-2', AccountProfile.ROLE_ADMIN)

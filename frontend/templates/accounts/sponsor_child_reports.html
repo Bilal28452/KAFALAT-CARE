@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}
+{% block title %}Child Reports - KafalatCare{% endblock %}
+{% block sidebar %}{% include "accounts/dashboard/_sponsor_sidebar.html" %}{% endblock %}
+{% block topbar %}{% include "accounts/dashboard/_sponsor_topbar.html" %}{% endblock %}
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="dashboard-kicker">Student Tracking</div>
+    <h1 class="dashboard-title">Child Reports</h1>
+    <p class="dashboard-subtitle">
+      {% if child %}Approved reports for {{ child.full_name }} · Child ID {{ child.child_id }}.{% else %}Approved reports for your sponsored child appear here.{% endif %}
+      New reports are added after staff approval.
+    </p>
+  </div>
+  {% if child %}<a class="btn btn-outline-success" href="{% url 'sponsor_child_detail' child.pk %}"><i class="bi bi-arrow-left me-1"></i> Child Profile</a>{% endif %}
+</section>
+
+{% include "sponsor_reports/approved_reports.html" %}
+{% endblock %}

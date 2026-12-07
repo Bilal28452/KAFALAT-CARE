@@ -55,7 +55,6 @@
         <thead class="table-light">
           <tr>
             <th>Sr. No.</th>
-            <th>KC ID</th>
             <th>Child</th>
             <th>Grade Level</th>
             <th>Roll Number</th>
@@ -69,7 +68,6 @@
           {% for record in education_records %}
           <tr>
             <td>{% row_serial forloop.counter %}</td>
-            <td>{{ record|kc_id|default:"—" }}</td>
             <td>
               <div class="fw-bold">{{ record.child.full_name }}</div>
               <div class="text-muted small">{{ record.child.child_id }}</div>

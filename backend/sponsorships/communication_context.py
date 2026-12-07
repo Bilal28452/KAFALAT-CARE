@@ -1,7 +1,74 @@
+import re
+from urllib.parse import urlsplit
+
 from accounts.models import AccountProfile
 from payments.models import Payment
 
 from .models import Notification, SponsorshipMessage
+
+
+PORTAL_NOTIFICATION_PREFIXES = {
+    AccountProfile.ROLE_ADMIN: (
+        '/accounts/users/',
+        '/donations/',
+        '/support/admin/',
+        '/staff/admin/',
+        '/sponsorships/ai/',
+        '/sponsorships/create/',
+    ),
+    AccountProfile.ROLE_SPONSOR: ('/accounts/sponsor/',),
+    AccountProfile.ROLE_DONOR: ('/accounts/donor/',),
+    AccountProfile.ROLE_CHILD: ('/accounts/child/',),
+    AccountProfile.ROLE_STAFF: (
+        '/staff/teacher/',
+        '/staff/doctor/',
+        '/staff/caretaker/',
+        '/staff/attendance/mine/',
+        '/staff/my-card/',
+        '/staff/payroll/',
+    ),
+}
+
+
+def _portal_role_from_url(url):
+    path = urlsplit(url).path
+    if path.startswith(PORTAL_NOTIFICATION_PREFIXES[AccountProfile.ROLE_ADMIN]):
+        return AccountProfile.ROLE_ADMIN
+    if re.match(r'^/sponsorships/\d+(?:/|$)', path):
+        return AccountProfile.ROLE_ADMIN
+    for role, prefixes in PORTAL_NOTIFICATION_PREFIXES.items():
+        if role != AccountProfile.ROLE_ADMIN and path.startswith(prefixes):
+            return role
+    return ''
+
+
+def notification_portal_role(user, url=''):
+    target_role = _portal_role_from_url(url)
+    if target_role:
+        return target_role
+    profile = getattr(user, 'account_profile', None)
+    if profile:
+        return profile.role
+    return AccountProfile.ROLE_ADMIN if user.is_superuser else ''
+
+
+def notifications_for(user):
+    role = notification_portal_role(user)
+    if not role:
+        return Notification.objects.none()
+    notifications = Notification.objects.filter(
+        recipient=user,
+        portal_role=role,
+    )
+    for target_role, prefixes in PORTAL_NOTIFICATION_PREFIXES.items():
+        if role != target_role:
+            for prefix in prefixes:
+                notifications = notifications.exclude(url__startswith=prefix)
+    if role != AccountProfile.ROLE_ADMIN:
+        notifications = notifications.exclude(
+            url__regex=r'^/sponsorships/[0-9]+(?:/|$)',
+        )
+    return notifications
 
 
 def unread_messages_for(user):
@@ -35,8 +102,7 @@ def communication_badges(user):
         }
 
     return {
-        'unread_notification_count': Notification.objects.filter(
-            recipient=user,
+        'unread_notification_count': notifications_for(user).filter(
             read_at__isnull=True,
         ).count(),
         'unread_message_count': unread_messages_for(user).count(),
@@ -44,8 +110,7 @@ def communication_badges(user):
 
 
 def communication_activity(user):
-    notifications = Notification.objects.filter(
-        recipient=user,
+    notifications = notifications_for(user).filter(
         read_at__isnull=True,
     )[:5]
     messages = unread_messages_for(user).select_related(

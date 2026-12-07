@@ -37,6 +37,10 @@ urlpatterns = [
     path('meals/', include('meals.urls')),
     path('support/', include('support.urls')),
     path('reports/', include('reports.urls')),
+    path(
+        'ai/monthly-sponsor-reports/',
+        include('ai_service.sponsor_reports.urls'),
+    ),
 ]
 
 if settings.DEBUG:

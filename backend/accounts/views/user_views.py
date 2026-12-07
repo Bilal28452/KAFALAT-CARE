@@ -24,9 +24,9 @@ def user_list(request):
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
-    
-    users = User.objects.select_related('account_profile', 'kc_identifier_record').all().order_by('-date_joined')
-    
+
+    users = User.objects.select_related('account_profile').all().order_by('-date_joined')
+
     search_query = request.GET.get('search', '')
     if search_query:
         users = users.filter(
@@ -37,22 +37,22 @@ def user_list(request):
             Q(account_profile__phone__icontains=search_query) |
             Q(account_profile__cnic__icontains=search_query)
         )
-    
+
     role_filter = request.GET.get('role', '')
     if role_filter:
         users = users.filter(account_profile__role=role_filter)
-    
+
     status_filter = request.GET.get('status', '')
     if status_filter == 'active':
         users = users.filter(is_active=True)
     elif status_filter == 'inactive':
         users = users.filter(is_active=False)
-    
+
     paginator = Paginator(users, 10)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
     roles = AccountProfile.objects.values_list('role', flat=True).distinct()
-    
+
     context = {
         'page_obj': page_obj,
         'search_query': search_query,
@@ -75,7 +75,7 @@ def user_detail(request, pk):
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
-    
+
     user = get_object_or_404(User.objects.select_related('account_profile'), pk=pk)
     context = {'user': user, 'section': 'users'}
     return render(request, 'accounts/users/user_detail.html', context)
@@ -86,7 +86,7 @@ def user_create(request):
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
-    
+
     if request.method == 'POST':
         username = request.POST.get('username')
         email = request.POST.get('email')
@@ -106,7 +106,7 @@ def user_create(request):
         except ValidationError as error:
             messages.error(request, error.messages[0])
             cnic = None
-        
+
         if cnic is not None:
             if password != confirm_password:
                 messages.error(request, 'Passwords do not match.')
@@ -131,7 +131,7 @@ def user_create(request):
                 )
                 messages.success(request, f'User {user.username} created successfully.')
                 return redirect('user_detail', pk=user.pk)
-    
+
     context = {
         'section': 'users',
         'roles': AccountProfile.ROLE_CHOICES,
@@ -145,9 +145,9 @@ def user_update(request, pk):
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
-    
+
     user = get_object_or_404(User.objects.select_related('account_profile'), pk=pk)
-    
+
     if request.method == 'POST':
         username = request.POST.get('username')
         email = request.POST.get('email')
@@ -165,7 +165,7 @@ def user_update(request, pk):
         except ValidationError as error:
             messages.error(request, error.messages[0])
             cnic = None
-        
+
         if cnic is not None:
             user.username = username
             user.email = email
@@ -184,7 +184,7 @@ def user_update(request, pk):
 
             messages.success(request, f'User {user.username} updated successfully.')
             return redirect('user_detail', pk=user.pk)
-    
+
     context = {
         'user': user,
         'section': 'users',
@@ -199,14 +199,14 @@ def user_delete(request, pk):
     if not is_admin_user(request.user):
         messages.error(request, 'Access denied.')
         return redirect('index')
-    
+
     user = get_object_or_404(User, pk=pk)
-    
+
     if request.method == 'POST':
         username = user.username
         user.delete()
         messages.success(request, f'User {username} deleted successfully.')
         return redirect('user_list')
-    
+
     context = {'user': user, 'section': 'users'}
     return render(request, 'accounts/users/user_confirm_delete.html', context)

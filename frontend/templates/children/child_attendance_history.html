@@ -1,0 +1,133 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ child.full_name }} - Attendance History - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Attendance Records</div>
+    <h1 class="dashboard-title">{{ child.full_name }}</h1>
+    <p class="dashboard-subtitle mb-0">Child ID: {{ child.child_id }} · {{ child.get_education_level_display|default:"Grade not set" }}</p>
+  </div>
+  <a href="{% url 'attendance' %}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Back to Attendance
+  </a>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header">
+    <div>
+      <h2 class="dashboard-card-title"><i class="bi bi-calendar-check"></i> Historical Attendance</h2>
+      <p class="dashboard-card-subtitle">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ total_records }} matching records · newest first</p>
+    </div>
+  </div>
+  <div class="dashboard-card-body">
+    <form method="get" class="row g-3 align-items-end mb-4">
+      <div class="col-md-3">
+        <label for="attendance-date-from" class="form-label">Date From</label>
+        <input id="attendance-date-from" type="date" name="date_from" value="{{ date_from }}" class="form-control">
+      </div>
+      <div class="col-md-3">
+        <label for="attendance-date-to" class="form-label">Date To</label>
+        <input id="attendance-date-to" type="date" name="date_to" value="{{ date_to }}" class="form-control">
+      </div>
+      <div class="col-md-2">
+        <label for="attendance-status" class="form-label">Status</label>
+        <select id="attendance-status" name="status" class="form-select">
+          <option value="">All statuses</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label for="attendance-per-page" class="form-label">Rows per page</label>
+        <select id="attendance-per-page" name="per_page" class="form-select">
+          {% for option in per_page_options %}
+            <option value="{{ option }}" {% if per_page == option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a href="{% url 'child_attendance_history' child.pk %}" class="btn btn-outline-secondary">Clear</a>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Remarks</th>
+            <th>Marked By</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in attendance_records %}
+          <tr>
+            <td>{{ record.date|date:"M j, Y" }}</td>
+            <td>
+              {% if record.status == 'present' %}
+                <span class="badge bg-success">{{ record.get_status_display }}</span>
+              {% elif record.status == 'late' %}
+                <span class="badge bg-warning text-dark">{{ record.get_status_display }}</span>
+              {% elif record.status == 'absent' %}
+                <span class="badge bg-danger">{{ record.get_status_display }}</span>
+              {% else %}
+                <span class="badge bg-secondary">{{ record.get_status_display }}</span>
+              {% endif %}
+            </td>
+            <td>{{ record.remarks|default:"—" }}</td>
+            <td>{{ record.marked_by|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="4" class="text-center text-muted py-5">
+              <i class="bi bi-calendar-x" style="font-size: 2rem;"></i>
+              <p class="mt-2 mb-0">{% if filters_active %}No attendance records match these filters.{% else %}No attendance history is recorded for this student.{% endif %}</p>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
+      <small class="text-muted">
+        Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ total_records }} records
+      </small>
+      <nav aria-label="Attendance history pages">
+        <ul class="pagination mb-0">
+          {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link" href="?date_from={{ date_from|urlencode }}&amp;date_to={{ date_to|urlencode }}&amp;status={{ status_filter|urlencode }}&amp;per_page={{ per_page }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
+          </li>
+          {% else %}
+          <li class="page-item disabled"><span class="page-link">Previous</span></li>
+          {% endif %}
+          <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+          {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="?date_from={{ date_from|urlencode }}&amp;date_to={{ date_to|urlencode }}&amp;status={{ status_filter|urlencode }}&amp;per_page={{ per_page }}&amp;page={{ page_obj.next_page_number }}">Next</a>
+          </li>
+          {% else %}
+          <li class="page-item disabled"><span class="page-link">Next</span></li>
+          {% endif %}
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -5,10 +5,9 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.cnic import normalize_cnic
-from core.models import KCIdentifiedModel
 
 
-class StaffMember(KCIdentifiedModel):
+class StaffMember(models.Model):
     STATUS_CHOICES = [
         ('active', 'Active'),
         ('probation', 'Probation'),
@@ -62,7 +61,7 @@ class StaffMember(KCIdentifiedModel):
         return self.user.get_full_name().strip() or self.user.get_username()
 
 
-class StaffAttendance(KCIdentifiedModel):
+class StaffAttendance(models.Model):
     STATUS_CHOICES = [
         ('present', 'Present'),
         ('absent', 'Absent'),
@@ -70,7 +69,7 @@ class StaffAttendance(KCIdentifiedModel):
         ('leave', 'On Leave'),
         ('half_day', 'Half Day'),
     ]
-    
+
     staff = models.ForeignKey(StaffMember, on_delete=models.CASCADE, related_name='attendances')
     date = models.DateField(default=timezone.localdate)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='present')
@@ -80,16 +79,16 @@ class StaffAttendance(KCIdentifiedModel):
     marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         unique_together = ['staff', 'date']
         ordering = ['-date']
-    
+
     def __str__(self):
         return f"{self.staff.staff_id} - {self.date} - {self.get_status_display()}"
 
 
-class LeaveRequest(KCIdentifiedModel):
+class LeaveRequest(models.Model):
     LEAVE_TYPES = [
         ('sick', 'Sick Leave'),
         ('casual', 'Casual Leave'),
@@ -97,14 +96,14 @@ class LeaveRequest(KCIdentifiedModel):
         ('emergency', 'Emergency Leave'),
         ('unpaid', 'Unpaid Leave'),
     ]
-    
+
     STATUS_CHOICES = [
         ('pending', 'Pending'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
         ('cancelled', 'Withdrawn'),
     ]
-    
+
     staff = models.ForeignKey(StaffMember, on_delete=models.CASCADE, related_name='leave_requests')
     leave_type = models.CharField(max_length=20, choices=LEAVE_TYPES)
     start_date = models.DateField()
@@ -115,20 +114,20 @@ class LeaveRequest(KCIdentifiedModel):
     approved_at = models.DateTimeField(null=True, blank=True)
     remarks = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     class Meta:
         ordering = ['-created_at']
-    
+
     def __str__(self):
         return f"{self.staff.staff_id} - {self.get_leave_type_display()} ({self.start_date} to {self.end_date})"
-    
+
     @property
     def days_count(self):
         delta = self.end_date - self.start_date
         return delta.days + 1
 
 
-class StaffCoverage(KCIdentifiedModel):
+class StaffCoverage(models.Model):
     ROLE_CARETAKER = 'caretaker'
     ROLE_DOCTOR = 'doctor'
     ROLE_TEACHER = 'teacher'
@@ -231,7 +230,7 @@ class StaffCoverage(KCIdentifiedModel):
         return f'{self.get_role_display()} coverage for {self.child}'
 
 
-class SalaryRecord(KCIdentifiedModel):
+class SalaryRecord(models.Model):
     PAYMENT_STATUS = [
         ('paid', 'Paid'),
         ('pending', 'Pending'),
@@ -244,7 +243,7 @@ class SalaryRecord(KCIdentifiedModel):
         ('cheque', 'Cheque'),
         ('other', 'Other'),
     ]
-    
+
     staff = models.ForeignKey(StaffMember, on_delete=models.CASCADE, related_name='salaries')
     month = models.IntegerField()
     year = models.IntegerField()
@@ -262,14 +261,14 @@ class SalaryRecord(KCIdentifiedModel):
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         unique_together = ['staff', 'month', 'year']
         ordering = ['-year', '-month']
-    
+
     def __str__(self):
         return f"{self.staff.staff_id} - {self.month}/{self.year}"
-    
+
     def save(self, *args, **kwargs):
         # Convert to Decimal if they are strings
         base = Decimal(str(self.base_salary)) if self.base_salary else Decimal('0')
@@ -298,7 +297,7 @@ class SalaryRecord(KCIdentifiedModel):
         return max(Decimal('0.00'), self.net_salary - self.amount_paid)
 
 
-class DailyCareLog(KCIdentifiedModel):
+class DailyCareLog(models.Model):
     HYGIENE_CHOICES = [
         ('completed', 'Completed'),
         ('assistance_needed', 'Assistance Needed'),
@@ -351,7 +350,7 @@ class DailyCareLog(KCIdentifiedModel):
         return f'{self.child.full_name} - {self.date} - {self.get_shift_display()} care'
 
 
-class CareIncident(KCIdentifiedModel):
+class CareIncident(models.Model):
     CATEGORY_CHOICES = [
         ('injury', 'Injury'),
         ('illness', 'Illness'),

@@ -1,8 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.db.models import Count, Avg
 from django.db.models import Prefetch
+from django.core.paginator import Paginator
 from django.utils import timezone
 from datetime import datetime, timedelta
 
@@ -369,6 +370,77 @@ def education_attendance(request):
         return generate_attendance_report_excel(request, context)
     
     return render(request, 'children/education_attendance.html', context)
+
+
+@login_required(login_url='admin_login')
+def child_attendance_history(request, child_id):
+    if not is_admin_user(request.user):
+        messages.error(request, 'Access denied.')
+        return redirect('index')
+
+    child = get_object_or_404(Child, pk=child_id)
+    attendance_records = Attendance.objects.filter(child=child).order_by('-date', '-pk')
+
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    per_page_options = (10, 30, 50, 100)
+    try:
+        per_page = int(request.GET.get('per_page', 30))
+    except (TypeError, ValueError):
+        per_page = 30
+    if per_page not in per_page_options:
+        per_page = 30
+
+    date_from_obj = None
+    date_to_obj = None
+    for value, key in ((date_from, 'from'), (date_to, 'to')):
+        if not value:
+            continue
+        try:
+            parsed_date = datetime.strptime(value, '%Y-%m-%d').date()
+        except ValueError:
+            continue
+        if key == 'from':
+            date_from_obj = parsed_date
+        else:
+            date_to_obj = parsed_date
+
+    if date_from_obj:
+        attendance_records = attendance_records.filter(date__gte=date_from_obj)
+    if date_to_obj:
+        attendance_records = attendance_records.filter(date__lte=date_to_obj)
+
+    valid_statuses = {choice[0] for choice in Attendance.STATUS_CHOICES}
+    if status_filter not in valid_statuses:
+        status_filter = ''
+    if status_filter:
+        attendance_records = attendance_records.filter(status=status_filter)
+
+    total_records = attendance_records.count()
+    page_obj = Paginator(attendance_records, per_page).get_page(request.GET.get('page'))
+
+    record_audit_log(
+        request,
+        'VIEW',
+        'Attendance History',
+        record_id=child.child_id,
+        details=f'Viewed attendance history for: {child.full_name}',
+    )
+
+    return render(request, 'children/child_attendance_history.html', {
+        'child': child,
+        'attendance_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'total_records': total_records,
+        'date_from': date_from,
+        'date_to': date_to,
+        'status_filter': status_filter,
+        'status_choices': Attendance.STATUS_CHOICES,
+        'per_page': per_page,
+        'per_page_options': per_page_options,
+        'filters_active': bool(date_from_obj or date_to_obj or status_filter),
+    })
 
 
 def generate_attendance_report_excel(request, context):

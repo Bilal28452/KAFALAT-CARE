@@ -16,7 +16,8 @@ from accounts.views import (
     sponsor_login, sponsor_signup, sponsor_logout, sponsor_dashboard,
     sponsor_child_detail, sponsor_application, sponsor_profile,
     sponsor_change_password, sponsor_health_tracking,
-    sponsor_education_tracking, sponsor_meal_tracking, audit_log_detail,
+    sponsor_education_tracking, sponsor_meal_tracking, sponsor_child_reports,
+    audit_log_detail,
 )
 
 urlpatterns = [
@@ -80,6 +81,7 @@ urlpatterns = [
     path('sponsor/children/<int:pk>/health/', sponsor_health_tracking, name='sponsor_health_tracking'),
     path('sponsor/children/<int:pk>/education/', sponsor_education_tracking, name='sponsor_education_tracking'),
     path('sponsor/children/<int:pk>/meals/', sponsor_meal_tracking, name='sponsor_meal_tracking'),
+    path('sponsor/reports/', sponsor_child_reports, name='sponsor_child_reports'),
     path('sponsor/application/', sponsor_application, name='sponsor_application'),
     path('sponsor/profile/', sponsor_profile, name='sponsor_profile'),
     path('sponsor/profile/change-password/', sponsor_change_password, name='sponsor_change_password'),

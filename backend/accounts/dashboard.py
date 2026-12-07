@@ -13,7 +13,6 @@ def users_section():
     for profile in profiles:
         user = profile.user
         rows.append({
-            'kc_id': profile.kc_id,
             'view_url': reverse('admin:auth_user_change', args=[user.pk]),
             'edit_url': reverse('admin:auth_user_change', args=[user.pk]),
             'delete_url': reverse('user_delete', args=[user.pk]),
@@ -53,7 +52,7 @@ def users_section():
 def staff_section():
     """Staff section for admin dashboard"""
     staff_members = StaffMember.objects.all().order_by('-created_at')[:50]
-    
+
     rows = []
     for staff in staff_members:
         # Status badge
@@ -63,9 +62,8 @@ def staff_section():
             status_badge = badge('Probation', 'warning')
         else:
             status_badge = badge('Inactive', 'danger')
-        
+
         rows.append({
-            'kc_id': staff.kc_id,
             'view_url': reverse('staff_detail', args=[staff.pk]),
             'edit_url': reverse('staff_update', args=[staff.pk]),
             'cells': [
@@ -79,7 +77,7 @@ def staff_section():
                 status_badge,
             ],
         })
-    
+
     return {
         'id': 'staff',
         'title': 'Staff Management',
@@ -96,7 +94,6 @@ def audit_section():
     rows = []
     for log in AuditLog.objects.select_related('user')[:50]:
         rows.append({
-            'kc_id': log.kc_id,
             'view_url': reverse('audit_log_detail', args=[log.pk]),
             'cells': [
                 log.created_at,

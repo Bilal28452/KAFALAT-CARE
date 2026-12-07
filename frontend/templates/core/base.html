@@ -20,6 +20,8 @@
   <link href="{% static 'css/dark-theme.css' %}" rel="stylesheet">
   <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
   <link href="{% static 'chatbot/chatbot.css' %}" rel="stylesheet">
+  <link href="{% static 'css/global-error-modal.css' %}" rel="stylesheet">
+  <script src="{% static 'js/global-error-modal.js' %}" defer></script>
   {% block extra_css %}{% endblock %}
 </head>
 
@@ -43,7 +45,8 @@
         {% if messages %}
         <div class="messages-stack">
           {% for message in messages %}
-          <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm d-flex align-items-start gap-3" role="alert">
+          <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm d-flex align-items-start gap-3"
+               data-kc-django-message data-kc-message-tags="{{ message.tags }}" role="alert">
             <div class="alert-icon">
               {% if 'success' in message.tags %}
               <i class="bi bi-check-circle-fill"></i>
@@ -70,6 +73,8 @@
     </main>
   </div>
   {% endblock %}
+
+  {% include "core/_global_error_overlay.html" %}
 
   {% include "chatbot/widget.html" %}
 

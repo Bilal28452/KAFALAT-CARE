@@ -95,7 +95,6 @@
         <thead class="table-light">
           <tr>
             <th>Sr. No.</th>
-            <th>KC ID</th>
             <th>Username</th>
             <th>Full Name</th>
             <th>Email</th>
@@ -111,7 +110,6 @@
           {% for user in page_obj %}
           <tr>
             <td>{% row_serial forloop.counter %}</td>
-            <td>{{ user|kc_id|default:"—" }}</td>
             <td><strong>{{ user.username }}</strong></td>
             <td>{{ user.get_full_name|default:"-" }}</td>
             <td>{{ user.email|default:"-" }}</td>

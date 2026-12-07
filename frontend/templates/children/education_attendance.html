@@ -132,7 +132,6 @@
         <thead class="table-light">
           <tr>
             <th>Sr. No.</th>
-            <th>KC ID</th>
             <th>Child ID</th>
             <th>Child Name</th>
             <th>Grade Level</th>
@@ -148,7 +147,6 @@
           {% for record in education_records %}
           <tr>
             <td>{% row_serial forloop.counter %}</td>
-            <td>{{ record|kc_id|default:"—" }}</td>
             <td>{{ record.child.child_id }}</td>
             <td>
               <strong>{{ record.child.full_name }}</strong>
@@ -162,7 +160,7 @@
             <td>
               <div class="d-flex align-items-center gap-2">
                 <div class="progress flex-grow-1" style="height: 6px;">
-                  <div class="progress-bar {% if record.attendance_percent >= 90 %}bg-success{% elif record.attendance_percent >= 75 %}bg-info{% elif record.attendance_percent >= 60 %}bg-warning{% else %}bg-danger{% endif %}" 
+                  <div class="progress-bar {% if record.attendance_percent >= 90 %}bg-success{% elif record.attendance_percent >= 75 %}bg-info{% elif record.attendance_percent >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
                        style="width: {{ record.attendance_percent }}%">
                   </div>
                 </div>
@@ -182,7 +180,7 @@
             </td>
             <td>{{ record.academic_year }}</td>
             <td>
-              <a href="{% url 'education_record_detail' record.pk %}" class="btn btn-sm btn-outline-primary">
+              <a href="{% url 'child_attendance_history' record.child.pk %}" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-eye"></i> View
               </a>
             </td>

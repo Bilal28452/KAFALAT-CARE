@@ -88,7 +88,6 @@
               <thead class="table-light">
                 <tr>
                   <th>Sr. No.</th>
-                  <th>KC ID</th>
                   <th>Meal</th>
                   <th>Scheduled Food</th>
                   <th>Status</th>
@@ -99,7 +98,6 @@
                 {% for schedule in schedules %}
                 <tr>
                   <td>{% row_serial forloop.counter %}</td>
-                  <td>{{ meal_records|get_item:schedule.meal_type|kc_id|default:"—" }}</td>
                   <td>
                     <strong>
                       {% if schedule.meal_type == 'breakfast' %}
@@ -124,8 +122,8 @@
                     </select>
                   </td>
                   <td>
-                    <input type="text" name="notes_{{ schedule.meal_type }}" class="form-control form-control-sm" 
-                           placeholder="Any observations..." 
+                    <input type="text" name="notes_{{ schedule.meal_type }}" class="form-control form-control-sm"
+                           placeholder="Any observations..."
                            value="{% if meal_records|get_item:schedule.meal_type %}{{ meal_records|get_item:schedule.meal_type.activity_notes }}{% endif %}">
                   </td>
                 </tr>

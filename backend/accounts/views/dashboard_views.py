@@ -148,6 +148,7 @@ def dashboard_context(request, active_section=None, load_management_section=True
             {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': reverse('health_pattern_child_list')},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
             {'label': 'Donation Forecasting', 'icon': 'bi bi-cash-stack', 'url': reverse('donation_forecast')},
+            {'label': 'AI Monthly Sponsor Reports', 'icon': 'bi bi-file-earmark-text', 'url': reverse('sponsor_reports:manage_monthly_sponsor_reports')},
         ],
     }
 

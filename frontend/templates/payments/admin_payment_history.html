@@ -55,7 +55,6 @@
       <thead class="table-light">
         <tr>
           <th>Sr. No.</th>
-          <th>KC ID</th>
           <th>Date</th>
           <th>{% if payment_history_label == "Donations" %}Donor{% else %}Sponsor{% endif %}</th>
           <th>Related Record</th>
@@ -70,7 +69,6 @@
         {% for payment in payments %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ payment|kc_id|default:"—" }}</td>
           <td class="text-nowrap">{{ payment.created_at|date:"M d, Y, g:i a" }}</td>
           <td>
             {% if payment.donation_id %}

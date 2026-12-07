@@ -3,7 +3,6 @@ from django.conf import settings
 from django.utils import timezone
 from django.core.validators import MaxValueValidator, MinValueValidator
 
-from core.models import KCIdentifiedModel
 
 
 EDUCATION_LEVEL_CHOICES = [
@@ -23,7 +22,7 @@ EDUCATION_LEVEL_CHOICES = [
 ]
 
 
-class Child(KCIdentifiedModel):
+class Child(models.Model):
     GENDER_CHOICES = [
         ('male', 'Male'),
         ('female', 'Female'),
@@ -132,7 +131,7 @@ class Child(KCIdentifiedModel):
         return f'{years} years'
 
 
-class HealthRecord(KCIdentifiedModel):
+class HealthRecord(models.Model):
     STATUS_CHOICES = Child.HEALTH_CHOICES
     VACCINATION_CHOICES = [
         ('complete', 'Complete'),
@@ -192,7 +191,7 @@ class HealthRecord(KCIdentifiedModel):
 
     def __str__(self):
         return f'{self.child.full_name} - {self.get_record_type_display()} - {self.last_checkup}'
-    
+
     @property
     def is_followup_overdue(self):
         """Check if follow-up is overdue"""
@@ -201,11 +200,11 @@ class HealthRecord(KCIdentifiedModel):
         return False
 
 
-class EducationRecord(KCIdentifiedModel):
+class EducationRecord(models.Model):
     """Basic education information - ONE record per child"""
-    
+
     GRADE_LEVEL_CHOICES = EDUCATION_LEVEL_CHOICES
-    
+
     ACADEMIC_YEAR_CHOICES = [
         ('2023-2024', '2023-2024'),
         ('2024-2025', '2024-2025'),
@@ -219,10 +218,10 @@ class EducationRecord(KCIdentifiedModel):
     roll_number = models.CharField(max_length=40, blank=True)
     # Link to StaffMember (who has position = 'Teacher')
     class_teacher = models.ForeignKey(
-        'staff_management.StaffMember', 
-        on_delete=models.SET_NULL, 
-        null=True, 
-        blank=True, 
+        'staff_management.StaffMember',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name='class_children'
     )
     admission_date_to_school = models.DateField(null=True, blank=True)
@@ -239,9 +238,9 @@ class EducationRecord(KCIdentifiedModel):
         return f'{self.child.full_name} - {self.get_grade_level_display() or "Grade not set"}'
 
 
-class Course(KCIdentifiedModel):
+class Course(models.Model):
     """Courses/Subjects taught at KafalatCare School"""
-    
+
     title = models.CharField(max_length=140)
     code = models.CharField(max_length=40, unique=True)
     description = models.TextField(blank=True)
@@ -255,9 +254,9 @@ class Course(KCIdentifiedModel):
         return f'{self.code} - {self.title}'
 
 
-class EducationResult(KCIdentifiedModel):
+class EducationResult(models.Model):
     """Marks/Grades per child per course per term"""
-    
+
     TERM_CHOICES = [
         ('term_1', 'Term 1'),
         ('term_2', 'Term 2'),
@@ -265,7 +264,7 @@ class EducationResult(KCIdentifiedModel):
         ('final', 'Final Examination'),
         ('mid_term', 'Mid Term'),
     ]
-    
+
     GRADE_CHOICES = [
         ('A+', 'A+ (90-100%)'),
         ('A', 'A (80-89%)'),
@@ -280,9 +279,9 @@ class EducationResult(KCIdentifiedModel):
     course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, related_name='results')
     # Link to StaffMember (who has position = 'Teacher')
     teacher = models.ForeignKey(
-        'staff_management.StaffMember', 
-        on_delete=models.SET_NULL, 
-        null=True, 
+        'staff_management.StaffMember',
+        on_delete=models.SET_NULL,
+        null=True,
         blank=False,
         related_name='education_results'
     )
@@ -301,7 +300,7 @@ class EducationResult(KCIdentifiedModel):
     def __str__(self):
         subject = self.course.title if self.course else 'Course'
         return f'{self.child.full_name} - {subject} ({self.get_term_display() or "Result"})'
-    
+
     def save(self, *args, **kwargs):
         # Auto-assign grade based on score
         if self.score is not None:
@@ -322,9 +321,9 @@ class EducationResult(KCIdentifiedModel):
         super().save(*args, **kwargs)
 
 
-class Attendance(KCIdentifiedModel):
+class Attendance(models.Model):
     """Daily attendance tracking for children"""
-    
+
     STATUS_CHOICES = [
         ('present', 'Present'),
         ('absent', 'Absent'),
@@ -348,7 +347,7 @@ class Attendance(KCIdentifiedModel):
         return f'{self.child.full_name} - {self.date} - {self.get_status_display()}'
 
 
-class ChildRiskReview(KCIdentifiedModel):
+class ChildRiskReview(models.Model):
     RISK_LEVEL_CHOICES = [
         ('low', 'Routine review'),
         ('moderate', 'Review suggested'),

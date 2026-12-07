@@ -46,7 +46,7 @@
             <td>
               {% if data.breakfast %}
                 {{ data.breakfast.food_items }}
-                <br><small class="text-muted">KC ID: {{ data.breakfast|kc_id|default:"—" }}</small>
+                <br>
                 <br><small class="text-muted">{{ data.breakfast.nutritional_notes|truncatechars:30 }}</small>
               {% else %}
                 <span class="text-muted">Not set</span>
@@ -55,7 +55,7 @@
             <td>
               {% if data.lunch %}
                 {{ data.lunch.food_items }}
-                <br><small class="text-muted">KC ID: {{ data.lunch|kc_id|default:"—" }}</small>
+                <br>
               {% else %}
                 <span class="text-muted">Not set</span>
               {% endif %}
@@ -63,7 +63,7 @@
             <td>
               {% if data.dinner %}
                 {{ data.dinner.food_items }}
-                <br><small class="text-muted">KC ID: {{ data.dinner|kc_id|default:"—" }}</small>
+                <br>
               {% else %}
                 <span class="text-muted">Not set</span>
               {% endif %}
@@ -71,7 +71,7 @@
             <td>
               {% if data.snack %}
                 {{ data.snack.food_items }}
-                <br><small class="text-muted">KC ID: {{ data.snack|kc_id|default:"—" }}</small>
+                <br>
               {% else %}
                 <span class="text-muted">Not set</span>
               {% endif %}

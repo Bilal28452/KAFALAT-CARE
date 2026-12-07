@@ -71,7 +71,6 @@
         <thead class="table-light">
           <tr>
             <th>Sr. No.</th>
-            <th>KC ID</th>
             <th>Child ID</th>
             <th>Full Name</th>
             <th>Age</th>
@@ -84,7 +83,6 @@
           {% for child in children %}
           <tr>
             <td>{% row_serial forloop.counter %}</td>
-            <td>{{ child|kc_id|default:"—" }}</td>
             <td><span class="badge-soft-info">{{ child.child_id }}</span></td>
             <td class="fw-bold">{{ child.full_name }}</td>
             <td>{{ child.age|default:"-" }}</td>

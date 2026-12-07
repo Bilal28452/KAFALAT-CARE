@@ -32,6 +32,7 @@ urlpatterns = [
     path('education/progress-monitoring/', views.education_progress_monitoring, name='education_progress_monitoring'),
     path('education/class-overview/', views.education_class_overview, name='education_class_overview'),
     path('attendance/', views.education_attendance, name='attendance'),
+    path('attendance/<int:child_id>/history/', views.child_attendance_history, name='child_attendance_history'),
     
     # Course URLs
     path('courses/', views.course_list, name='course_list'),

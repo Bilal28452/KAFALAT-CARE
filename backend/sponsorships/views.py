@@ -19,6 +19,7 @@ from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
 from staff_management.access import is_caretaker, is_doctor, is_teacher
 from staff_management.models import StaffMember
+from .communication_context import notifications_for
 from .forms import ChildNeedsContributionForm, SponsorMessageForm, SponsorshipForm
 from .matching import (
     eligible_child_candidates,
@@ -812,12 +813,21 @@ def _communication_page_context(request, page_title):
 @login_required(login_url='login')
 def sponsorship_message_inbox(request):
     profile = getattr(request.user, 'account_profile', None)
+    message_sponsorship = None
+    message_form = None
     if profile and profile.role == AccountProfile.ROLE_SPONSOR:
         conversations = SponsorshipConversation.objects.filter(
             sponsorship__sponsor=request.user,
             sponsorship__status='active',
             sponsorship__payment_transactions__status=Payment.STATUS_PAID,
         )
+        message_sponsorship = Sponsorship.objects.filter(
+            sponsor=request.user,
+            status='active',
+            payment_transactions__status=Payment.STATUS_PAID,
+        ).select_related('child', 'assigned_staff__user').distinct().order_by('-start_date', '-created_at').first()
+        if message_sponsorship:
+            message_form = SponsorMessageForm(assigned_staff=message_sponsorship.assigned_staff)
     elif profile and profile.role == AccountProfile.ROLE_STAFF:
         staff_member = StaffMember.objects.filter(
             user=request.user,
@@ -844,6 +854,8 @@ def sponsorship_message_inbox(request):
     ).order_by('-updated_at')
     context = _communication_page_context(request, 'Sponsorship Messages')
     context['conversations'] = conversations
+    context['message_sponsorship'] = message_sponsorship
+    context['message_form'] = message_form
     return render(request, 'sponsorships/message_inbox.html', context)
 
 
@@ -965,7 +977,7 @@ def sponsorship_message_thread(request, conversation_id):
 @login_required(login_url='login')
 def notification_list(request):
     profile = getattr(request.user, 'account_profile', None)
-    notifications = Notification.objects.filter(recipient=request.user)
+    notifications = notifications_for(request.user)
     page_obj = Paginator(notifications, 30).get_page(request.GET.get('page'))
     context = _communication_page_context(request, 'Notifications')
     context['page_obj'] = page_obj
@@ -993,7 +1005,7 @@ def notification_list(request):
 @login_required(login_url='login')
 @require_GET
 def notification_open(request, pk):
-    notification = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    notification = get_object_or_404(notifications_for(request.user), pk=pk)
     Notification.objects.filter(pk=notification.pk, read_at__isnull=True).update(read_at=timezone.now())
 
     profile = getattr(request.user, 'account_profile', None)
@@ -1016,7 +1028,7 @@ def notification_open(request, pk):
 @login_required(login_url='login')
 @require_POST
 def notification_mark_all_read(request):
-    Notification.objects.filter(recipient=request.user, read_at__isnull=True).update(
+    notifications_for(request.user).filter(read_at__isnull=True).update(
         read_at=timezone.now(),
     )
     messages.success(request, 'All notifications marked as read.')
@@ -1026,7 +1038,7 @@ def notification_mark_all_read(request):
 @login_required(login_url='login')
 @require_POST
 def notification_mark_read(request, pk):
-    notification = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    notification = get_object_or_404(notifications_for(request.user), pk=pk)
     if notification.read_at is None:
         notification.read_at = timezone.now()
         notification.save(update_fields=['read_at'])

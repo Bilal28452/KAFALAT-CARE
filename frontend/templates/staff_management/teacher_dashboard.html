@@ -72,7 +72,6 @@
       <thead class="table-light">
         <tr>
           <th>Sr. No.</th>
-          <th>KC ID</th>
           <th>Student</th>
           <th>Course</th>
           <th>Term</th>
@@ -84,7 +83,6 @@
         {% for result in recent_results %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ result|kc_id|default:"—" }}</td>
           <td>{{ result.child.full_name }}</td>
           <td>{{ result.course.title|default:"—" }}</td>
           <td>{{ result.get_term_display|default:"—" }}</td>

@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <link href="{% static 'css/global-error-modal.css' %}" rel="stylesheet">
+  <script src="{% static 'js/global-error-modal.js' %}" defer></script>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a></div>
+{% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+
+{% block messages %}
+  {% if messages %}
+    <ul class="messagelist">{% for message in messages %}
+      <li class="{{ message.tags }}" data-kc-admin-message data-kc-message-tags="{{ message.tags }}">{{ message|capfirst }}</li>
+    {% endfor %}</ul>
+  {% endif %}
+{% endblock messages %}
+
+{% block nav-global %}{% endblock %}
+
+{% block extrabody %}
+  {{ block.super }}
+  {% include "core/_global_error_overlay.html" %}
+{% endblock %}

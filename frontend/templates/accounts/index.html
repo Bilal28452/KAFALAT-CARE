@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="{% static 'css/accounts_index.css' %}" />
-  </head>
+  {% include "core/_global_error_assets.html" %}</head>
   <body>
 
   <!-- MOBILE MENU -->
@@ -42,7 +42,7 @@
       <a href="/accounts/admin_signup/" class="btn-nav-signup">Get Started</a>
     </div>
     <div class="hamburger" onclick="toggleMenu()">
-      <span></span><span></span><span></span>
+
     </div>
   </nav>
 
@@ -456,7 +456,7 @@
       </div>
       <div class="footer-bottom">
         <p class="footer-copy">© 2025 KafalatCare — All rights reserved</p>
-      
+
       </div>
     </div>
   </footer>
@@ -482,5 +482,5 @@
       document.getElementById('mobileMenu').classList.toggle('open');
     }
   </script>
-  </body>
+  {% include "core/_global_error_overlay.html" %}</body>
   </html>

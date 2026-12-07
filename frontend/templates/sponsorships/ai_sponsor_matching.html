@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
-      button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Finding best match…';
+      button.innerHTML = 'Finding best match…';
       status.hidden = false;
       status.className = 'match-request-status alert alert-info py-2 mt-2 mb-0';
       status.textContent = 'Comparing eligible child profiles. The result or an error will appear here when the request finishes.';

@@ -1,0 +1,29 @@
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-transparent">
+    <h2 class="h5 mb-0">Monthly Progress Reports</h2>
+  </div>
+  <div class="card-body">
+    {% for report in monthly_sponsor_reports %}
+    <article class="border rounded p-3 {% if not forloop.last %}mb-3{% endif %}">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+        <div>
+          <h3 class="h6 mb-1">{{ report.child.full_name }} · {{ report.month|date:"F Y" }}</h3>
+          <span class="text-muted small">Monthly progress report</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          {% if report.is_demo %}<span class="badge bg-secondary">Demo data</span>{% endif %}
+          <span class="badge {% if report.summary_source == 'gemini' %}bg-success{% else %}bg-light text-secondary border{% endif %}">
+            {% if report.summary_source == 'gemini' %}Gemini narrative{% else %}Standard summary{% endif %}
+          </span>
+          <a class="btn btn-sm btn-outline-success" href="{% url 'sponsor_reports:monthly_sponsor_report_pdf' report.pk %}">
+            <i class="bi bi-download me-1"></i>Download PDF
+          </a>
+        </div>
+      </div>
+      <div class="text-muted">{{ report.summary_text|linebreaksbr }}</div>
+    </article>
+    {% empty %}
+    <p class="text-muted mb-0">No approved monthly reports are available yet. You’ll receive a notification when staff publishes a report.</p>
+    {% endfor %}
+  </div>
+</section>

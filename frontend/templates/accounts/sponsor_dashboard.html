@@ -9,8 +9,14 @@
     <h1 class="dashboard-title">{{ active_nav_item.label }}</h1>
     <p class="dashboard-subtitle">Welcome back, {{ sponsor_name }}. Follow your sponsorship and support your child's progress.</p>
   </div>
-  {% if can_request_sponsorship and active_section == 'overview' %}
-  <a href="{% url 'sponsor_application' %}" class="btn btn-success d-inline-flex align-items-center gap-2"><i class="bi bi-heart-fill"></i> Request Sponsorship</a>
+  {% if active_section == 'overview' or active_section == 'my_sponsorships' %}
+    {% if can_request_sponsorship %}
+    <a href="{% url 'sponsor_application' %}" class="btn btn-success d-inline-flex align-items-center gap-2"><i class="bi bi-heart-fill"></i> Request Sponsorship</a>
+    {% else %}
+    <span class="d-inline-block" tabindex="0" title="You already have a pending, active, or paused sponsorship. You can request another after it ends." aria-label="Request Sponsorship unavailable because you already have a current sponsorship">
+      <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" disabled aria-disabled="true" style="pointer-events: none;"><i class="bi bi-heart"></i> Request Sponsorship</button>
+    </span>
+    {% endif %}
   {% endif %}
 </section>
 
@@ -34,12 +40,11 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">My Sponsorship</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Child</th><th>Code</th><th>Monthly Amount</th><th>Start Date</th><th>Minimum Term Until</th><th>Next Payment</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>Child</th><th>Code</th><th>Monthly Amount</th><th>Start Date</th><th>Minimum Term Until</th><th>Next Payment</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
         {% for sponsorship in sponsorships %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ sponsorship|kc_id|default:"—" }}</td>
           <td>{% if sponsorship.child and sponsorship.status == 'active' and sponsorship.has_verified_payment %}<a href="{% url 'sponsor_child_detail' sponsorship.child.pk %}" class="fw-semibold text-decoration-none">{{ sponsorship.child.full_name }}</a>{% elif sponsorship.child and sponsorship.status == 'active' %}<span class="text-muted">Details unlock after first verified payment</span>{% elif sponsorship.status == 'pending' %}<span class="text-warning">Awaiting admin approval</span>{% elif sponsorship.child %}<span class="text-muted">Past sponsorship</span>{% else %}<span class="text-muted">Not assigned</span>{% endif %}</td>
           <td>{{ sponsorship.sponsor_code }}</td>
           <td>PKR {{ sponsorship.monthly_amount|floatformat:2 }}</td>
@@ -47,7 +52,7 @@
           <td>{{ sponsorship.minimum_commitment_end_date|date:"M d, Y"|default:"-" }}</td>
           <td>{{ sponsorship.next_payment_date|date:"M d, Y"|default:"-" }}</td>
           <td><span class="badge {% if sponsorship.status == 'active' %}bg-success{% elif sponsorship.status == 'pending' %}bg-warning text-dark{% elif sponsorship.status == 'rejected' %}bg-danger{% else %}bg-secondary{% endif %}">{{ sponsorship.get_status_display }}</span></td>
-          <td>{% if sponsorship.status == 'active' and not sponsorship.has_verified_payment and sponsorship.has_pending_payment %}<a class="btn btn-sm btn-outline-success" href="{% url 'sponsor_dashboard' %}?section=monthly_payments">Continue payment</a>{% elif sponsorship.status == 'active' and not sponsorship.has_verified_payment %}<a class="btn btn-sm btn-success" href="{% url 'sponsor_dashboard' %}?section=monthly_payments">Pay first installment</a>{% elif sponsorship.status == 'active' and sponsorship.child and sponsorship.has_verified_payment %}<a class="btn btn-sm btn-outline-success" href="{% url 'sponsor_child_detail' sponsorship.child.pk %}">Open profile</a>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+          <td>{% if sponsorship.status == 'active' and not sponsorship.has_verified_payment and sponsorship.has_pending_payment %}<a class="btn btn-sm btn-outline-success" href="{% url 'sponsor_dashboard' %}?section=monthly_payments">Continue secure payment 🔒</a>{% elif sponsorship.status == 'active' and not sponsorship.has_verified_payment %}<a class="btn btn-sm btn-success" href="{% url 'sponsor_dashboard' %}?section=monthly_payments">Pay securely 🔒</a>{% elif sponsorship.status == 'active' and sponsorship.child and sponsorship.has_verified_payment %}<a class="btn btn-sm btn-outline-success" href="{% url 'sponsor_child_detail' sponsorship.child.pk %}">Open profile</a>{% else %}<span class="text-muted">-</span>{% endif %}</td>
         </tr>
         {% empty %}
         <tr><td colspan="10" class="text-center text-muted py-4">You do not have any sponsorship requests or sponsorships yet.</td></tr>
@@ -92,12 +97,12 @@
 {% elif not active_sponsorship.has_verified_payment %}
 <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-3" role="status">
   <div><strong>First installment required.</strong> Child details and tracking unlock after the first payment is confirmed.</div>
-  <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}">{% csrf_token %}<button class="btn btn-success" type="submit"><i class="bi bi-lock me-1"></i>Pay first installment</button></form>
+  <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}">{% csrf_token %}<button class="btn btn-success" type="submit">Pay securely 🔒</button></form>
 </div>
 {% elif monthly_payment_due %}
 <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-3" role="status">
   <div><strong>Monthly installment due.</strong> This is a one-time checkout; future months are not charged automatically.{% if next_payment_due_date %} Due {{ next_payment_due_date|date:"M d, Y" }}.{% endif %}</div>
-  <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}">{% csrf_token %}<button class="btn btn-success" type="submit"><i class="bi bi-lock me-1"></i>Pay this installment</button></form>
+  <form method="post" action="{% url 'sponsorship_checkout' active_sponsorship.pk %}">{% csrf_token %}<button class="btn btn-success" type="submit">Pay securely 🔒</button></form>
 </div>
 {% else %}
 <div class="alert alert-success" role="status"><strong>Your monthly sponsorship payment is confirmed.</strong>{% if last_paid_sponsorship_payment %} Last payment: PKR {{ last_paid_sponsorship_payment.amount|floatformat:2 }} on {{ last_paid_sponsorship_payment.paid_at|date:"M d, Y" }}.{% endif %}{% if next_payment_due_date %} Your next payment is due {{ next_payment_due_date|date:"M d, Y" }}.{% endif %}</div>
@@ -110,12 +115,11 @@
   <div class="card-header bg-transparent"><h2 class="h5 mb-0">Monthly payment history</h2></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Sr. No.</th><th>KC ID</th><th>Date</th><th>Sponsorship</th><th>Amount</th><th>Safepay Reference</th><th>Status</th><th>Receipt</th></tr></thead>
+      <thead><tr><th>Sr. No.</th><th>Date</th><th>Sponsorship</th><th>Amount</th><th>Safepay Reference</th><th>Status</th><th>Receipt</th></tr></thead>
       <tbody>
         {% for payment in monthly_payment_transactions %}
         <tr>
           <td>{% row_serial forloop.counter %}</td>
-          <td>{{ payment|kc_id|default:"—" }}</td>
           <td>{{ payment.created_at|date:"M d, Y, g:i a" }}</td>
           <td>{{ payment.sponsorship.sponsor_code }} · monthly installment</td>
           <td>PKR {{ payment.amount|floatformat:2 }}</td>

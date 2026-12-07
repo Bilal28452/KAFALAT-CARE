@@ -17,7 +17,7 @@
     <link href="{% static 'css/chat.css' %}" rel="stylesheet">
     <link href="{% static 'css/style.css' %}" rel="stylesheet">
     <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
-</head>
+{% include "core/_global_error_assets.html" %}</head>
 
 <body>
     <div class="theme-toggle">
@@ -36,7 +36,7 @@
             {% if messages %}
             <div class="messages-stack">
                 {% for message in messages %}
-                <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm d-flex align-items-start gap-3" role="alert">
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm d-flex align-items-start gap-3" data-kc-django-message data-kc-message-tags="{{ message.tags }}" role="alert">
                     <div class="alert-icon">
                         {% if 'success' in message.tags %}
                         <i class="bi bi-check-circle-fill"></i>
@@ -189,6 +189,6 @@
             $(this).find('input[type="radio"]').prop('checked', true);
         });
     </script>
-</body>
+{% include "core/_global_error_overlay.html" %}</body>
 
 </html>

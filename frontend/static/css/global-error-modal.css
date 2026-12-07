@@ -1,0 +1,182 @@
+.kc-error-overlay[hidden] {
+  display: none !important;
+}
+
+.kc-error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25000;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.kc-error-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 24, 35, 0.58);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  animation: kc-error-fade-in 160ms ease-out both;
+}
+
+.kc-error-dialog {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 2.5rem;
+  align-items: start;
+  gap: 1rem;
+  width: min(100%, 35rem);
+  max-height: min(85vh, 42rem);
+  overflow: auto;
+  padding: 1.6rem;
+  border: 1px solid #fecaca;
+  border-top: 5px solid #dc2626;
+  border-radius: 1rem;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 28px 90px rgba(5, 18, 30, 0.35);
+  animation: kc-error-dialog-in 180ms ease-out both;
+}
+
+.kc-error-symbol {
+  display: grid;
+  width: 3.1rem;
+  height: 3.1rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 1.65rem;
+}
+
+.kc-error-heading {
+  min-width: 0;
+  padding-top: 0.15rem;
+}
+
+.kc-error-eyebrow {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: #b91c1c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.kc-error-heading h2 {
+  margin: 0;
+  color: #991b1b;
+  font-size: 1.45rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.kc-error-close {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid #fecaca;
+  border-radius: 0.65rem;
+  background: #fff;
+  color: #991b1b;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.kc-error-close:hover,
+.kc-error-close:focus-visible {
+  background: #b91c1c;
+  color: #fff;
+  outline: 3px solid rgba(220, 38, 38, 0.22);
+  outline-offset: 2px;
+}
+
+.kc-error-message-list {
+  grid-column: 2 / 4;
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kc-error-message-list li {
+  padding: 0.85rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.65rem;
+  background: #fff7f7;
+  color: #7f1d1d;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.kc-error-help {
+  grid-column: 2 / 4;
+  margin: -0.25rem 0 0;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.kc-error-page {
+  max-width: 48rem;
+  margin: 4rem auto;
+  padding: 2.5rem;
+  border: 1px solid #fecaca;
+  border-top: 5px solid #dc2626;
+  border-radius: 1rem;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 15px 40px rgba(15, 23, 42, 0.08);
+}
+
+.kc-error-page-code {
+  color: #dc2626;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.kc-error-page h1 {
+  margin: 0.5rem 0;
+  color: #991b1b;
+}
+
+.kc-error-page p {
+  margin-bottom: 1.5rem;
+  color: #475569;
+}
+
+body.kc-error-open {
+  overflow: hidden;
+}
+
+@keyframes kc-error-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kc-error-dialog-in {
+  from { opacity: 0; transform: translateY(0.6rem) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 540px) {
+  .kc-error-overlay { padding: 0.8rem; }
+  .kc-error-dialog {
+    grid-template-columns: 2.7rem minmax(0, 1fr) 2.25rem;
+    gap: 0.7rem;
+    padding: 1.2rem;
+  }
+  .kc-error-symbol { width: 2.65rem; height: 2.65rem; font-size: 1.4rem; }
+  .kc-error-close { width: 2.25rem; height: 2.25rem; }
+  .kc-error-message-list, .kc-error-help { grid-column: 1 / 4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kc-error-backdrop, .kc-error-dialog { animation: none; }
+}

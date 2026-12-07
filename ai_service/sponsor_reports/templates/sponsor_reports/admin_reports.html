@@ -1,0 +1,241 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}AI Monthly Sponsor Reports - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">AI Tools</div>
+    <h1 class="dashboard-title">AI Monthly Sponsor Reports</h1>
+    <p class="dashboard-subtitle">Review drafts before they become visible to sponsors.</p>
+  </div>
+  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i> Back to AI Tools
+  </a>
+</section>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6">
+    <div class="dashboard-card border-0 p-3">
+      <div class="small text-muted">Drafts awaiting review</div>
+      <div class="fs-3 fw-bold text-warning">{{ draft_count }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6">
+    <div class="dashboard-card border-0 p-3">
+      <div class="small text-muted">Approved reports</div>
+      <div class="fs-3 fw-bold text-success">{{ approved_count }}</div>
+    </div>
+  </div>
+</div>
+
+<section class="dashboard-card border-0 mb-4">
+  <div class="dashboard-card-header">
+    <div>
+      <h2 class="dashboard-card-title"><i class="bi bi-file-earmark-plus"></i> Generate a draft</h2>
+      <p class="dashboard-card-subtitle">Generate for one child or all active sponsored children, then review drafts below.</p>
+    </div>
+  </div>
+  <div class="dashboard-card-body">
+    {% if active_sponsorships %}
+    <form id="monthly-report-generation-form" method="post" action="{% url 'sponsor_reports:generate_monthly_sponsor_report' %}"
+          data-bulk-url="{% url 'sponsor_reports:generate_monthly_sponsor_report_item' %}"
+          data-queue-url="{% url 'sponsor_reports:manage_monthly_sponsor_reports' %}"
+          class="row g-3 align-items-end">
+      {% csrf_token %}
+      <div class="col-md-3">
+        <label for="report-generation-scope" class="form-label">Generate for</label>
+        <select id="report-generation-scope" class="form-select">
+          <option value="selected">Selected child</option>
+          <option value="all">All active sponsored children</option>
+        </select>
+      </div>
+      <div id="report-selected-child-group" class="col-md-3">
+        <label for="report-sponsorship" class="form-label">Active sponsored child</label>
+        <select id="report-sponsorship" name="sponsorship_id" class="form-select" required>
+          <option value="">Choose a child...</option>
+          {% for sponsorship in active_sponsorships %}
+          <option value="{{ sponsorship.pk }}" data-is-demo="{{ sponsorship.is_demo_child|yesno:'true,false' }}">
+            {{ sponsorship.child.full_name }} ({{ sponsorship.child.child_id }}) - {{ sponsorship.sponsor.get_full_name|default:sponsorship.sponsor.username }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label for="generation-month" class="form-label">Report month</label>
+        <input id="generation-month" type="month" name="month" value="{{ generation_month }}" class="form-control" required>
+      </div>
+      <div id="report-demo-group" class="col-md-2">
+        <label class="form-label">Data label</label>
+        <span id="report-demo-label" class="text-muted small">Choose a child</span>
+      </div>
+      <div class="col-md-2">
+        <button id="report-generation-submit" type="submit" class="btn btn-success w-100">
+          <i class="bi bi-magic me-1"></i>Generate draft
+        </button>
+      </div>
+      <div class="col-12 small text-muted">
+        Demo children are identified and labeled automatically when generating for all. Gemini generation may take up to 10 seconds per child.
+      </div>
+      <div id="bulk-generation-progress" class="col-12" hidden aria-live="polite">
+        <div class="alert alert-info mb-0">
+          <div id="bulk-generation-status">Preparing report generation...</div>
+          <ul id="bulk-generation-errors" class="mb-0 mt-2" hidden></ul>
+          <a id="bulk-generation-queue-link" class="btn btn-sm btn-outline-primary mt-2" hidden>Open report queue</a>
+        </div>
+      </div>
+    </form>
+    {% else %}
+    <p class="text-muted mb-0">There are no active sponsorships with an assigned child to generate reports for.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="dashboard-card border-0">
+  <div class="dashboard-card-header">
+    <div>
+      <h2 class="dashboard-card-title"><i class="bi bi-clipboard-check"></i> Report review queue</h2>
+      <p class="dashboard-card-subtitle">Filter by month, status, and demo data.</p>
+    </div>
+  </div>
+  <div class="alert {% if gemini_reports_enabled %}alert-success{% else %}alert-warning{% endif %} py-2">
+    {% if gemini_reports_enabled %}
+    Gemini narrative is enabled. Each report shows whether Gemini wrote it or the standard fallback was used.
+    {% else %}
+    Gemini narrative is disabled or its API key is missing. Reports will use the standard summary until it is enabled.
+    {% endif %}
+  </div>
+  <div class="dashboard-card-body">
+    <form method="get" class="row g-3 align-items-end mb-4">
+      <div class="col-md-3">
+        <label for="report-month" class="form-label">Month</label>
+        <input id="report-month" type="month" name="month" value="{{ month_filter }}" class="form-control">
+      </div>
+      <div class="col-md-3">
+        <label for="report-status" class="form-label">Status</label>
+        <select id="report-status" name="status" class="form-select">
+          <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+          <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Approved</option>
+          <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label for="report-demo" class="form-label">Data type</label>
+        <select id="report-demo" name="demo" class="form-select">
+          <option value="all" {% if demo_filter == 'all' %}selected{% endif %}>All</option>
+          <option value="demo" {% if demo_filter == 'demo' %}selected{% endif %}>Demo data</option>
+          <option value="non_demo" {% if demo_filter == 'non_demo' %}selected{% endif %}>Regular data</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a href="{% url 'sponsor_reports:manage_monthly_sponsor_reports' %}" class="btn btn-outline-secondary">Clear</a>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Month</th>
+            <th>Child</th>
+            <th>Sponsor</th>
+            <th>Report</th>
+            <th>Narrative source</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for report in monthly_reports %}
+          <tr>
+            <td class="text-nowrap">{{ report.month|date:"F Y" }}</td>
+            <td>
+              <strong>{{ report.child.full_name }}</strong>
+              <div class="small text-muted">{{ report.child.child_id }}</div>
+            </td>
+            <td>{{ report.sponsor.get_full_name|default:report.sponsor.username }}</td>
+            <td>
+              <details>
+                <summary class="text-success">Review report text</summary>
+                <div class="small mt-2">{{ report.summary_text|linebreaksbr }}</div>
+              </details>
+            </td>
+            <td><span class="badge {% if report.summary_source == 'gemini' %}bg-success{% else %}bg-secondary{% endif %}">{{ report.get_summary_source_display }}</span></td>
+            <td>
+              {% if report.is_demo %}<span class="badge bg-secondary">Demo data</span>
+              {% else %}<span class="text-muted">Regular</span>{% endif %}
+            </td>
+            <td>
+              {% if report.status == 'draft' %}
+                <span class="badge bg-warning text-dark">Draft</span>
+              {% else %}
+                <span class="badge bg-success">Approved</span>
+                <div class="small text-muted">by {{ report.approved_by.get_full_name|default:report.approved_by.username }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if report.status == 'draft' %}
+              <form method="post" action="{% url 'sponsor_reports:approve_monthly_sponsor_report' report.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-sm btn-success text-nowrap">
+                  <i class="bi bi-check2-circle me-1"></i>Approve
+                </button>
+              </form>
+              {% else %}
+                <span class="text-muted">Published to sponsor</span>
+                <form method="post" action="{% url 'sponsor_reports:regenerate_monthly_sponsor_report' report.pk %}" class="mt-2" onsubmit="return confirm('This hides the current report from its sponsor until you review and approve the refreshed draft. Continue?');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+                    <i class="bi bi-arrow-repeat me-1"></i>Regenerate as draft
+                  </button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="8" class="text-center text-muted py-5">
+              <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+              No reports match these filters. Generate monthly drafts to start a review queue.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
+      <small class="text-muted">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }} reports</small>
+      <nav aria-label="Monthly sponsor report pages">
+        <ul class="pagination mb-0">
+          {% if page_obj.has_previous %}
+          <li class="page-item"><a class="page-link" href="?status={{ status_filter|urlencode }}&amp;month={{ month_filter|urlencode }}&amp;demo={{ demo_filter|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a></li>
+          {% else %}<li class="page-item disabled"><span class="page-link">Previous</span></li>{% endif %}
+          <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+          {% if page_obj.has_next %}
+          <li class="page-item"><a class="page-link" href="?status={{ status_filter|urlencode }}&amp;month={{ month_filter|urlencode }}&amp;demo={{ demo_filter|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a></li>
+          {% else %}<li class="page-item disabled"><span class="page-link">Next</span></li>{% endif %}
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/sponsor-report-generator.js' %}"></script>
+{% endblock %}

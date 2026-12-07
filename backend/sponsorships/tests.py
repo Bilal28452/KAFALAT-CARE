@@ -15,7 +15,9 @@ from meals.models import MealRecord
 from payments.models import Payment
 from staff_management.models import StaffMember
 
+from .communication_context import communication_activity, communication_badges
 from .models import Notification, Sponsorship, SponsorshipConversation, SponsorshipMessage
+from .notifications import notify_users
 
 
 @override_settings(
@@ -685,3 +687,64 @@ class SponsorWorkflowTests(TestCase):
         self.assertRedirects(response, reverse('notification_list'))
         notification.refresh_from_db()
         self.assertIsNotNone(notification.read_at)
+
+    def test_sponsor_notification_feed_is_limited_to_sponsor_portal(self):
+        sponsor_notification = Notification.objects.create(
+            recipient=self.sponsor,
+            title='Sponsorship update',
+            body='A child progress update is available.',
+            url=reverse('sponsor_dashboard'),
+        )
+        admin_notification = Notification.objects.create(
+            recipient=self.sponsor,
+            title='Account approval requested',
+            body='An admin-only notice.',
+            url=reverse('user_list'),
+            portal_role=AccountProfile.ROLE_ADMIN,
+        )
+        donation_notification = Notification.objects.create(
+            recipient=self.sponsor,
+            title='Donation forecast confidence is low',
+            body='An admin-only donation forecast.',
+            url=reverse('donation_forecast'),
+            portal_role=AccountProfile.ROLE_ADMIN,
+        )
+        notify_users(
+            [self.sponsor],
+            'Donor portal notice',
+            'A notice for a different portal.',
+            reverse('donor_dashboard'),
+            send_email=False,
+        )
+        self.assertEqual(donation_notification.portal_role, AccountProfile.ROLE_ADMIN)
+        self.assertFalse(Notification.objects.filter(title='Donor portal notice').exists())
+
+        self.client.force_login(self.sponsor)
+        response = self.client.get(reverse('notification_list'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Sponsorship update')
+        self.assertNotContains(response, 'Account approval requested')
+        self.assertNotContains(response, 'Donation forecast confidence is low')
+        self.assertNotContains(response, 'Donor portal notice')
+        self.assertEqual(response.context['unread_notification_count'], 1)
+        self.assertEqual(communication_badges(self.sponsor)['unread_notification_count'], 1)
+        self.assertEqual(
+            list(communication_activity(self.sponsor)['dashboard_notifications']),
+            [sponsor_notification],
+        )
+
+        response = self.client.post(reverse('notification_mark_all_read'))
+        self.assertRedirects(response, reverse('notification_list'))
+        sponsor_notification.refresh_from_db()
+        admin_notification.refresh_from_db()
+        donation_notification.refresh_from_db()
+        self.assertIsNotNone(sponsor_notification.read_at)
+        self.assertIsNone(admin_notification.read_at)
+        self.assertIsNone(donation_notification.read_at)
+        self.assertEqual(
+            self.client.get(
+                reverse('notification_open', args=[admin_notification.pk]),
+            ).status_code,
+            404,
+        )
