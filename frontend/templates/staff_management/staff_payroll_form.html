@@ -53,9 +53,13 @@
           </div>
         </section>
 
+        <section class="mb-4" aria-labelledby="salary-payment-heading">
+          <h2 id="salary-payment-heading" class="h5 mb-1">2. Record a payment already made</h2>
+          <p class="text-muted small mb-0">After you transfer this salary outside KafalatCare, mark it as paid from the payroll list. This app records the payment but does not transfer funds.</p>
+        </section>
         <div class="alert alert-info">
           <i class="bi bi-exclamation-triangle me-2"></i>
-          Saving creates a pending salary record. After you transfer the salary outside KafalatCare, use <strong>Mark paid</strong> on the payroll list. That action records the payment; it does not send money.
+          Saving this form does not charge or transfer funds. It creates a pending salary record. After you transfer the salary outside KafalatCare, use <strong>Mark paid</strong> on the payroll list to record the payment.
         </div>
         <div class="d-flex gap-2"><button class="btn btn-success" type="submit">Save salary record</button><a class="btn btn-outline-secondary" href="{% url 'staff_payroll' %}">Cancel</a></div>
       </form>

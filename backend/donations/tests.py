@@ -1,5 +1,6 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -7,30 +8,23 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .dashboard import stats
-from .forecasting import (
-    MIN_HISTORY_MONTHS,
-    _shift_month,
-    calculate_forecast,
-    make_forecast,
-)
 from .models import Donation
 
 
 class DonationDashboardStatsTests(TestCase):
-    def test_stats_sums_completed_donations_in_the_last_30_days(self):
+    def test_stats_sums_only_completed_donations_from_the_last_30_days(self):
         today = timezone.localdate()
-        start_date = today - timedelta(days=29)
         Donation.objects.create(
             donor_name='Recent donation',
             amount=Decimal('1200.00'),
             status='completed',
-            donated_at=start_date,
+            donated_at=today - timedelta(days=29),
         )
         Donation.objects.create(
             donor_name='Older donation',
             amount=Decimal('3000.00'),
             status='completed',
-            donated_at=start_date - timedelta(days=1),
+            donated_at=today - timedelta(days=30),
         )
         Donation.objects.create(
             donor_name='Pending donation',
@@ -42,7 +36,7 @@ class DonationDashboardStatsTests(TestCase):
         self.assertEqual(stats()['last_30_days_donations'], Decimal('1200.00'))
 
 
-class DonationForecastTests(TestCase):
+class DonationForecastViewTests(TestCase):
     def setUp(self):
         admin = get_user_model().objects.create_superuser(
             username='donation-forecast-admin',
@@ -51,140 +45,105 @@ class DonationForecastTests(TestCase):
         )
         self.client.force_login(admin)
 
-    def test_demo_forecast_is_repeatable_and_does_not_create_donations(self):
-        first = make_forecast('demo')
-        second = make_forecast('demo')
+    @staticmethod
+    def forecast_result(mode='synthetic', **overrides):
+        result = {
+            'mode': mode,
+            'error': False,
+            'message': 'Forecast is ready.',
+            'forecast_available': True,
+            'confidence': 'medium',
+            'history': [{'date': '2026-12-06', 'amount': 1200.0}],
+            'forecast': [{'date': '2026-12-07', 'amount': 800.0}],
+            'model_mae': 10.0,
+            'baseline_mae': 20.0,
+            'chart_data': {
+                'labels': ['2026-12-06', '2026-12-07'],
+                'actual': [1200.0, None],
+                'forecast': [1200.0, 800.0],
+            },
+        }
+        result.update(overrides)
+        return result
 
-        self.assertTrue(first['can_forecast'])
-        self.assertEqual(first['history_months'], 25)
-        self.assertEqual(first['forecast_amount'], second['forecast_amount'])
-        self.assertEqual(first['history'][-1]['source_month'], date(2025, 6, 1))
-        self.assertEqual(
-            first['history'][-1]['month'],
-            _shift_month(timezone.localdate().replace(day=1), -1),
-        )
-        self.assertTrue(first['drop_warning'])
+    def test_demo_forecast_uses_ai_service_and_does_not_create_donations(self):
+        forecast = self.forecast_result()
+        with (
+            patch('donations.views.get_forecast', return_value=forecast) as get_forecast,
+            patch('donations.views.notify_admins_of_forecast', return_value=[]),
+        ):
+            response = self.client.get(reverse('donation_forecast'), {'source': 'demo'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['selected_source'], 'demo')
+        self.assertEqual(response.context['forecast_total'], 800.0)
+        self.assertEqual(response.context['history_total'], 1200.0)
+        self.assertContains(response, 'Demo forecast.')
+        self.assertContains(response, 'Generated preview data')
+        get_forecast.assert_called_once_with('demo')
         self.assertEqual(Donation.objects.count(), 0)
 
-        response = self.client.get(reverse('donation_forecast'))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Demo forecast — synthetic Kaggle data.')
-        self.assertContains(response, 'currency is unspecified')
-        self.assertContains(response, 'Possible donation drop ahead')
-        self.assertContains(response, 'dataset units')
-        self.assertContains(response, 'Forecast (estimate)')
-        self.assertContains(response, 'id="donation-history-panel" hidden')
-        self.assertContains(response, 'data-monthly-history')
-        self.assertContains(response, 'data-yearly-history')
-
-    def test_time_series_forecast_exposes_trend_and_estimated_range(self):
+    def test_real_history_filters_group_completed_donations_by_date(self):
         today = timezone.localdate()
-        current_month = today.replace(day=1)
-        history = [
-            {
-                'month': _shift_month(current_month, index - 24),
-                'amount': Decimal('100000.00') + Decimal('2500.00') * index,
-            }
-            for index in range(24)
-        ]
-
-        result = calculate_forecast(history)
-
-        self.assertTrue(result['can_forecast'])
-        self.assertEqual(result['trend'], 'increasing')
-        self.assertGreater(result['forecast_amount'], history[-1]['amount'])
-        self.assertLessEqual(result['lower_bound'], result['forecast_amount'])
-        self.assertGreaterEqual(result['upper_bound'], result['forecast_amount'])
-        self.assertEqual(result['confidence'], 'Higher')
-
-    def test_time_series_forecast_flags_a_significant_projected_drop(self):
-        current_month = timezone.localdate().replace(day=1)
-        history = [
-            {
-                'month': _shift_month(current_month, index - 12),
-                'amount': Decimal('100000.00') - Decimal('5000.00') * index,
-            }
-            for index in range(12)
-        ]
-
-        result = calculate_forecast(history)
-
-        self.assertTrue(result['can_forecast'])
-        self.assertEqual(result['trend'], 'decreasing')
-        self.assertTrue(result['drop_warning'])
-        self.assertLessEqual(result['change_from_recent_percent'], -10)
-
-    def test_actual_forecast_uses_only_completed_donations(self):
-        today = timezone.localdate()
-        current_month = today.replace(day=1)
-        expected_total = Decimal('0.00')
-        for index in range(MIN_HISTORY_MONTHS):
-            month = _shift_month(current_month, index - MIN_HISTORY_MONTHS)
-            amount = Decimal('10000.00') + Decimal(index * 100)
-            Donation.objects.create(
-                donor_name=f'Completed donor {index}',
-                amount=amount,
-                status='completed',
-                donated_at=month.replace(day=15),
-            )
-            expected_total += amount
         Donation.objects.create(
-            donor_name='Pending donor',
-            amount=Decimal('900000.00'),
-            status='pending',
-            donated_at=_shift_month(current_month, -1).replace(day=16),
+            donor_name='First donor', amount=Decimal('1000.00'),
+            status='completed', donated_at=today,
         )
         Donation.objects.create(
-            donor_name='Failed donor',
-            amount=Decimal('800000.00'),
-            status='failed',
-            donated_at=_shift_month(current_month, -2).replace(day=16),
+            donor_name='Second donor', amount=Decimal('500.00'),
+            status='completed', donated_at=today,
         )
         Donation.objects.create(
-            donor_name='Incomplete current month donation',
-            amount=Decimal('700000.00'),
-            status='completed',
-            donated_at=current_month,
+            donor_name='Previous day donor', amount=Decimal('250.00'),
+            status='completed', donated_at=today - timedelta(days=1),
         )
-
-        response = self.client.get(reverse('donation_forecast'), {'source': 'actual'})
+        Donation.objects.create(
+            donor_name='Pending donor', amount=Decimal('9000.00'),
+            status='pending', donated_at=today,
+        )
+        forecast = self.forecast_result(
+            mode='real', forecast_available=False, forecast=[],
+            message='More history is needed.',
+            chart_data={'labels': ['2026-12-06'], 'actual': [1200.0], 'forecast': [None]},
+        )
+        with (
+            patch('donations.views.get_forecast', return_value=forecast) as get_forecast,
+            patch('donations.views.notify_admins_of_forecast', return_value=[]),
+        ):
+            response = self.client.get(reverse('donation_forecast'), {
+                'source': 'real', 'year': str(today.year), 'month': str(today.month),
+            })
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.context['can_forecast'])
+        self.assertEqual(response.context['selected_source'], 'real')
+        self.assertEqual(response.context['donation_count'], 3)
+        self.assertEqual(len(response.context['page_obj']), 2)
         self.assertEqual(
-            sum(item['amount'] for item in response.context['history']),
-            expected_total,
+            sum(row['amount'] for row in response.context['page_obj']),
+            1750.0,
         )
-        self.assertContains(response, 'Actual mode uses completed donation records only.')
-        self.assertContains(response, 'PKR 10,000')
-        self.assertEqual(
-            sum(item['amount'] for item in response.context['yearly_history']),
-            expected_total,
-        )
-        self.assertNotContains(response, 'Demo forecast — synthetic Kaggle data.')
+        self.assertContains(response, 'Real donation history.')
+        get_forecast.assert_called_once_with('real')
 
-    def test_actual_forecast_reports_insufficient_history_without_substituting_demo(self):
-        current_month = timezone.localdate().replace(day=1)
-        Donation.objects.create(
-            donor_name='Single completed donation',
-            amount=Decimal('1000.00'),
-            status='completed',
-            donated_at=_shift_month(current_month, -1),
+    def test_invalid_source_falls_back_to_auto(self):
+        forecast = self.forecast_result(
+            mode='real', error=True, message='AI service unavailable.',
+            forecast_available=False, history=[], forecast=[],
+            chart_data={'labels': [], 'actual': [], 'forecast': []},
         )
-
-        response = self.client.get(reverse('donation_forecast'), {'source': 'actual'})
+        with (
+            patch('donations.views.get_forecast', return_value=forecast) as get_forecast,
+            patch('donations.views.notify_admins_of_forecast', return_value=[]),
+        ):
+            response = self.client.get(reverse('donation_forecast'), {'source': 'unknown'})
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.context['can_forecast'])
-        self.assertContains(response, 'Not enough actual donation history yet')
-        self.assertNotContains(response, 'Demo forecast — synthetic Kaggle data.')
-        self.assertEqual(response.context['confidence'], 'Insufficient data')
+        self.assertContains(response, 'AI service unavailable.')
+        get_forecast.assert_called_once_with('auto')
 
     def test_non_admin_cannot_view_forecast(self):
         user = get_user_model().objects.create_user(
-            username='forecast-non-admin',
-            password='test-password',
+            username='forecast-non-admin', password='test-password',
         )
         self.client.force_login(user)
 
@@ -192,8 +151,3 @@ class DonationForecastTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('index'))
-
-    def test_invalid_forecast_source_is_rejected(self):
-        response = self.client.get(reverse('donation_forecast'), {'source': 'unknown'})
-
-        self.assertEqual(response.status_code, 400)

@@ -1,5 +1,5 @@
 {% load static %}
-<aside class="admin-sidebar" data-admin-sidebar>
+<aside class="admin-sidebar" {% if is_staff_card_owner %}data-staff-sidebar{% else %}data-admin-sidebar{% endif %}>
   <div class="sidebar-brand">
     <img src="{% static 'images/KC.png' %}" alt="KafalatCare">
     <div class="sidebar-brand-text">Kafalat<span>Care</span></div>

@@ -6,12 +6,16 @@ import re
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
 from accounts.models import AccountProfile
+from accounts.chatbot_records import is_record_lookup, local_record_reply
+from accounts.chatbot_finance import donation_summary_pdf, donation_summary_reply, is_donation_summary_query
+from accounts.chatbot_local import staff_portal_help_reply
 
 logger = logging.getLogger(__name__)
 CHILD_RISK_QUERY_PATTERN = re.compile(
@@ -196,6 +200,22 @@ def chatbot_message(request):
             status=400,
         )
 
+    if is_donation_summary_query(validated_payload['message']):
+        if _is_rate_limited(request):
+            return JsonResponse(
+                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
+                status=429,
+            )
+        return JsonResponse(donation_summary_reply(request))
+
+    if is_record_lookup(validated_payload['message']):
+        if _is_rate_limited(request):
+            return JsonResponse(
+                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
+                status=429,
+            )
+        return JsonResponse({"reply": local_record_reply(request, validated_payload['message']), "local": True})
+
     if CHILD_RISK_QUERY_PATTERN.fullmatch(validated_payload['message']):
         if _is_rate_limited(request):
             return JsonResponse(
@@ -206,7 +226,16 @@ def chatbot_message(request):
             request,
             validated_payload['message'],
         )
-        return JsonResponse({"reply": local_risk_reply})
+        return JsonResponse({"reply": local_risk_reply, "local": True})
+
+    staff_reply = staff_portal_help_reply(request, validated_payload['message'])
+    if staff_reply is not None:
+        if _is_rate_limited(request):
+            return JsonResponse(
+                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
+                status=429,
+            )
+        return JsonResponse({"reply": staff_reply, "local": True})
 
     api_key = settings.AI_SERVICE_API_KEY.strip()
     if not api_key:
@@ -230,24 +259,36 @@ def chatbot_message(request):
         )
     except requests.Timeout:
         logger.warning("Chatbot AI service request timed out")
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "service_timeout", "message": "The assistant took too long to respond."},
             status=504,
         )
     except requests.RequestException:
         logger.warning("Chatbot AI service request failed")
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
             status=503,
         )
 
     if response.status_code == 429:
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "rate_limited", "message": "The assistant has reached its current usage limit."},
             status=429,
         )
     if response.status_code != 200:
         logger.warning("Chatbot AI service returned HTTP status %s", response.status_code)
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
             status=503,
@@ -257,6 +298,9 @@ def chatbot_message(request):
         result = response.json()
     except requests.JSONDecodeError:
         logger.warning("Chatbot AI service returned invalid JSON")
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
             status=502,
@@ -265,8 +309,17 @@ def chatbot_message(request):
     reply = result.get("reply") if isinstance(result, dict) else None
     if not isinstance(reply, str) or not reply.strip():
         logger.warning("Chatbot AI service response did not contain a reply")
+        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
+        if staff_fallback is not None:
+            return JsonResponse({"reply": staff_fallback, "local": True})
         return JsonResponse(
             {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
             status=502,
         )
     return JsonResponse({"reply": reply.strip()})
+
+
+@login_required(login_url='admin_login')
+@never_cache
+def chatbot_donation_summary_pdf(request):
+    return donation_summary_pdf(request)

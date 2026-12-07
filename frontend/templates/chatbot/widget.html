@@ -32,10 +32,22 @@
       {% csrf_token %}
       <label class="kc-chatbot__sr-only" for="kc-chatbot-input">Write a message</label>
       <input id="kc-chatbot-document" type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <label class="kc-chatbot__voice-settings" for="kc-chatbot-speech-language">
+        <span>Voice language</span>
+        <select id="kc-chatbot-speech-language" aria-label="Voice input language">
+          <option value="ur-PK" selected>Urdu</option>
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+        </select>
+        <span class="kc-chatbot__voice-status" id="kc-chatbot-voice-status" aria-live="polite">Browser speech recognition; audio may be processed by your browser provider.</span>
+      </label>
       <button class="kc-chatbot__attach" id="kc-chatbot-attach" type="button" aria-label="Attach a document" title="Attach a document">
         <i class="bi bi-paperclip" aria-hidden="true"></i>
       </button>
       <input id="kc-chatbot-input" name="message" type="text" maxlength="1000" placeholder="Write a message..." autocomplete="off">
+      <button class="kc-chatbot__voice" id="kc-chatbot-voice" type="button" aria-label="Speak a message" title="Speak a message" aria-pressed="false">
+        <i class="bi bi-mic-fill" aria-hidden="true"></i>
+      </button>
       <button class="kc-chatbot__send" type="submit" aria-label="Send message" title="Send message">
         <i class="bi bi-arrow-up" aria-hidden="true"></i>
       </button>

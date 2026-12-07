@@ -264,7 +264,7 @@ menu names. Do not expose internal URL paths, route names, or code. Knowledge is
 maintained separately for each role and should describe user-facing workflows.
 
 The provider key is `GEMINI_API_KEY`, consumed by the AI service from the
-repository-root `.env`. The model defaults to `gemini-2.5-flash-lite` and can be
+repository-root `.env`. The model defaults to `gemini-3.1-flash-lite` and can be
 overridden with `GEMINI_MODEL`. Gemini Free requests may be used by Google to
 improve its products; do not send passwords, CNIC, payment details, or private
 child/health information. Chat messages are not persisted by KafalatCare.

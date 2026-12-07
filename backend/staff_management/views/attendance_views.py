@@ -310,6 +310,7 @@ def staff_card(request, pk):
         'staff_member': staff_member,
         'staff_name': staff_qr_name(staff_member),
         'is_staff_owner': is_staff_owner,
+        'is_staff_card_owner': is_staff_owner,
         'photo_form': StaffPhotoForm() if is_staff_owner else None,
     }
     if is_staff_owner:

@@ -131,7 +131,11 @@ class StaffQrAttendanceTests(TestCase):
             email='qr-staff-new@example.com',
             password='test-password',
         )
-        AccountProfile.objects.create(user=new_user, role=AccountProfile.ROLE_STAFF)
+        AccountProfile.objects.create(
+            user=new_user,
+            role=AccountProfile.ROLE_STAFF,
+            cnic='12345-1234567-1',
+        )
 
         form_data = {
             'user': new_user.pk,
@@ -1148,11 +1152,14 @@ class CaretakerDashboardTests(TestCase):
             dietary_restrictions='No nuts',
         )
         today = timezone.localdate()
-        MealSchedule.objects.create(
+        MealSchedule.objects.update_or_create(
             day=today.strftime('%A').lower(),
             meal_type='breakfast',
-            food_items='Egg and bread',
+            defaults={'food_items': 'Egg and bread'},
         )
+        MealSchedule.objects.filter(day=today.strftime('%A').lower()).exclude(
+            meal_type='breakfast',
+        ).update(is_active=False)
         self.client.force_login(self.caretaker_user)
 
         response = self.client.get(reverse('caretaker_meal_log', args=[assigned_child.pk]))
@@ -1187,10 +1194,10 @@ class CaretakerDashboardTests(TestCase):
         child = Child.objects.create(child_id='CH505', full_name='Assigned Child')
         child.caretakers.add(self.caretaker)
         today = timezone.localdate()
-        MealSchedule.objects.create(
+        MealSchedule.objects.update_or_create(
             day=(today + timedelta(days=1)).strftime('%A').lower(),
             meal_type='breakfast',
-            food_items='Oatmeal',
+            defaults={'food_items': 'Oatmeal'},
         )
         self.client.force_login(self.caretaker_user)
 
@@ -1885,6 +1892,7 @@ class SalaryRecordFormTests(TestCase):
             staff_id='PAY-001',
             position='Teacher',
             department='Education',
+            salary=Decimal('50000.00'),
         )
         self.client.force_login(admin)
 
@@ -1895,7 +1903,7 @@ class SalaryRecordFormTests(TestCase):
         self.assertContains(response, '1. Calculate this period')
         self.assertContains(response, '2. Record a payment already made')
         self.assertContains(response, 'Saving this form does not charge or transfer funds.')
-        self.assertContains(response, 'not staff payroll payouts')
+        self.assertContains(response, 'After you transfer this salary outside KafalatCare')
         self.assertContains(response, 'salary-net-total')
 
     def test_salary_form_accepts_named_month_and_saves_calculated_net_amount(self):
