@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -33,6 +34,12 @@ class StaffMember(models.Model):
     specialization = models.CharField(max_length=120, blank=True)
     medical_license = models.CharField(max_length=100, blank=True)
     employment_status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    max_child_assignments = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text='Maximum direct child assignments. Leave blank for the role default; teachers must have a class-size limit.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

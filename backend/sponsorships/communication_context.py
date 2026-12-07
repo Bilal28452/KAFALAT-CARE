@@ -3,6 +3,9 @@ from urllib.parse import urlsplit
 
 from accounts.models import AccountProfile
 from payments.models import Payment
+from staff_management.access import is_caretaker
+from staff_management.coverage import children_for_staff
+from staff_management.models import StaffCoverage, StaffMember
 
 from .models import Notification, SponsorshipMessage
 
@@ -13,6 +16,7 @@ PORTAL_NOTIFICATION_PREFIXES = {
         '/donations/',
         '/support/admin/',
         '/staff/admin/',
+        '/children/risk-scoring/pending/',
         '/sponsorships/ai/',
         '/sponsorships/create/',
     ),
@@ -34,6 +38,10 @@ def _portal_role_from_url(url):
     path = urlsplit(url).path
     if path.startswith(PORTAL_NOTIFICATION_PREFIXES[AccountProfile.ROLE_ADMIN]):
         return AccountProfile.ROLE_ADMIN
+    if re.fullmatch(r'/children/risk-scoring/clinical/\d+/', path):
+        return AccountProfile.ROLE_STAFF
+    if re.fullmatch(r'/children/\d+/risk-assessment/?', path):
+        return AccountProfile.ROLE_STAFF
     if re.match(r'^/sponsorships/\d+(?:/|$)', path):
         return AccountProfile.ROLE_ADMIN
     for role, prefixes in PORTAL_NOTIFICATION_PREFIXES.items():
@@ -87,10 +95,19 @@ def unread_messages_for(user):
             conversation__sponsorship__payment_transactions__status=Payment.STATUS_PAID,
         ).distinct()
     if profile.role == AccountProfile.ROLE_STAFF:
+        staff_member = StaffMember.objects.filter(
+            user=user,
+            employment_status='active',
+        ).first()
+        if staff_member is None or not is_caretaker(staff_member):
+            return SponsorshipMessage.objects.none()
         return messages.filter(
-            conversation__staff__user=user,
-            conversation__staff__employment_status='active',
-        )
+            conversation__staff=staff_member,
+            conversation__sponsorship__child__in=children_for_staff(
+                staff_member,
+                StaffCoverage.ROLE_CARETAKER,
+            ),
+        ).distinct()
     return SponsorshipMessage.objects.none()
 
 

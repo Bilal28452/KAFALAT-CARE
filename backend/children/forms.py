@@ -25,6 +25,32 @@ def add_unavailable_staff_assignment_errors(form, field_name, staff_members, exi
             )
 
 
+def add_staff_capacity_errors(
+    form,
+    field_name,
+    staff_members,
+    role,
+    existing_staff_ids=(),
+    child_id=None,
+):
+    from staff_management.coverage import child_assignment_capacity_error
+
+    existing_staff_ids = set(existing_staff_ids)
+    seen_staff_ids = set()
+    for staff_member in staff_members:
+        if not staff_member or staff_member.pk in seen_staff_ids:
+            continue
+        seen_staff_ids.add(staff_member.pk)
+        error = child_assignment_capacity_error(
+            staff_member,
+            role,
+            child_id=child_id,
+            already_assigned=staff_member.pk in existing_staff_ids,
+        )
+        if error:
+            form.add_error(field_name, error)
+
+
 class ChildForm(forms.ModelForm):
     """Form for creating and updating Child records"""
 
@@ -190,6 +216,16 @@ class ChildForm(forms.ModelForm):
             | Q(position__icontains='caregiver'),
             employment_status='active',
         ).order_by('staff_id')
+        from staff_management.coverage import staff_assignment_option_labels
+        from staff_management.models import StaffCoverage
+
+        for field_name, role in (
+            ('primary_doctor', StaffCoverage.ROLE_DOCTOR),
+            ('doctors', StaffCoverage.ROLE_DOCTOR),
+            ('caretakers', StaffCoverage.ROLE_CARETAKER),
+        ):
+            labels = staff_assignment_option_labels(self.fields[field_name].queryset, role)
+            self.fields[field_name].label_from_instance = lambda staff, labels=labels: labels[staff.pk]
 
     def clean_child_id(self):
         child_id = self.cleaned_data.get('child_id')
@@ -212,15 +248,32 @@ class ChildForm(forms.ModelForm):
             [primary_doctor] if primary_doctor else [],
             {self.instance.primary_doctor_id} if self.instance.pk and self.instance.primary_doctor_id else set(),
         )
-        existing_doctor_ids = (
-            set(self.instance.doctors.values_list('pk', flat=True))
-            if self.instance.pk else set()
+        from staff_management.models import StaffCoverage
+
+        existing_doctor_ids = set(self.instance.doctors.values_list('pk', flat=True)) if self.instance.pk else set()
+        if self.instance.pk and self.instance.primary_doctor_id:
+            existing_doctor_ids.add(self.instance.primary_doctor_id)
+        add_staff_capacity_errors(
+            self,
+            'primary_doctor',
+            [primary_doctor] if primary_doctor else [],
+            StaffCoverage.ROLE_DOCTOR,
+            existing_doctor_ids,
+            self.instance.pk,
         )
         add_unavailable_staff_assignment_errors(
             self,
             'doctors',
             cleaned_data.get('doctors') or [],
             existing_doctor_ids,
+        )
+        add_staff_capacity_errors(
+            self,
+            'doctors',
+            cleaned_data.get('doctors') or [],
+            StaffCoverage.ROLE_DOCTOR,
+            existing_doctor_ids,
+            self.instance.pk,
         )
         existing_caretaker_ids = (
             set(self.instance.caretakers.values_list('pk', flat=True))
@@ -231,6 +284,14 @@ class ChildForm(forms.ModelForm):
             'caretakers',
             cleaned_data.get('caretakers') or [],
             existing_caretaker_ids,
+        )
+        add_staff_capacity_errors(
+            self,
+            'caretakers',
+            cleaned_data.get('caretakers') or [],
+            StaffCoverage.ROLE_CARETAKER,
+            existing_caretaker_ids,
+            self.instance.pk,
         )
         if not cleaned_data.get('create_portal_account'):
             return cleaned_data
@@ -487,19 +548,43 @@ class EducationRecordForm(forms.ModelForm):
         # Only show staff members who are teachers
         from staff_management.models import StaffMember
         self.fields['class_teacher'].queryset = StaffMember.objects.filter(
-            position__icontains='teacher',
+            Q(
+                position__icontains='teacher',
+                employment_status='active',
+                user__is_active=True,
+                user__account_profile__role=AccountProfile.ROLE_STAFF,
+            )
+            | Q(pk=self.instance.class_teacher_id if self.instance.pk else None)
         ).select_related('user').order_by('staff_id')
+        from staff_management.coverage import staff_assignment_option_labels
+        from staff_management.models import StaffCoverage
+
+        labels = staff_assignment_option_labels(
+            self.fields['class_teacher'].queryset,
+            StaffCoverage.ROLE_TEACHER,
+        )
+        self.fields['class_teacher'].label_from_instance = lambda staff: labels[staff.pk]
         # Add empty label
         self.fields['class_teacher'].empty_label = "Select a teacher"
 
     def clean(self):
         cleaned_data = super().clean()
         class_teacher = cleaned_data.get('class_teacher')
+        from staff_management.models import StaffCoverage
+
         add_unavailable_staff_assignment_errors(
             self,
             'class_teacher',
             [class_teacher] if class_teacher else [],
             {self.instance.class_teacher_id} if self.instance.pk and self.instance.class_teacher_id else set(),
+        )
+        add_staff_capacity_errors(
+            self,
+            'class_teacher',
+            [class_teacher] if class_teacher else [],
+            StaffCoverage.ROLE_TEACHER,
+            {self.instance.class_teacher_id} if self.instance.pk and self.instance.class_teacher_id else set(),
+            self.instance.child_id if self.instance.pk else None,
         )
         return cleaned_data
 

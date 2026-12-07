@@ -4,18 +4,22 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, ConfusionMatrixDisplay, make_scorer, recall_score
 from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
 
-from features import CLASSES, FEATURES, TARGET
+from .features import CLASSES, FEATURES, TARGET
 
 ROOT = Path(__file__).resolve().parent
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    plt = None
 
 
 def high_risk_recall(y_true: pd.Series, y_pred: pd.Series) -> float:
@@ -27,7 +31,10 @@ def main() -> None:
     """Fit, evaluate, plot, and persist the model pipeline."""
     data_path = ROOT / "data" / "synthetic_children.csv"
     if not data_path.exists():
-        raise FileNotFoundError(f"Dataset not found: {data_path}. Run python generate_data.py first.")
+        raise FileNotFoundError(
+            f"Dataset not found: {data_path}. Run "
+            "python -m ai_service.app.risk_scoring.generate_data first."
+        )
     data = pd.read_csv(data_path)
     X, y = data[FEATURES], data[TARGET]
     X_train, X_test, y_train, y_test = train_test_split(
@@ -72,21 +79,24 @@ def main() -> None:
 
     model_dir = ROOT / "models"
     model_dir.mkdir(parents=True, exist_ok=True)
-    disp = ConfusionMatrixDisplay(matrix, display_labels=CLASSES)
-    disp.plot(cmap="Blues", values_format="d")
-    plt.title("Synthetic Child Risk: Confusion Matrix")
-    plt.tight_layout()
-    plt.savefig(model_dir / "confusion_matrix.png", dpi=150)
-    plt.close()
+    if plt is not None:
+        disp = ConfusionMatrixDisplay(matrix, display_labels=CLASSES)
+        disp.plot(cmap="Blues", values_format="d")
+        plt.title("Synthetic Child Risk: Confusion Matrix")
+        plt.tight_layout()
+        plt.savefig(model_dir / "confusion_matrix.png", dpi=150)
+        plt.close()
 
-    importances = pipeline.named_steps["classifier"].feature_importances_
-    importance = pd.Series(importances, index=FEATURES).sort_values()
-    ax = importance.plot(kind="barh", figsize=(8, 6), color="slateblue")
-    ax.set_title("Random Forest Feature Importance")
-    ax.set_xlabel("Importance")
-    plt.tight_layout()
-    plt.savefig(model_dir / "feature_importance.png", dpi=150)
-    plt.close()
+        importances = pipeline.named_steps["classifier"].feature_importances_
+        importance = pd.Series(importances, index=FEATURES).sort_values()
+        ax = importance.plot(kind="barh", figsize=(8, 6), color="slateblue")
+        ax.set_title("Random Forest Feature Importance")
+        ax.set_xlabel("Importance")
+        plt.tight_layout()
+        plt.savefig(model_dir / "feature_importance.png", dpi=150)
+        plt.close()
+    else:
+        print("matplotlib is not installed; skipped training plots.")
     joblib.dump(pipeline, model_dir / "risk_model.joblib")
     print(f"Saved pipeline and plots to {model_dir}")
 

@@ -16,6 +16,9 @@ from ..health_analysis import (
     analyze_and_notify_if_serious,
     analyze_child_health,
     can_access_child_health,
+    health_children_for_user,
+    health_portal_context,
+    health_portal_home_url,
     notify_on_serious_health_result,
 )
 
@@ -24,12 +27,13 @@ logger = logging.getLogger(__name__)
 
 @login_required(login_url='admin_login')
 def health_pattern_child_list(request):
-    if not is_admin_user(request.user):
+    children, viewer_role = health_children_for_user(request.user)
+    if not viewer_role:
         messages.error(request, 'Access denied.')
-        return redirect('index')
+        return redirect(health_portal_home_url(request.user))
 
     search_query = request.GET.get('search', '').strip()
-    children = Child.objects.annotate(
+    children = children.annotate(
         health_record_count=Count('health_records'),
         latest_health_record=Max('health_records__last_checkup'),
     ).order_by('full_name', 'child_id')
@@ -48,11 +52,14 @@ def health_pattern_child_list(request):
         'Health Pattern Analysis',
         details='Opened child selector for health pattern analysis',
     )
-    return render(request, 'children/health_pattern_child_list.html', {
+    context = {
         'page_obj': page_obj,
         'search_query': search_query,
         'filter_query': filter_params.urlencode(),
-    })
+        'viewer_role': viewer_role,
+    }
+    context.update(health_portal_context(request, viewer_role))
+    return render(request, 'children/health_pattern_child_list.html', context)
 
 
 @login_required(login_url='admin_login')
@@ -162,7 +169,7 @@ def analyze_child_health_patterns(request, pk):
     allowed, _viewer_role = can_access_child_health(request.user, child)
     if not allowed:
         messages.error(request, 'This analysis is only available to the administrator and assigned doctor or caretaker.')
-        return redirect('index')
+        return redirect(health_portal_home_url(request.user))
 
     try:
         result, skipped_weights = analyze_child_health(child)

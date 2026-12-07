@@ -3,7 +3,11 @@
 {% block title %}Child Risk Scoring - KafalatCare{% endblock %}
 
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if viewer_role == 'admin' %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
@@ -15,13 +19,18 @@
   <div>
     <div class="dashboard-kicker">AI &amp; Monitoring</div>
     <h1 class="dashboard-title">Child Wellbeing Risk Scoring</h1>
-    <p class="dashboard-subtitle">Choose a child to review recent health, education, attendance, and care records.</p>
+    <p class="dashboard-subtitle">Choose a child to review recent health, education, attendance, and care records.{% if viewer_role != 'admin' %} Only children assigned to you are shown.{% endif %}</p>
   </div>
-  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary">Back to AI &amp; Monitoring Tools</a>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if viewer_role == 'admin' %}<a href="{% url 'child_risk_pending_reviews' %}" class="btn btn-primary">Pending admin reviews <span class="badge text-bg-light">{{ pending_count }}</span></a>{% endif %}
+    {% if viewer_role == 'doctor' %}<a href="{% url 'doctor_patients' %}" class="btn btn-outline-secondary">My Patients</a>
+    {% elif viewer_role == 'caretaker' %}<a href="{% url 'caretaker_health_tracking' %}" class="btn btn-outline-secondary">Health Tracking</a>
+    {% else %}<a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary">Back to AI &amp; Monitoring Tools</a>{% endif %}
+  </div>
 </section>
 
 <div class="alert alert-info" role="note">
-  This is an explainable rule-based review aid, not a trained Random Forest, diagnosis, or probability. Children with insufficient recent records receive no score.
+  This page requests an experimental Random Forest suggestion from the AI service. The model is trained on synthetic records and is not validated on real child outcomes; its class scores are not calibrated probabilities of harm. Assigned staff can submit a recommendation for administrator approval, and only an administrator can record the final review level. If the model is unavailable, the system will not fall back to a rule-based score.
 </div>
 
 <div class="card shadow-sm border-0">
@@ -58,6 +67,7 @@
             <td>{{ child.child_id }}</td>
             <td>{{ child.full_name }}</td>
             <td class="text-end">
+              {% if child.pending_review_count %}<span class="badge text-bg-warning me-2">{{ child.pending_review_count }} pending</span>{% endif %}
               <a class="btn btn-sm btn-outline-warning" href="{% url 'child_risk_assessment' child.pk %}">Review records</a>
             </td>
           </tr>

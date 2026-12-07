@@ -22,6 +22,7 @@ from ..coverage import (
     children_for_staff,
     coverage_child_ids_for_staff,
     is_staff_unavailable,
+    staff_child_capacity_status,
 )
 from ..forms import CaretakerDailyCareForm, CaretakerIncidentForm, CaretakerMealLogForm
 from ..models import CareIncident, DailyCareLog, StaffCoverage
@@ -48,6 +49,10 @@ def caretaker_shell_context(request, staff_member, active_section):
 
     return {
         'staff_member': staff_member,
+        'capacity_status': staff_child_capacity_status(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+        ),
         'employee_card_available': True,
         'temporary_coverage_child_ids': coverage_child_ids_for_staff(
             staff_member,

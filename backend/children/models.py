@@ -353,6 +353,16 @@ class ChildRiskReview(models.Model):
         ('moderate', 'Review suggested'),
         ('high', 'Priority review'),
     ]
+    APPROVAL_STATUS_PENDING = 'pending'
+    APPROVAL_STATUS_APPROVED = 'approved'
+    APPROVAL_STATUS_REJECTED = 'rejected'
+    APPROVAL_STATUS_LEGACY = 'legacy'
+    APPROVAL_STATUS_CHOICES = [
+        (APPROVAL_STATUS_PENDING, 'Pending admin review'),
+        (APPROVAL_STATUS_APPROVED, 'Approved'),
+        (APPROVAL_STATUS_REJECTED, 'Rejected'),
+        (APPROVAL_STATUS_LEGACY, 'Historical (before admin approval)'),
+    ]
 
     child = models.ForeignKey(
         Child,
@@ -370,9 +380,42 @@ class ChildRiskReview(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
     suggested_level = models.CharField(max_length=12, choices=RISK_LEVEL_CHOICES)
-    final_level = models.CharField(max_length=12, choices=RISK_LEVEL_CHOICES)
+    staff_recommended_level = models.CharField(max_length=12, choices=RISK_LEVEL_CHOICES)
+    final_level = models.CharField(
+        max_length=12,
+        choices=RISK_LEVEL_CHOICES,
+        null=True,
+        blank=True,
+    )
+    approval_status = models.CharField(
+        max_length=12,
+        choices=APPROVAL_STATUS_CHOICES,
+            default=APPROVAL_STATUS_PENDING,
+    )
     override_reason = models.TextField(blank=True)
     reviewer_notes = models.TextField(blank=True)
+    admin_reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='child_risk_admin_decisions',
+    )
+    admin_reviewed_at = models.DateTimeField(null=True, blank=True)
+    admin_reason = models.TextField(blank=True)
+    admin_notes = models.TextField(blank=True)
+    clinical_reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='child_risk_clinical_reviews',
+    )
+    clinical_reviewed_at = models.DateTimeField(null=True, blank=True)
+    clinical_follow_up = models.TextField(blank=True)
+    clinical_review_notes = models.TextField(blank=True)
+    doctor_alert_sent_at = models.DateTimeField(null=True, blank=True)
+    doctor_alert_recipient_count = models.PositiveSmallIntegerField(default=0)
     evidence_snapshot = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -383,7 +426,24 @@ class ChildRiskReview(models.Model):
                 fields=['child', '-created_at'],
                 name='childrisk_child_recent',
             ),
+            models.Index(
+                fields=['approval_status', 'created_at'],
+                name='childrisk_approval_created',
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(approval_status='approved', final_level__isnull=False)
+                    | models.Q(
+                        approval_status__in=['pending', 'rejected', 'legacy'],
+                        final_level__isnull=True,
+                    )
+                ),
+                name='childrisk_status_final',
+            ),
         ]
 
     def __str__(self):
-        return f'{self.child.child_id} risk review - {self.get_final_level_display()}'
+        final_level = self.get_final_level_display() if self.final_level else self.get_approval_status_display()
+        return f'{self.child.child_id} risk review - {final_level}'

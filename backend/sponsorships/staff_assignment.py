@@ -4,7 +4,8 @@ from django.db.models import Count, Q
 
 from accounts.models import AccountProfile
 from children.models import Child
-from staff_management.models import StaffMember
+from staff_management.coverage import child_assignment_capacity_error
+from staff_management.models import StaffCoverage, StaffMember
 
 
 class StaffAssignmentError(Exception):
@@ -31,6 +32,21 @@ def select_sponsor_contact(sponsorship, child):
         raise StaffAssignmentError('Add at least one active caretaker before approving a sponsorship match.')
 
     assigned_to_child_ids = set(child.caretakers.values_list('pk', flat=True))
+    eligible_candidates = [
+        staff for staff in candidates
+        if child_assignment_capacity_error(
+            staff,
+            StaffCoverage.ROLE_CARETAKER,
+            child_id=child.pk,
+            already_assigned=staff.pk in assigned_to_child_ids,
+        ) is None
+    ]
+    if not eligible_candidates:
+        raise StaffAssignmentError(
+            'All active caretakers are at their child capacity. Increase a caretaker capacity '
+            'or assign another caretaker before approving this match.'
+        )
+
     payload = {
         'candidates': [
             {
@@ -41,7 +57,7 @@ def select_sponsor_contact(sponsorship, child):
                 'is_current_contact': sponsorship.assigned_staff_id == staff.pk,
                 'assigned_children_count': staff.assigned_children_count,
             }
-            for staff in candidates
+            for staff in eligible_candidates
         ],
     }
     headers = {}
@@ -77,7 +93,7 @@ def select_sponsor_contact(sponsorship, child):
     selected_id = result.get('staff_id')
     if isinstance(selected_id, bool) or not isinstance(selected_id, int):
         raise StaffAssignmentError('The staff assignment service selected an unavailable staff member.')
-    selected = next((staff for staff in candidates if staff.pk == selected_id), None)
+    selected = next((staff for staff in eligible_candidates if staff.pk == selected_id), None)
     if selected is None:
         raise StaffAssignmentError('The staff assignment service selected an unavailable staff member.')
     return selected, result
@@ -85,4 +101,11 @@ def select_sponsor_contact(sponsorship, child):
 
 def attach_sponsor_contact_to_child(child, staff_member):
     if not child.caretakers.filter(pk=staff_member.pk).exists():
+        capacity_error = child_assignment_capacity_error(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+            child_id=child.pk,
+        )
+        if capacity_error:
+            raise StaffAssignmentError(capacity_error)
         child.caretakers.add(staff_member)

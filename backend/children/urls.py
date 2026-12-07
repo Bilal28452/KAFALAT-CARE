@@ -5,6 +5,9 @@ urlpatterns = [
     # Child URLs
     path('health-pattern-analysis/', views.health_pattern_child_list, name='health_pattern_child_list'),
     path('risk-scoring/', views.child_risk_scoring_list, name='child_risk_scoring_list'),
+    path('risk-scoring/pending/', views.child_risk_pending_reviews, name='child_risk_pending_reviews'),
+    path('risk-scoring/pending/<int:review_id>/', views.child_risk_admin_review, name='child_risk_admin_review'),
+    path('risk-scoring/clinical/<int:review_id>/', views.child_risk_clinical_review, name='child_risk_clinical_review'),
     path('', views.child_list, name='child_list'),
     path('add/', views.child_create, name='child_create'),
     path('<int:pk>/', views.child_detail, name='child_detail'),

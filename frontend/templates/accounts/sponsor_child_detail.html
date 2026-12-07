@@ -45,12 +45,29 @@
   <a class="btn btn-outline-success" href="{% url 'sponsor_dashboard' %}?section=additional_support"><i class="bi bi-heart me-1"></i>Additional Support</a>
 </div>
 
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h2 class="h5">Your Child's Care Contact</h2>
+    {% if sponsor_care_contact.is_temporary %}
+      <p class="mb-1">{{ sponsor_care_contact.permanent_staff.full_name }} is on leave from {{ sponsor_care_contact.coverage.start_date|date:"M d, Y" }} to {{ sponsor_care_contact.coverage.end_date|date:"M d, Y" }}.</p>
+      <p class="mb-0">Your temporary caretaker is <strong>{{ sponsor_care_contact.staff.full_name }}</strong>. You can message them below.</p>
+    {% elif sponsor_care_contact.on_leave %}
+      <p class="mb-1">{{ sponsor_care_contact.permanent_staff.full_name }} is on leave{% if sponsor_care_contact.coverage %} from {{ sponsor_care_contact.coverage.start_date|date:"M d, Y" }} to {{ sponsor_care_contact.coverage.end_date|date:"M d, Y" }}{% endif %}.</p>
+      <p class="text-warning mb-0">A temporary caretaker has not been assigned yet. Contact the care team administrator for help.</p>
+    {% elif sponsor_care_contact.staff %}
+      <p class="mb-0">Your caretaker contact is <strong>{{ sponsor_care_contact.staff.full_name }}</strong>.</p>
+    {% else %}
+      <p class="text-warning mb-0">No active caretaker contact is available. Contact the care team administrator for help.</p>
+    {% endif %}
+  </div>
+</section>
+
 <div class="row g-4">
   <div class="col-12">
     <div id="message-care-team" class="card border-0 shadow-sm">
       <div class="card-header bg-transparent"><h2 class="h5 mb-0"><i class="bi bi-chat-dots me-2"></i>Message Your Care Contact</h2></div>
       <div class="card-body">
-        {% if active_sponsorship.assigned_staff %}<p class="small text-muted">Your assigned contact is {{ active_sponsorship.assigned_staff.user.get_full_name|default:active_sponsorship.assigned_staff.user.username }}. Messages from this page go directly to them.</p>{% else %}<p class="small text-muted">Choose an active staff member to contact the care team.</p>{% endif %}
+        {% if sponsor_care_contact.staff %}<p class="small text-muted">Messages from this page go directly to {{ sponsor_care_contact.staff.full_name }}{% if sponsor_care_contact.is_temporary %}, your temporary caretaker{% endif %}.</p>{% else %}<p class="small text-muted">No caretaker is available to receive messages right now. Please contact the care team administrator.</p>{% endif %}
         {% if conversations %}
         <div class="list-group mb-3">
           {% for conversation in conversations %}
@@ -58,6 +75,7 @@
           {% endfor %}
         </div>
         {% endif %}
+        {% if sponsor_care_contact.staff %}
         <form method="post" action="{% url 'sponsor_message_send' child.pk %}" class="row g-3">
           {% csrf_token %}
           {% for field in message_form %}
@@ -65,6 +83,9 @@
           {% endfor %}
           <div class="col-12"><button class="btn btn-success" type="submit"><i class="bi bi-send me-1"></i> Send Message</button></div>
         </form>
+        {% else %}
+        <a class="btn btn-outline-secondary" href="{% url 'support_ticket_list' %}">Contact Admin</a>
+        {% endif %}
       </div>
     </div>
   </div>

@@ -534,7 +534,7 @@ class StaffMemberForm(forms.ModelForm):
     class Meta:
         model = StaffMember
         fields = [
-            'user', 'staff_id', 'photo', 'position', 'department', 'shift',
+            'user', 'staff_id', 'photo', 'position', 'max_child_assignments', 'department', 'shift',
             'salary', 'joining_date', 'experience', 'qualification',
             'specialization', 'medical_license', 'employment_status'
         ]
@@ -547,6 +547,11 @@ class StaffMemberForm(forms.ModelForm):
             'staff_id': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'e.g., ST001'
+            }),
+            'max_child_assignments': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '1',
+                'step': '1',
             }),
             'department': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -585,6 +590,7 @@ class StaffMemberForm(forms.ModelForm):
             'user': 'Select Staff User',
             'staff_id': 'Staff ID',
             'position': 'Position',
+            'max_child_assignments': 'Maximum assigned children',
             'department': 'Department',
             'shift': 'Shift',
             'salary': 'Monthly Salary (PKR)',
@@ -624,6 +630,20 @@ class StaffMemberForm(forms.ModelForm):
         self.role_details_title = role_details.get('title', '')
         self.role_details_subtitle = role_details.get('subtitle', '')
         self.show_doctor_fields = selected_role == 'Doctor'
+        capacity_field = self.fields['max_child_assignments']
+        capacity_field.required = selected_role == 'Teacher'
+        if selected_role == 'Teacher':
+            capacity_field.label = 'Maximum class size (students)'
+            capacity_field.help_text = (
+                'Set this teacher-specific limit to the approved class size. '
+                'The teacher cannot be assigned more students than this value.'
+            )
+        else:
+            capacity_field.label = 'Maximum assigned children'
+            capacity_field.help_text = (
+                'Leave blank to use the role default of 5 for doctors and caretakers. '
+                'Enter a value to override the default for this staff member.'
+            )
         if role_details:
             for field_name in ('qualification', 'experience'):
                 self.fields[field_name].label = role_details[f'{field_name}_label']
@@ -663,6 +683,14 @@ class StaffMemberForm(forms.ModelForm):
         if cleaned_data.get('position') != 'Doctor':
             cleaned_data['specialization'] = ''
             cleaned_data['medical_license'] = ''
+        if (
+            self._normalize_position(cleaned_data.get('position')) == 'Teacher'
+            and cleaned_data.get('max_child_assignments') is None
+        ):
+            self.add_error(
+                'max_child_assignments',
+                'Set the maximum class size before saving a teacher.',
+            )
         return cleaned_data
 
 

@@ -127,6 +127,16 @@
                 {{ form.employment_status }}
               </div>
             </div>
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label for="{{ form.max_child_assignments.id_for_label }}" class="form-label"><span data-capacity-label>{{ form.max_child_assignments.label }}</span></label>
+                {{ form.max_child_assignments }}
+                {% if form.max_child_assignments.help_text %}<div class="form-text" data-capacity-help>{{ form.max_child_assignments.help_text }}</div>{% endif %}
+                {% if form.max_child_assignments.errors %}
+                  <div class="invalid-feedback d-block">{{ form.max_child_assignments.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
           </div>
 
           <hr class="my-4">
@@ -239,6 +249,9 @@
     const roleDetailsTitle = document.getElementById('role-details-title');
     const roleDetailsSubtitle = document.getElementById('role-details-subtitle');
     const doctorFields = document.querySelector('[data-doctor-fields]');
+    const capacityInput = document.getElementById('{{ form.max_child_assignments.id_for_label }}');
+    const capacityLabel = document.querySelector('[data-capacity-label]');
+    const capacityHelp = document.querySelector('[data-capacity-help]');
     const roleConfigs = {
       Doctor: {
         title: 'Medical Details',
@@ -279,6 +292,18 @@
       document.querySelector('[data-role-label="experience"]').textContent = config.experienceLabel;
       document.getElementById('{{ form.qualification.id_for_label }}').placeholder = config.qualificationPlaceholder;
       document.getElementById('{{ form.experience.id_for_label }}').placeholder = config.experiencePlaceholder;
+      const isTeacher = positionSelect.value === 'Teacher';
+      if (capacityInput) capacityInput.required = isTeacher;
+      if (capacityLabel) {
+        capacityLabel.textContent = isTeacher
+          ? 'Maximum class size (students)'
+          : 'Maximum assigned children';
+      }
+      if (capacityHelp) {
+        capacityHelp.textContent = isTeacher
+          ? 'Set this teacher-specific limit to the approved class size. The teacher cannot be assigned more students than this value.'
+          : 'Leave blank to use the role default of 5 for doctors and caretakers. Enter a value to override the default for this staff member.';
+      }
     }
 
     if (positionSelect) {

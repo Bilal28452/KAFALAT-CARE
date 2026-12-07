@@ -10,6 +10,11 @@
 {% endblock %}
 
 {% block content %}
+{% if doctor_unavailable_today %}
+<div class="alert alert-warning" role="status">
+  Your account is marked unavailable today, so assigned patient records are hidden while you are away. Ask an administrator to assign temporary doctor coverage; your normal assignments will be available again when you return.
+</div>
+{% endif %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
     <div class="dashboard-kicker">Doctor Workspace · {{ staff_member.staff_id }}</div>
@@ -38,7 +43,7 @@
           <td><a class="btn btn-outline-success btn-sm" href="{% url 'doctor_patient_detail' patient.pk %}">View health record</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-muted py-4">No patients are assigned to your account yet.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">{% if doctor_unavailable_today %}No patient records are available while your account is marked unavailable.{% else %}No patients are assigned to your account yet.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

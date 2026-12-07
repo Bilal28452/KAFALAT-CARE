@@ -1,0 +1,23 @@
+Yes—the new AI service uses a **supervised Random Forest classifier**. It predicts one of three classes: Low, Medium, or High. It’s conventional machine learning, not a neural network or an LLM.
+
+### Training and prediction
+
+The model is trained on 5,000 **synthetic** records. Their labels are generated from hand-written risk rules plus noise, so the model learns those patterns; it has not been trained or validated on real child outcomes.
+
+Training uses a stratified 80/20 split: 4,000 records for training and 1,000 for the holdout set. It fills missing numeric values with the median, then uses 5-fold cross-validation to choose among Random Forest depths of 8, 12, 16, or unlimited. It selects the model based on High-risk recall. The selected model had 200 trees, `max_depth=8`, and `class_weight="balanced_subsample"`.
+
+For a prediction, the API takes 12 features—such as attendance, marks, illness count, BMI, and incidents—and returns the predicted class and class probabilities. Its `risk_score` is calculated as `P(Medium) × 0.5 + P(High)`. Its `confidence` is the highest class probability. It also returns descriptive reasons based on SHAP values when available, or Random Forest feature importance otherwise.
+
+### Confusion matrix
+
+On the 1,000-record synthetic holdout set, the matrix was:
+
+| Actual \ Predicted | Low | Medium | High |
+|---|---:|---:|---:|
+| Low | 566 | 34 | 0 |
+| Medium | 46 | 232 | 22 |
+| High | 0 | 30 | 70 |
+
+Overall holdout accuracy was **86.8%**. It correctly identified **70 of 100 High-risk records**; the other 30 were predicted as Medium. These results measure performance on synthetic labels only, not real-world accuracy.
+
+I calculated this matrix in memory using the training pipeline. The training command couldn’t save a model because `matplotlib` is missing from your `.venv`; no `risk_model.joblib` was created. The AI endpoint will need the dependencies installed and the model trained before it can return predictions. The existing Django risk review screen also still uses its rule-based scoring; it isn’t connected to this model yet.

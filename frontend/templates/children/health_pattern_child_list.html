@@ -3,7 +3,11 @@
 {% block title %}Health Pattern Analysis - KafalatCare{% endblock %}
 
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if viewer_role == 'admin' %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
@@ -15,11 +19,15 @@
   <div>
     <div class="dashboard-kicker">Child Health</div>
     <h1 class="dashboard-title">Health Pattern Analysis</h1>
-    <p class="dashboard-subtitle">Select a child to open their medical timeline or analyze saved health records.</p>
+    <p class="dashboard-subtitle">Select a child to open their health summary or analyze saved records.{% if viewer_role != 'admin' %} Only children assigned to you are listed.{% endif %}</p>
   </div>
-  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
-    <i class="bi bi-arrow-left"></i> AI tools
-  </a>
+  {% if viewer_role == 'doctor' %}
+  <a href="{% url 'doctor_patients' %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"><i class="bi bi-arrow-left"></i> My Patients</a>
+  {% elif viewer_role == 'caretaker' %}
+  <a href="{% url 'caretaker_health_tracking' %}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"><i class="bi bi-arrow-left"></i> Health Tracking</a>
+  {% else %}
+  <a href="{% url 'dashboard' %}?section=ai" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"><i class="bi bi-arrow-left"></i> AI tools</a>
+  {% endif %}
 </section>
 
 <section class="dashboard-card border-0 mb-4">
@@ -92,9 +100,13 @@
             <i class="bi bi-clock-history me-1"></i>View history
           </a>
           {% else %}
-          <a href="{% url 'health_record_create' %}?child={{ child.pk }}" class="btn btn-outline-success">
-            <i class="bi bi-plus-circle me-1"></i>Add first health record
-          </a>
+            {% if viewer_role == 'admin' %}
+            <a href="{% url 'health_record_create' %}?child={{ child.pk }}" class="btn btn-outline-success"><i class="bi bi-plus-circle me-1"></i>Add first health record</a>
+            {% elif viewer_role == 'doctor' %}
+            <a href="{% url 'doctor_health_record_create' child.pk %}" class="btn btn-outline-success"><i class="bi bi-plus-circle me-1"></i>Add first health record</a>
+            {% else %}
+            <span class="small text-muted">No health records available yet.</span>
+            {% endif %}
           {% endif %}
         </div>
       </div>

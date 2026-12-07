@@ -32,6 +32,23 @@
   </a>
 </section>
 
+{% if uncovered_leave_alerts %}
+<section class="alert alert-warning shadow-sm mt-3" role="alert" aria-labelledby="uncoveredLeaveAlertTitle">
+  <h2 class="h5" id="uncoveredLeaveAlertTitle"><i class="bi bi-exclamation-triangle-fill me-1"></i>Approved leave still needs coverage</h2>
+  <p>Assign a role-matched cover for every responsibility during each leave period. These alerts stay unread until all responsibilities for that leave are covered.</p>
+  <ul class="mb-0">
+    {% for item in uncovered_leave_alerts %}
+    <li class="mb-1">
+      <strong>{{ item.leave.staff.user.get_full_name|default:item.leave.staff.staff_id }}</strong>
+      — {{ item.leave.start_date|date:"M d, Y" }} to {{ item.leave.end_date|date:"M d, Y" }}:
+      {{ item.uncovered_count }} responsibility task(s) need coverage.
+      <a class="alert-link ms-1" href="{{ item.notification_url }}">Assign cover</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if active_section == "overview" %}
   {% include "accounts/dashboard/_communication_activity.html" %}
   {% include "accounts/dashboard/_stats.html" %}

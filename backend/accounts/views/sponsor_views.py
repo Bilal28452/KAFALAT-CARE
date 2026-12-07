@@ -35,6 +35,10 @@ from payments.services import (
 from sponsorships.forms import SponsorMessageForm
 from sponsorships.models import ChildNeedsContribution, Sponsorship, SponsorshipConversation
 from sponsorships.communication_context import communication_activity
+from sponsorships.care_contacts import (
+    caretaker_contact_for_sponsorship,
+    sync_completed_caretaker_coverage_notifications,
+)
 from sponsorships.notifications import notify_users
 from ai_service.sponsor_reports.models import MonthlyReport
 
@@ -243,6 +247,10 @@ def sponsor_dashboard_context(request):
             'sponsorship': approved_sponsorship,
             'child': child,
         }
+        sync_completed_caretaker_coverage_notifications(request.user)
+        sponsor_care_contact = caretaker_contact_for_sponsorship(approved_sponsorship)
+    else:
+        sponsor_care_contact = None
 
     current_sponsorship = active.select_related('child').first()
     pending_sponsorship_payment = None
@@ -289,6 +297,7 @@ def sponsor_dashboard_context(request):
         'active_sponsorships': active,
         'can_request_sponsorship': can_request_sponsorship,
         'child_progress': child_progress,
+        'sponsor_care_contact': sponsor_care_contact,
         'payment_transactions': payment_transactions,
         'monthly_payment_transactions': monthly_payment_transactions,
         'child_needs_contributions': child_needs_contributions,
@@ -359,7 +368,8 @@ def sponsor_child_detail(request, pk):
     child = active_sponsorship.child
     is_approved_sponsor = True
     conversations = active_sponsorship.conversations.select_related('staff__user')
-    message_form = SponsorMessageForm(assigned_staff=active_sponsorship.assigned_staff)
+    sponsor_care_contact = caretaker_contact_for_sponsorship(active_sponsorship)
+    message_form = SponsorMessageForm(assigned_staff=sponsor_care_contact['staff'])
 
     context = sponsor_dashboard_context(request)
     today = timezone.localdate()
@@ -368,6 +378,7 @@ def sponsor_child_detail(request, pk):
         'child': child,
         'is_approved_sponsor': is_approved_sponsor,
         'active_sponsorship': active_sponsorship,
+        'sponsor_care_contact': sponsor_care_contact,
         'has_verified_payment': True,
         'today': today,
         'conversations': conversations,

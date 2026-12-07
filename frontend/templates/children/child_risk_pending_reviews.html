@@ -1,0 +1,60 @@
+{% extends "core/base.html" %}
+
+{% block title %}Pending Child Risk Reviews - KafalatCare{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Administrator approval</div>
+    <h1 class="dashboard-title">Pending child risk recommendations</h1>
+    <p class="dashboard-subtitle">Review the saved AI evidence and staff recommendation before recording an administrator decision.</p>
+  </div>
+  <a href="{% url 'child_risk_scoring_list' %}" class="btn btn-outline-secondary">All children</a>
+</section>
+
+<div class="alert alert-warning" role="note">
+  The model is experimental and trained on synthetic records. Review the source inputs and notes; its scores are not probabilities of harm. Approval records a review level only and does not trigger a care, sponsorship, or access action. Urgent symptoms should follow the usual emergency procedure without waiting for this queue.
+</div>
+
+<div class="card shadow-sm border-0">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">{{ pending_count }} awaiting decision</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Submitted</th><th>Child</th><th>AI suggestion</th><th>Staff recommendation</th><th>Doctor review</th><th>Submitted by</th><th></th></tr></thead>
+      <tbody>
+        {% for review in page_obj %}
+        <tr>
+          <td>{{ review.created_at|date:"M d, Y H:i" }}</td>
+          <td><strong>{{ review.child.full_name }}</strong><div class="small text-muted">{{ review.child.child_id }}</div></td>
+          <td>{{ review.get_suggested_level_display }} <span class="text-muted">({{ review.score }}/100)</span></td>
+          <td>{{ review.get_staff_recommended_level_display }}</td>
+          <td>{% if review.clinical_reviewed_at %}<span class="badge text-bg-success">Reviewed</span>{% elif review.doctor_alert_sent_at %}<span class="badge text-bg-warning">Alert sent to {{ review.doctor_alert_recipient_count }} doctor(s)</span>{% elif review.suggested_level == 'high' %}<span class="badge text-bg-danger">No available doctor notified</span>{% else %}<span class="text-muted">Not indicated</span>{% endif %}</td>
+          <td>{% if review.reviewer %}{{ review.reviewer.get_full_name|default:review.reviewer.get_username }}{% else %}Account unavailable{% endif %}</td>
+          <td class="text-end"><a href="{% url 'child_risk_admin_review' review.pk %}" class="btn btn-sm btn-primary">Review decision</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">There are no pending child risk recommendations.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="mt-3" aria-label="Pending review pages">
+  <ul class="pagination">
+    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

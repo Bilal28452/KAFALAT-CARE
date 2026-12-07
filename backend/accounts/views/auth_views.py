@@ -219,6 +219,17 @@ def user_login(request):
             if role == AccountProfile.ROLE_SPONSOR:
                 return redirect('sponsor_dashboard')
             if role == AccountProfile.ROLE_ADMIN:
+                from staff_management.leave_alerts import sync_uncovered_leave_notifications
+
+                leave_alerts = sync_uncovered_leave_notifications(form.user)
+                uncovered_count = sum(
+                    item['uncovered_count'] for item in leave_alerts['gaps']
+                )
+                if uncovered_count:
+                    messages.warning(
+                        request,
+                        f'{uncovered_count} approved-leave responsibility task(s) still need coverage. Assign a cover before the leave period is handled.',
+                    )
                 return redirect('dashboard')
             if role == AccountProfile.ROLE_STAFF:
                 from staff_management.access import (

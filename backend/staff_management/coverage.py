@@ -11,6 +11,10 @@ ROLE_LABELS = {
     StaffCoverage.ROLE_DOCTOR: 'Doctor',
     StaffCoverage.ROLE_TEACHER: 'Teacher',
 }
+DEFAULT_CHILD_CAPACITIES = {
+    StaffCoverage.ROLE_CARETAKER: 5,
+    StaffCoverage.ROLE_DOCTOR: 5,
+}
 
 
 def role_matches_staff(staff_member, role):
@@ -85,6 +89,98 @@ def assigned_children_for_role(staff_member, role):
     if role == StaffCoverage.ROLE_TEACHER:
         return children.filter(education_record__class_teacher=staff_member)
     raise ValueError(f'Unsupported staff coverage role: {role}')
+
+
+def staff_child_capacity(staff_member, role):
+    if staff_member.max_child_assignments is not None:
+        return staff_member.max_child_assignments
+    return DEFAULT_CHILD_CAPACITIES.get(role)
+
+
+def staff_child_capacity_status(staff_member, role):
+    assigned_count = assigned_children_for_role(staff_member, role).distinct().count()
+    capacity = staff_child_capacity(staff_member, role)
+    return {
+        'assigned_count': assigned_count,
+        'capacity': capacity,
+        'remaining': max(0, capacity - assigned_count) if capacity is not None else None,
+        'configured': capacity is not None,
+        'unit': 'students' if role == StaffCoverage.ROLE_TEACHER else 'children',
+        'over_capacity': capacity is not None and assigned_count > capacity,
+    }
+
+
+def staff_assignment_option_labels(staff_members, role):
+    staff_members = list(staff_members)
+    staff_ids = [staff.pk for staff in staff_members]
+    child_ids_by_staff = {staff_id: set() for staff_id in staff_ids}
+
+    if role == StaffCoverage.ROLE_CARETAKER:
+        assignments = Child.objects.filter(
+            caretakers__pk__in=staff_ids,
+        ).values_list('caretakers__pk', 'pk').distinct()
+        for staff_id, child_id in assignments:
+            child_ids_by_staff[staff_id].add(child_id)
+    elif role == StaffCoverage.ROLE_DOCTOR:
+        doctor_assignments = Child.objects.filter(
+            doctors__pk__in=staff_ids,
+        ).values_list('doctors__pk', 'pk').distinct()
+        primary_assignments = Child.objects.filter(
+            primary_doctor_id__in=staff_ids,
+        ).values_list('primary_doctor_id', 'pk').distinct()
+        for staff_id, child_id in list(doctor_assignments) + list(primary_assignments):
+            child_ids_by_staff[staff_id].add(child_id)
+    elif role == StaffCoverage.ROLE_TEACHER:
+        assignments = Child.objects.filter(
+            education_record__class_teacher_id__in=staff_ids,
+        ).values_list('education_record__class_teacher_id', 'pk').distinct()
+        for staff_id, child_id in assignments:
+            child_ids_by_staff[staff_id].add(child_id)
+    else:
+        raise ValueError(f'Unsupported staff coverage role: {role}')
+
+    labels = {}
+    unit = 'students' if role == StaffCoverage.ROLE_TEACHER else 'children'
+    for staff in staff_members:
+        assigned_count = len(child_ids_by_staff[staff.pk])
+        capacity = staff_child_capacity(staff, role)
+        load = (
+            f'{assigned_count}/{capacity} {unit}'
+            if capacity is not None
+            else f'{assigned_count} assigned; capacity not set'
+        )
+        labels[staff.pk] = f'{staff} ({load})'
+    return labels
+
+
+def child_assignment_capacity_error(
+    staff_member,
+    role,
+    *,
+    child_id=None,
+    already_assigned=False,
+):
+    if already_assigned:
+        return None
+
+    capacity = staff_child_capacity(staff_member, role)
+    if capacity is None:
+        return (
+            f'{staff_member.staff_id} has no student capacity set. '
+            "Ask an administrator to set this teacher's class-size capacity."
+        )
+
+    children = assigned_children_for_role(staff_member, role)
+    if child_id is not None:
+        children = children.exclude(pk=child_id)
+    assigned_count = children.distinct().count()
+    if assigned_count >= capacity:
+        unit = 'students' if role == StaffCoverage.ROLE_TEACHER else 'children'
+        return (
+            f'{staff_member.staff_id} is at capacity ({assigned_count}/{capacity} {unit}). '
+            'Choose another staff member or ask an administrator to increase the limit.'
+        )
+    return None
 
 
 def assignments_for_staff(staff_member, start_date=None, end_date=None):
@@ -224,13 +320,27 @@ def education_records_for_teacher(staff_member, day=None):
 
 def sync_emergency_coverage(attendance, actor):
     if attendance.status != 'leave':
-        return StaffCoverage.objects.filter(
+        existing_coverages = list(StaffCoverage.objects.filter(
             staff_attendance=attendance,
-        ).exclude(status=StaffCoverage.STATUS_CANCELLED).update(
+        ).exclude(status=StaffCoverage.STATUS_CANCELLED).select_related(
+            'absent_staff',
+            'child',
+            'cover_staff',
+        ))
+        StaffCoverage.objects.filter(
+            pk__in=[coverage.pk for coverage in existing_coverages],
+        ).update(
             status=StaffCoverage.STATUS_CANCELLED,
             assigned_by=actor,
             updated_at=timezone.now(),
         )
+        from sponsorships.care_contacts import notify_sponsors_of_caretaker_coverage
+
+        for coverage in existing_coverages:
+            if coverage.role == StaffCoverage.ROLE_CARETAKER:
+                coverage.status = StaffCoverage.STATUS_CANCELLED
+                notify_sponsors_of_caretaker_coverage(coverage, 'returned')
+        return len(existing_coverages)
 
     if LeaveRequest.objects.filter(
         staff=attendance.staff,
@@ -270,6 +380,11 @@ def sync_emergency_coverage(attendance, actor):
                 'assigned_by',
                 'updated_at',
             ])
+            created = True
+        if created and coverage.role == StaffCoverage.ROLE_CARETAKER:
+            from sponsorships.care_contacts import notify_sponsors_of_caretaker_coverage
+
+            notify_sponsors_of_caretaker_coverage(coverage, 'leave_approved')
     return StaffCoverage.objects.filter(
         staff_attendance=attendance,
         status=StaffCoverage.STATUS_OPEN,

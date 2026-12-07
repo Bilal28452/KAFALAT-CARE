@@ -3,7 +3,11 @@
 {% block title %}Wellbeing Risk Review - {{ child.child_id }}{% endblock %}
 
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if viewer_role == 'admin' %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
@@ -20,23 +24,33 @@
   <div class="d-flex gap-2 flex-wrap">
     {% if viewer_role == 'admin' %}
     <a href="{{ risk_list_url }}" class="btn btn-outline-secondary">All children</a>
+    <a href="{{ pending_admin_url }}" class="btn btn-outline-primary">Pending admin reviews</a>
+    {% elif viewer_role == 'doctor' %}
+    <a href="{% url 'doctor_patients' %}" class="btn btn-outline-secondary">My Patients</a>
     {% else %}
-    <a href="{% url 'child_health_timeline' child.pk %}" class="btn btn-outline-secondary">Health timeline</a>
+    <a href="{% url 'caretaker_health_tracking' %}" class="btn btn-outline-secondary">Health Tracking</a>
     {% endif %}
   </div>
 </section>
 
 <div class="alert alert-warning" role="note">
-  <strong>Human-reviewed decision support only.</strong>
-  {{ assessment.assessment_note }}
-  It does not use a trained Random Forest because the project does not have enough staff-reviewed outcome labels. No care, sponsorship, or access decision is made automatically.
+  <strong>Experimental AI suggestion; administrator approval is required for a final level.</strong>
+  This Random Forest was trained on synthetic records, not staff-reviewed child outcomes.
+  Its class scores are not calibrated probabilities of harm. When staff submits a High suggestion, an available assigned or covering doctor receives a review alert; this is not an emergency alert. An administrator separately approves, changes, or rejects the review level. For urgent symptoms, follow the usual emergency procedure immediately without waiting for AI or admin approval.
+  {% if assessment.error %}<div class="mt-2"><strong>AI prediction unavailable:</strong> {{ assessment.error }}</div>{% endif %}
 </div>
+
+{% if viewer_role == 'admin' %}
+<div class="alert alert-info" role="status">
+  Administrators can inspect this assessment and decide submitted recommendations from the <a href="{{ pending_admin_url }}">pending review queue</a>.
+</div>
+{% endif %}
 
 <div class="row g-3 mb-4">
   <div class="col-md-4">
     <div class="card shadow-sm border-0 h-100">
       <div class="card-body">
-        <div class="text-muted small">Review-priority score</div>
+        <div class="text-muted small">AI model risk index (not a harm probability)</div>
         {% if assessment.can_score %}
         <div class="display-6 fw-bold">{{ assessment.score }}<span class="fs-5 text-muted"> / 100</span></div>
         <span class="badge {% if assessment.risk_level == 'high' %}bg-danger{% elif assessment.risk_level == 'moderate' %}bg-warning text-dark{% else %}bg-success{% endif %}">
@@ -52,12 +66,10 @@
   <div class="col-md-4">
     <div class="card shadow-sm border-0 h-100">
       <div class="card-body">
-        <div class="text-muted small">Evidence coverage</div>
-        <div class="h5 mt-2">{{ assessment.data_coverage }}</div>
-        {% if assessment.missing_domains %}
-        <div class="small text-muted">Missing recent records: {{ assessment.missing_domains|join:", " }}</div>
-        {% else %}
-        <div class="small text-muted">Health, education, and wellbeing domains have recent records.</div>
+        <div class="text-muted small">Model input coverage</div>
+        <div class="h5 mt-2">{{ assessment.input_coverage }}</div>
+        {% if assessment.missing_inputs %}
+        <div class="small text-muted">Median-imputed inputs: {{ assessment.missing_inputs|join:", " }}</div>
         {% endif %}
       </div>
     </div>
@@ -67,84 +79,95 @@
       <div class="card-body">
         <div class="text-muted small">Assessment method</div>
         <div class="fw-semibold mt-2">{{ assessment.method }}</div>
-        <div class="small text-muted">Provisional point rules are available below.</div>
+        {% if assessment.can_score %}
+        <div class="small text-muted">Model confidence: {{ assessment.confidence_percent }}% (not calibrated)</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if not assessment.can_score %}
+<div class="alert alert-secondary" role="status">
+  <strong>No AI score was produced.</strong>
+  The page does not fall back to the previous rule-based score. Resolve the AI service issue shown above before requesting another prediction.
+</div>
+{% endif %}
+
+{% if assessment.can_score %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-header bg-white"><h2 class="h6 mb-0">Random Forest class scores</h2></div>
+      <div class="card-body">
+        <p class="small text-muted">Uncalibrated model scores across the classes.</p>
+        {% for item in assessment.class_scores %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1">
+            <span>{{ item.label }}{% if item.predicted %} <strong>(suggested)</strong>{% endif %}</span>
+            <span>{{ item.percent|floatformat:1 }}%</span>
+          </div>
+          <div class="progress" role="img" aria-label="{{ item.label }} model score {{ item.percent|floatformat:1 }} percent">
+            <div class="progress-bar {% if item.predicted %}bg-primary{% else %}bg-secondary{% endif %}" style="width: {{ item.percent }}%"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-header bg-white"><h2 class="h6 mb-0">Model indicators</h2></div>
+      <div class="card-body">
+        <ul class="mb-0 ps-3">
+          {% for reason in assessment.reasons %}<li class="mb-2">{{ reason }}</li>{% empty %}<li>No indicators returned.</li>{% endfor %}
+        </ul>
+        <p class="small text-muted mt-3 mb-0">These indicators describe model inputs; they do not establish cause.</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-header bg-white"><h2 class="h6 mb-0">Input data notes</h2></div>
+      <div class="card-body">
+        <ul class="small mb-0 ps-3">
+          {% for note in assessment.source_notes %}<li class="mb-2">{{ note }}</li>{% empty %}<li>No out-of-range source values were omitted.</li>{% endfor %}
+          {% if 'chronic_condition' in assessment.missing_inputs %}<li class="mb-2">The records do not have a structured chronic-condition field; the model imputed this value.</li>{% endif %}
+        </ul>
       </div>
     </div>
   </div>
 </div>
 
 <details class="card shadow-sm border-0 mb-4">
-  <summary class="card-header bg-white fw-semibold">Show scoring rules and provisional thresholds</summary>
-  <div class="card-body">
-    <p class="text-muted">{{ assessment.scoring_guidance.normalization_note }} At least {{ assessment.scoring_guidance.minimum_domains }} domains are needed. These operational thresholds have not been validated against child outcomes and are not probabilities.</p>
-    <div class="row g-3">
-      {% for domain in assessment.scoring_guidance.domains %}
-      <div class="col-lg-4">
-        <h2 class="h6">{{ domain.label }} (maximum {{ domain.weight }} points)</h2>
-        <ul class="small ps-3 mb-0">
-          {% for rule in domain.rules %}<li class="mb-2">{{ rule }}</li>{% endfor %}
-        </ul>
-      </div>
-      {% endfor %}
-    </div>
-    <hr>
-    <h2 class="h6">Overall score bands</h2>
-    <ul class="small ps-3 mb-0">
-      {% for level in assessment.scoring_guidance.risk_levels %}
-      <li>{{ level.range }}: {{ level.label }}</li>
-      {% endfor %}
-    </ul>
+  <summary class="card-header bg-white fw-semibold">Show model inputs and their record sources</summary>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th scope="col">Feature</th><th scope="col">Value sent</th><th scope="col">Source / derivation</th></tr></thead>
+      <tbody>
+        {% for item in assessment.inputs %}
+        <tr>
+          <th scope="row">{{ item.label }}</th>
+          <td>{% if item.available %}{{ item.display_value }}{% else %}<span class="text-muted">Median-imputed</span>{% endif %}</td>
+          <td>{{ item.source }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </details>
-
-{% if not assessment.can_score %}
-<div class="alert alert-secondary" role="status">
-  <strong>More recent records are needed before a score can be shown.</strong>
-  {% for domain in assessment.domains %}
-    {% if domain.data_note %}<div>{{ domain.data_note }}</div>{% endif %}
-  {% endfor %}
-</div>
 {% endif %}
-
-<div class="row g-3 mb-4">
-  {% for domain in assessment.domains %}
-  <div class="col-lg-4">
-    <div class="card shadow-sm border-0 h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
-        <h2 class="h6 mb-0">{{ domain.label }}</h2>
-        {% if domain.available %}
-        <span class="badge bg-light text-dark border">{{ domain.record_count }} record(s)</span>
-        {% else %}
-        <span class="badge bg-secondary">No recent data</span>
-        {% endif %}
-      </div>
-      <div class="card-body">
-        {% if domain.available %}
-        <div class="small text-muted mb-2">Review points: {{ domain.points }} / {{ domain.weight }}</div>
-        <ul class="mb-0 ps-3">
-          {% for signal in domain.signals %}<li class="mb-2">{{ signal }}</li>{% endfor %}
-        </ul>
-        {% if domain.data_note %}
-        <p class="small text-warning-emphasis mb-0 mt-3">Data quality: {{ domain.data_note }}</p>
-        {% endif %}
-        {% else %}
-        <p class="small text-muted mb-0">{{ domain.data_note }}</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  {% endfor %}
-</div>
 
 {% if review_form %}
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-header bg-white">
-    <h2 class="h5 mb-0">Staff review or override</h2>
+    <h2 class="h5 mb-0">Staff recommendation for administrator approval</h2>
   </div>
   <div class="card-body">
-    <p class="text-muted">Confirm the suggested level or choose a different level after reviewing the evidence. A reason is required for an override; the original score remains unchanged.</p>
+    <p class="text-muted">Review the evidence, then submit a recommendation and notes. This creates a pending item; it does not set a final level. A reason is required when your recommendation differs from the AI suggestion.</p>
     <form method="post">
       {% csrf_token %}
+      <input type="hidden" name="assessment_token" value="{{ assessment_token }}">
       {% for field in review_form %}
       <div class="mb-3">
         <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -156,7 +179,7 @@
       </div>
       {% endfor %}
       {% for error in review_form.non_field_errors %}<div class="text-danger small mb-3">{{ error }}</div>{% endfor %}
-      <button class="btn btn-warning" type="submit">Save staff review</button>
+      <button class="btn btn-warning" type="submit">Submit for admin approval</button>
     </form>
   </div>
 </div>
@@ -164,7 +187,7 @@
 
 <div class="card shadow-sm border-0">
   <div class="card-header bg-white">
-    <h2 class="h5 mb-0">Recent staff reviews</h2>
+    <h2 class="h5 mb-0">Assessment and approval history</h2>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -172,10 +195,11 @@
         <tr>
           <th scope="col">Sr. No.</th>
           <th scope="col">Date</th>
-          <th scope="col">Suggested</th>
-          <th scope="col">Staff-reviewed</th>
-          <th scope="col">Reviewer</th>
-          <th scope="col">Reason / notes</th>
+          <th scope="col">Suggested level</th>
+          <th scope="col">Staff recommendation</th>
+          <th scope="col">Admin decision</th>
+          <th scope="col">Submitted by</th>
+          <th scope="col">Decision and notes</th>
         </tr>
       </thead>
       <tbody>
@@ -183,8 +207,25 @@
         <tr>
           <td>{% row_serial forloop.counter %}</td>
           <td>{{ review.created_at|date:"M d, Y H:i" }}</td>
-          <td>{{ review.get_suggested_level_display }} ({{ review.score }}/100)</td>
-          <td>{{ review.get_final_level_display }}</td>
+          <td>{{ review.get_suggested_level_display }} ({{ review.score }}/100)
+            <div class="small text-muted">{{ review.evidence_snapshot.algorithm|default:"Previous scoring method" }}</div>
+          </td>
+          <td>
+            {% if review.approval_status == 'legacy' %}Previous staff level: {{ review.get_staff_recommended_level_display }}{% else %}{{ review.get_staff_recommended_level_display }}{% endif %}
+            {% if review.override_reason %}<div class="small text-muted">Reason: {{ review.override_reason }}</div>{% endif %}
+          </td>
+          <td>
+            {% if review.approval_status == 'pending' %}
+              <span class="badge bg-warning text-dark">Pending admin approval</span>
+            {% elif review.approval_status == 'rejected' %}
+              <span class="badge bg-secondary">Rejected</span>
+            {% elif review.approval_status == 'legacy' %}
+              <span class="badge bg-light text-dark">Historical (before admin approval)</span>
+            {% else %}
+              <span class="badge bg-success">Approved: {{ review.get_final_level_display }}</span>
+            {% endif %}
+            {% if review.admin_reviewer %}<div class="small text-muted">by {{ review.admin_reviewer.get_full_name|default:review.admin_reviewer.get_username }}{% if review.admin_reviewed_at %}, {{ review.admin_reviewed_at|date:"M d, Y H:i" }}{% endif %}</div>{% endif %}
+          </td>
           <td>
             {% if review.reviewer %}
               {{ review.reviewer.get_full_name|default:review.reviewer.get_username }}
@@ -193,13 +234,15 @@
             {% endif %}
           </td>
           <td>
-            {% if review.override_reason %}<div><strong>Override:</strong> {{ review.override_reason }}</div>{% endif %}
+            {% if review.admin_reason %}<div><strong>Admin reason:</strong> {{ review.admin_reason }}</div>{% endif %}
+            {% if review.admin_notes %}<div><strong>Admin notes:</strong> {{ review.admin_notes }}</div>{% endif %}
+            {% if review.clinical_reviewed_at %}<div><strong>Doctor follow-up:</strong> {{ review.clinical_follow_up }}{% if viewer_role == 'doctor' or viewer_role == 'admin' %}{% if review.clinical_review_notes %}<div>Clinical notes: {{ review.clinical_review_notes }}</div>{% endif %}{% endif %}<div class="small text-muted">Recorded {% if review.clinical_reviewer %}by {{ review.clinical_reviewer.get_full_name|default:review.clinical_reviewer.get_username }} {% endif %}on {{ review.clinical_reviewed_at|date:"M d, Y H:i" }}</div></div>{% elif review.suggested_level == 'high' and review.doctor_alert_sent_at %}<div class="small text-muted">Priority-review alert sent to {{ review.doctor_alert_recipient_count }} available assigned or covering doctor(s).</div>{% elif review.suggested_level == 'high' and review.approval_status == 'legacy' %}<div class="small text-muted">This legacy assessment predates doctor priority alerts.</div>{% elif review.suggested_level == 'high' %}<div class="small text-danger">No available assigned or covering doctor account could open the priority-review alert.</div>{% endif %}
             {% if review.reviewer_notes %}<div>{{ review.reviewer_notes }}</div>{% endif %}
-            {% if not review.override_reason and not review.reviewer_notes %}<span class="text-muted">No additional notes</span>{% endif %}
+            {% if not review.admin_reason and not review.admin_notes and not review.override_reason and not review.reviewer_notes %}<span class="text-muted">No additional notes</span>{% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">No staff reviews have been saved.</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">No recommendations have been submitted.</td></tr>
         {% endfor %}
       </tbody>
     </table>

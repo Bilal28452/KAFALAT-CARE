@@ -18,6 +18,7 @@ from sponsorships import dashboard as sponsorships_dashboard
 from sponsorships.communication_context import communication_activity
 from staff_management import dashboard as staff_dashboard
 from staff_management.access import get_active_staff_member, is_caretaker, is_doctor, is_teacher
+from children.models import ChildRiskReview
 from ..models import AccountProfile, AuditLog
 from reports.catalog import REPORT_DEFINITIONS
 from donations.forecast_notifications import notify_admins_of_forecast
@@ -144,6 +145,14 @@ def dashboard_context(request, active_section=None, load_management_section=True
         ],
         'ai_tools': [
             {'label': 'Child Risk Scoring', 'icon': 'bi bi-shield-exclamation', 'url': reverse('child_risk_scoring_list')},
+            {
+                'label': 'Pending Child Risk Reviews',
+                'icon': 'bi bi-clipboard2-check',
+                'url': reverse('child_risk_pending_reviews'),
+                'badge': ChildRiskReview.objects.filter(
+                    approval_status=ChildRiskReview.APPROVAL_STATUS_PENDING,
+                ).count(),
+            },
             {'label': 'AI Sponsor Matching', 'icon': 'bi bi-heart-handshake', 'url': reverse('sponsor_matching_dashboard')},
             {'label': 'Health Pattern Analysis', 'icon': 'bi bi-activity', 'url': reverse('health_pattern_child_list')},
             {'label': 'Education Progress Monitoring', 'icon': 'bi bi-graph-up', 'url': reverse('education_progress_monitoring')},
@@ -171,6 +180,10 @@ def dashboard(request):
         messages.error(request, 'Only admin accounts can access the admin dashboard.')
         return redirect('index')
 
+    from staff_management.leave_alerts import sync_uncovered_leave_notifications
+
+    leave_alert_state = sync_uncovered_leave_notifications(request.user)
+
     if request.GET.get('section') == 'sponsorships':
         return redirect('sponsorship_list')
     
@@ -181,7 +194,9 @@ def dashboard(request):
         details=f"Viewed {request.GET.get('section', 'overview')} dashboard section",
     )
     
-    return render(request, 'accounts/admin_dashboard.html', dashboard_context(request))
+    context = dashboard_context(request)
+    context['uncovered_leave_alerts'] = leave_alert_state['gaps']
+    return render(request, 'accounts/admin_dashboard.html', context)
 
 
 @login_required(login_url='admin_login')

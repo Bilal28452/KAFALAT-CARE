@@ -31,6 +31,7 @@
             <a href="{{ tool.url }}" class="quick-action">
               <i class="{{ tool.icon }}"></i>
               <span>{{ tool.label }}</span>
+              {% if tool.badge %}<span class="badge text-bg-warning mt-1">{{ tool.badge }} pending</span>{% endif %}
             </a>
           </div>
           {% endfor %}

@@ -11,6 +11,7 @@ from children.models import Attendance, EducationRecord, EducationResult
 from ..coverage import (
     coverage_child_ids_for_staff,
     education_records_for_teacher,
+    staff_child_capacity_status,
 )
 from ..access import get_active_staff_member, is_teacher
 from ..forms import TeacherAttendanceForm, TeacherEducationResultForm
@@ -32,6 +33,10 @@ def teacher_shell_context(request, staff_member, active_section):
 
     return {
         'staff_member': staff_member,
+        'capacity_status': staff_child_capacity_status(
+            staff_member,
+            StaffCoverage.ROLE_TEACHER,
+        ),
         'employee_card_available': True,
         'temporary_coverage_child_ids': coverage_child_ids_for_staff(
             staff_member,

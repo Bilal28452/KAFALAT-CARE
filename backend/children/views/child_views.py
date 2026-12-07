@@ -7,7 +7,12 @@ from django.utils import timezone
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
-from children.health_analysis import can_access_child_health, notify_on_serious_health_result
+from children.health_analysis import (
+    can_access_child_health,
+    health_portal_context,
+    health_portal_home_url,
+    notify_on_serious_health_result,
+)
 from ..models import Child
 from ..forms import ChildForm
 
@@ -159,7 +164,7 @@ def child_health_timeline(request, pk):
     allowed, viewer_role = can_access_child_health(request.user, child)
     if not allowed:
         messages.error(request, 'This health timeline is only available to the administrator and assigned doctor or caretaker.')
-        return redirect('index')
+        return redirect(health_portal_home_url(request.user))
     health_records = child.health_records.order_by('last_checkup', 'pk')
     today = timezone.localdate()
 
@@ -190,4 +195,5 @@ def child_health_timeline(request, pk):
         'health_pattern_result': request.session.pop(f'health_pattern_result_{child.pk}', None),
         'health_pattern_warnings': request.session.pop(f'health_pattern_warnings_{child.pk}', []),
     }
+    context.update(health_portal_context(request, viewer_role))
     return render(request, 'children/child_health_timeline.html', context)

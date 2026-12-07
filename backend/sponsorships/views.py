@@ -18,7 +18,9 @@ from payments.services import has_verified_sponsorship_payment
 from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
 from staff_management.access import is_caretaker, is_doctor, is_teacher
-from staff_management.models import StaffMember
+from staff_management.coverage import children_for_staff
+from staff_management.models import StaffCoverage, StaffMember
+from .care_contacts import caretaker_contact_for_sponsorship
 from .communication_context import notifications_for
 from .forms import ChildNeedsContributionForm, SponsorMessageForm, SponsorshipForm
 from .matching import (
@@ -571,6 +573,9 @@ def sponsorship_approve(request, pk):
                 child.sponsor_status = 'sponsored'
                 child.has_been_sponsored = True
                 child.save(update_fields=['sponsor_status', 'has_been_sponsored'])
+        except StaffAssignmentError as exc:
+            messages.error(request, str(exc))
+            return redirect(error_url)
         except IntegrityError:
             messages.error(request, 'This sponsor account already has a pending or current sponsorship.')
             return redirect(error_url)
@@ -737,7 +742,9 @@ def _active_sponsorship_conversation_for_user(request, conversation_id):
         and profile.role == AccountProfile.ROLE_STAFF
         and conversation.staff.employment_status == 'active'
     ):
-        return conversation
+        contact = caretaker_contact_for_sponsorship(conversation.sponsorship)
+        if contact['staff'] and contact['staff'].pk == conversation.staff_id:
+            return conversation
     raise PermissionError
 
 
@@ -827,17 +834,22 @@ def sponsorship_message_inbox(request):
             payment_transactions__status=Payment.STATUS_PAID,
         ).select_related('child', 'assigned_staff__user').distinct().order_by('-start_date', '-created_at').first()
         if message_sponsorship:
-            message_form = SponsorMessageForm(assigned_staff=message_sponsorship.assigned_staff)
+            contact = caretaker_contact_for_sponsorship(message_sponsorship)
+            message_form = SponsorMessageForm(assigned_staff=contact['staff'])
     elif profile and profile.role == AccountProfile.ROLE_STAFF:
         staff_member = StaffMember.objects.filter(
             user=request.user,
             employment_status='active',
         ).first()
-        if staff_member is None:
-            return HttpResponseForbidden('An active staff profile is required.')
+        if staff_member is None or not is_caretaker(staff_member):
+            return HttpResponseForbidden('Only active caretakers can access sponsor care conversations.')
         conversations = SponsorshipConversation.objects.filter(
             staff=staff_member,
             sponsorship__status='active',
+            sponsorship__child__in=children_for_staff(
+                staff_member,
+                StaffCoverage.ROLE_CARETAKER,
+            ),
         )
     else:
         return HttpResponseForbidden('Only sponsors and active staff can access sponsorship messages.')
@@ -856,6 +868,8 @@ def sponsorship_message_inbox(request):
     context['conversations'] = conversations
     context['message_sponsorship'] = message_sponsorship
     context['message_form'] = message_form
+    if profile and profile.role == AccountProfile.ROLE_SPONSOR and message_sponsorship:
+        context['sponsor_care_contact'] = caretaker_contact_for_sponsorship(message_sponsorship)
     return render(request, 'sponsorships/message_inbox.html', context)
 
 
@@ -874,12 +888,22 @@ def sponsor_message_send(request, child_id):
     )
     if not has_verified_sponsorship_payment(sponsorship):
         return HttpResponseForbidden('A verified first sponsorship payment is required to contact staff.')
-    form = SponsorMessageForm(request.POST, assigned_staff=sponsorship.assigned_staff)
+    contact = caretaker_contact_for_sponsorship(sponsorship)
+    if not contact['staff']:
+        messages.error(
+            request,
+            'Your caretaker is unavailable and no temporary cover is currently assigned. Contact the care team administrator.',
+        )
+        return redirect('sponsor_child_detail', pk=child_id)
+    form = SponsorMessageForm(request.POST, assigned_staff=contact['staff'])
     if not form.is_valid():
-        messages.error(request, 'Select an active staff member and enter a message.')
+        messages.error(request, 'Enter a message for your current caretaker contact.')
         return redirect('sponsor_child_detail', pk=child_id)
 
     staff_member = form.cleaned_data['staff']
+    if staff_member.pk != contact['staff'].pk:
+        messages.error(request, 'The caretaker contact changed. Refresh the page and try again.')
+        return redirect('sponsor_child_detail', pk=child_id)
     with transaction.atomic():
         conversation, _ = SponsorshipConversation.objects.get_or_create(
             sponsorship=sponsorship,
@@ -893,11 +917,7 @@ def sponsor_message_send(request, child_id):
         conversation.updated_at = message.created_at
         conversation.save(update_fields=['updated_at'])
 
-    is_selected_caretaker = (
-        is_caretaker(staff_member)
-        and sponsorship.child_id is not None
-        and sponsorship.child.caretakers.filter(pk=staff_member.pk).exists()
-    )
+    is_selected_caretaker = is_caretaker(staff_member)
     notify_users(
         [staff_member.user],
         'New message about an assigned child' if is_selected_caretaker else 'New sponsorship message',
@@ -935,6 +955,21 @@ def sponsorship_message_thread(request, conversation_id):
         return HttpResponseForbidden('This conversation has no available recipient.')
 
     if request.method == 'POST':
+        is_current_caretaker_contact = False
+        if request.user.pk == conversation.sponsorship.sponsor_id:
+            contact = caretaker_contact_for_sponsorship(conversation.sponsorship)
+            is_current_caretaker_contact = (
+                contact['staff'] is not None
+                and contact['staff'].pk == conversation.staff_id
+            )
+        else:
+            is_current_caretaker_contact = True
+        if not is_current_caretaker_contact:
+            messages.error(
+                request,
+                'This temporary coverage period has ended. Message your current caretaker contact instead.',
+            )
+            return redirect('sponsor_message_thread', conversation_id=conversation.pk)
         body = request.POST.get('body', '').strip()
         if not body or len(body) > 4000:
             messages.error(request, 'Enter a message of 1 to 4000 characters.')
@@ -966,17 +1001,33 @@ def sponsorship_message_thread(request, conversation_id):
     conversation.messages.exclude(sender=request.user).filter(read_at__isnull=True).update(
         read_at=timezone.now(),
     )
+    contact = caretaker_contact_for_sponsorship(conversation.sponsorship)
+    can_reply = bool(
+        contact['staff']
+        and contact['staff'].pk == conversation.staff_id
+    )
     context = _communication_page_context(request, 'Sponsorship Conversation')
     context.update({
         'conversation': conversation,
         'conversation_messages': conversation.messages.select_related('sender'),
+        'can_reply': can_reply,
+        'contact_changed': not can_reply,
     })
     return render(request, 'sponsorships/message_thread.html', context)
+
+
+def _sync_admin_leave_alerts(user):
+    if not is_admin_user(user):
+        return set()
+    from staff_management.leave_alerts import sync_uncovered_leave_notifications
+
+    return sync_uncovered_leave_notifications(user)['notification_ids']
 
 
 @login_required(login_url='login')
 def notification_list(request):
     profile = getattr(request.user, 'account_profile', None)
+    _sync_admin_leave_alerts(request.user)
     notifications = notifications_for(request.user)
     page_obj = Paginator(notifications, 30).get_page(request.GET.get('page'))
     context = _communication_page_context(request, 'Notifications')
@@ -1006,7 +1057,9 @@ def notification_list(request):
 @require_GET
 def notification_open(request, pk):
     notification = get_object_or_404(notifications_for(request.user), pk=pk)
-    Notification.objects.filter(pk=notification.pk, read_at__isnull=True).update(read_at=timezone.now())
+    protected_alert_ids = _sync_admin_leave_alerts(request.user)
+    if notification.pk not in protected_alert_ids:
+        Notification.objects.filter(pk=notification.pk, read_at__isnull=True).update(read_at=timezone.now())
 
     profile = getattr(request.user, 'account_profile', None)
     if profile and profile.role == AccountProfile.ROLE_CHILD:
@@ -1028,10 +1081,17 @@ def notification_open(request, pk):
 @login_required(login_url='login')
 @require_POST
 def notification_mark_all_read(request):
-    notifications_for(request.user).filter(read_at__isnull=True).update(
+    protected_alert_ids = _sync_admin_leave_alerts(request.user)
+    unread_notifications = notifications_for(request.user).filter(read_at__isnull=True)
+    if protected_alert_ids:
+        unread_notifications = unread_notifications.exclude(pk__in=protected_alert_ids)
+    unread_notifications.update(
         read_at=timezone.now(),
     )
-    messages.success(request, 'All notifications marked as read.')
+    if protected_alert_ids:
+        messages.info(request, 'Other notifications were marked as read. Approved-leave coverage alerts remain unread until all responsibilities are covered.')
+    else:
+        messages.success(request, 'All notifications marked as read.')
     return redirect('notification_list')
 
 
@@ -1039,7 +1099,10 @@ def notification_mark_all_read(request):
 @require_POST
 def notification_mark_read(request, pk):
     notification = get_object_or_404(notifications_for(request.user), pk=pk)
-    if notification.read_at is None:
+    protected_alert_ids = _sync_admin_leave_alerts(request.user)
+    if notification.pk in protected_alert_ids:
+        messages.info(request, 'This alert stays unread until all responsibilities for the approved leave are covered.')
+    elif notification.read_at is None:
         notification.read_at = timezone.now()
         notification.save(update_fields=['read_at'])
     profile = getattr(request.user, 'account_profile', None)

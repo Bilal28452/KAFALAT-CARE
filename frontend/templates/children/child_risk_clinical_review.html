@@ -1,0 +1,82 @@
+{% extends "core/base.html" %}
+
+{% block title %}Doctor Review - {{ review.child.child_id }}{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_staff_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Assigned patient · Clinical review</div>
+    <h1 class="dashboard-title">{{ review.child.full_name }}</h1>
+    <p class="dashboard-subtitle">{{ review.child.child_id }} · Staff report submitted {{ review.created_at|date:"M d, Y H:i" }}</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{% url 'child_health_timeline' review.child.pk %}" class="btn btn-outline-primary">View health timeline</a>
+    <a href="{% url 'doctor_health_record_create' review.child.pk %}" class="btn btn-success">Add health record</a>
+  </div>
+</section>
+
+<div class="alert alert-warning" role="note">
+  <strong>AI-suggested priority review, not a diagnosis.</strong> This model was trained on synthetic records and has not been validated on real child outcomes. Review the saved inputs and source records yourself. For urgent symptoms, follow the usual emergency procedure immediately; do not wait for AI or admin approval.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">AI suggestion</div><div class="h4 mt-2 mb-1">{{ review.get_suggested_level_display }}</div><div>{{ review.score }}/100 model index, not a harm probability</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">Staff recommendation</div><div class="h4 mt-2 mb-1">{{ review.get_staff_recommended_level_display }}</div><div class="small text-muted">{% if review.reviewer %}Submitted by {{ review.reviewer.get_full_name|default:review.reviewer.get_username }}{% else %}Staff account unavailable{% endif %}</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">Admin risk-review status</div><div class="h5 mt-2">{{ review.get_approval_status_display }}</div><div class="small text-muted">Your clinical follow-up is recorded separately.</div></div></div></div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Evidence saved with the staff report</h2></div>
+  <div class="card-body">
+    <div class="small text-muted mb-3">{{ snapshot.algorithm|default:"Model details unavailable" }} · {{ snapshot.method|default:"Method unavailable" }} · Assessed {{ snapshot.assessed_on|default:"date unavailable" }}</div>
+    <p class="text-muted">{{ snapshot.input_coverage|default:"Input coverage details are unavailable for this historical assessment." }}</p>
+    {% if snapshot.inputs %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Feature</th><th>Value sent</th><th>Record source / derivation</th></tr></thead>
+        <tbody>{% for item in snapshot.inputs %}<tr><th>{{ item.label }}</th><td>{% if item.available %}{{ item.display_value }}{% else %}<span class="text-muted">Median-imputed</span>{% endif %}</td><td>{{ item.source }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="mb-0 text-muted">This historical assessment predates saved input details.</p>{% endif %}
+    {% if snapshot.source_notes %}<h3 class="h6 mt-3">Source notes</h3><ul>{% for note in snapshot.source_notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+    {% if snapshot.reasons %}<h3 class="h6 mt-3">Model indicators</h3><ul>{% for reason in snapshot.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if snapshot.class_scores %}<h3 class="h6 mt-3">Uncalibrated class scores</h3><ul class="mb-0">{% for level, score in snapshot.class_scores.items %}<li>{{ level }}: {{ score|floatformat:3 }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Staff notes</h2></div>
+  <div class="card-body">
+    {% if review.override_reason %}<p><strong>Reason for differing from AI:</strong> {{ review.override_reason }}</p>{% endif %}
+    <p class="mb-0">{{ review.reviewer_notes|default:"No additional staff notes."|linebreaksbr }}</p>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Your clinical follow-up decision</h2></div>
+  <div class="card-body">
+    <p class="text-muted">Record your own clinical judgement. This does not approve or change the separate admin review level, and it does not automatically start treatment.</p>
+    {% if review.clinical_reviewed_at %}<p class="small text-muted">Last recorded {% if review.clinical_reviewer %}by {{ review.clinical_reviewer.get_full_name|default:review.clinical_reviewer.get_username }} {% endif %}on {{ review.clinical_reviewed_at|date:"M d, Y H:i" }}.</p>{% endif %}
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="mb-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="btn btn-primary" type="submit">Save clinical follow-up decision</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

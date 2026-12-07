@@ -14,6 +14,8 @@ STAFF_PAGE_TITLES = {
     'staff_leaves': 'Leave Requests',
     'staff_leave_create': 'Apply for Leave',
     'staff_payroll': 'My Salary',
+    'doctor_patients': 'My Patients',
+    'caretaker_health_tracking': 'Health Tracking',
 }
 
 

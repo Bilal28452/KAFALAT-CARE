@@ -124,6 +124,29 @@ Errors: `400 validation_error`, `401 unauthorized`
 
 ---
 
+## POST /predict-risk   (Status: READY)
+Returns a Random Forest child-risk suggestion from the supplied numeric
+features. Requests require the `X-API-Key` header. The model artifact must be
+trained locally before predictions are available; otherwise the endpoint
+returns `503 model_unavailable`.
+
+Request fields: `age` (5–17), `attendance` (30–100), `avg_marks` (10–100),
+`marks_trend` (-15–15), `illness_count` (0+), `weight_change` (-30–30),
+`bmi` (10–40), `incidents` (0+), `behaviour_rating` (1–5), `sleep_issues`
+(0 or 1), `chronic_condition` (0 or 1), and `months_in_orphanage` (0–240).
+All feature keys are required. Values may be `null` when records are missing;
+the pipeline imputes these with training-set medians. Count and flag fields
+must otherwise be whole numbers.
+
+The response contains `risk_level`, `risk_score`, uncalibrated class scores,
+`confidence`, descriptive `reasons`, missing-feature coverage, and a
+staff-review disclaimer. This model is trained only on synthetic data and is
+not validated for real child-welfare decisions.
+
+Errors: `400 validation_error`, `401 unauthorized`, `503 model_unavailable`.
+
+---
+
 ## POST /donation-forecast   (Status: READY)
 Trains a daily Random Forest regressor in the AI service and predicts completed donation totals for the next 30 days. Django sends only date-level totals; donor names, account details, and transaction references are not sent.
 

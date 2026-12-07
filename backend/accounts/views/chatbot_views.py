@@ -116,7 +116,7 @@ def _local_child_risk_reply(request, message):
     from accounts.dashboard import record_audit_log
     from children.health_analysis import can_access_child_health
     from children.models import Child
-    from children.risk_scoring import score_child_wellbeing
+    from children.risk_ai_client import build_child_risk_assessment
 
     child = Child.objects.filter(child_id__iexact=match.group('child_id')).first()
     if child is None:
@@ -125,34 +125,30 @@ def _local_child_risk_reply(request, message):
     if not allowed:
         return 'No authorized child record matches that ID.'
 
-    assessment = score_child_wellbeing(child)
+    assessment = build_child_risk_assessment(child)
     record_audit_log(
         request,
         'CHATBOT_RISK_QUERY',
         'Child Risk Scoring',
         record_id=child.child_id,
-        details='Requested a local child risk assessment through the chatbot',
+        details='Requested an AI child risk assessment through the chatbot',
     )
     if not assessment['can_score']:
-        return (
-            f'No score is available for {child.child_id}. '
-            f'{assessment["data_coverage"]}. '
-            'Recent records in at least two domains are required.'
-        )
+        return f'AI prediction unavailable for {child.child_id}: {assessment["assessment_note"]}'
 
-    signal_groups = [
-        f'{domain["label"]}: {", ".join(domain["signals"])}'
-        for domain in assessment['domains']
-        if domain['available'] and domain['signals']
-    ]
-    evidence = ' '.join(signal_groups) or 'No predefined signals were found in available records.'
+    evidence = ', '.join(assessment['reasons']) or 'No descriptive indicators were returned.'
+    class_scores = ', '.join(
+        f'{item["label"]} {item["percent"]:.1f}%'
+        for item in assessment['class_scores']
+    )
     return (
-        f'Child {child.child_id}: {assessment["score"]}/100 review-priority points '
-        f'({assessment["risk_label"]}). {assessment["data_coverage"]}. '
-        f'Evidence: {evidence} '
-        'This is an unvalidated local rule-based review aid, not a diagnosis, '
-        'probability, or trained Random Forest. Staff must review the records; '
-        'no decision is automatic.'
+        f'Child {child.child_id}: experimental Random Forest suggestion: '
+        f'{assessment["risk_label"]}, model index {assessment["score"]}/100. '
+        f'Model class scores (not calibrated probabilities of harm): {class_scores}. '
+        f'{assessment["input_coverage"]} Indicators: {evidence}. '
+        'This model was trained on synthetic records and is not validated for '
+        'child-welfare decisions. Staff must review the source records; no '
+        'decision is automatic.'
     )
 
 

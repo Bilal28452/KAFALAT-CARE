@@ -6,7 +6,7 @@ from .models import CareIncident, DailyCareLog, StaffCoverage, StaffMember
 class StaffMemberAdmin(admin.ModelAdmin):
     list_display = (
         'staff_id', 'get_user_name', 'position', 'specialization',
-        'department', 'shift', 'employment_status',
+        'department', 'shift', 'max_child_assignments', 'employment_status',
     )
     list_filter = ('department', 'shift', 'employment_status', 'joining_date')
     search_fields = (

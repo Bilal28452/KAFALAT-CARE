@@ -13,16 +13,19 @@ from django.views.decorators.http import require_POST
 from accounts.dashboard import record_audit_log
 from accounts.models import AccountProfile
 from accounts.views.auth_views import is_admin_user
+from sponsorships.care_contacts import notify_sponsors_of_caretaker_coverage
 from sponsorships.notifications import notify_users
 
 from ..access import get_active_staff_member
 from ..forms import AdminLeaveRequestForm, LeaveRequestDecisionForm, LeaveRequestForm
 from ..coverage import (
+    ROLE_LABELS,
     assignments_for_staff,
     eligible_cover_staff,
     staff_is_eligible,
     sync_emergency_coverage,
 )
+from ..leave_alerts import sync_uncovered_leave_notifications
 from ..models import LeaveRequest, StaffCoverage, StaffMember
 from .staff_portal import staff_workspace_context
 
@@ -73,6 +76,15 @@ def _has_leave_overlap(staff, start_date, end_date, exclude_pk=None):
     if exclude_pk:
         overlaps = overlaps.exclude(pk=exclude_pk)
     return overlaps.exists()
+
+
+def _coverage_portal_url(role):
+    route_by_role = {
+        StaffCoverage.ROLE_CARETAKER: 'caretaker_dashboard',
+        StaffCoverage.ROLE_DOCTOR: 'doctor_dashboard',
+        StaffCoverage.ROLE_TEACHER: 'teacher_dashboard',
+    }
+    return reverse(route_by_role[role])
 
 
 @login_required(login_url='admin_login')
@@ -306,6 +318,7 @@ def staff_leave_approve(request, pk):
         )
         return redirect('staff_leave_review', pk=leave.pk)
 
+    sponsor_coverage_updates = []
     with transaction.atomic():
         leave = LeaveRequest.objects.select_for_update().get(pk=leave.pk)
         if leave.status != 'pending':
@@ -328,7 +341,7 @@ def staff_leave_approve(request, pk):
             return redirect('staff_leave_review', pk=leave.pk)
         for item in coverage_items:
             cover = selected_covers.get((item['role'], item['child'].pk))
-            StaffCoverage.objects.update_or_create(
+            coverage, _ = StaffCoverage.objects.update_or_create(
                 leave_request=leave,
                 child=item['child'],
                 role=item['role'],
@@ -345,6 +358,8 @@ def staff_leave_approve(request, pk):
                     'assigned_by': request.user,
                 },
             )
+            if item['role'] == StaffCoverage.ROLE_CARETAKER:
+                sponsor_coverage_updates.append(coverage)
         leave.status = 'approved'
         leave.approved_by = request.user
         leave.approved_at = timezone.now()
@@ -352,13 +367,24 @@ def staff_leave_approve(request, pk):
         leave.save(update_fields=['status', 'approved_by', 'approved_at', 'remarks'])
 
     _notify_leave_decision(leave)
-    for cover in set(selected_covers.values()):
+    sync_uncovered_leave_notifications()
+    for coverage in sponsor_coverage_updates:
+        notify_sponsors_of_caretaker_coverage(coverage, 'leave_approved')
+    child_by_assignment = {
+        (item['role'], item['child'].pk): item['child']
+        for item in coverage_items
+    }
+    for (role, child_id), cover in selected_covers.items():
         if cover.user_id:
             notify_users(
                 [cover.user],
                 'Temporary child coverage assigned',
-                f'You are covering assigned child responsibilities from {leave.start_date:%b %d, %Y} to {leave.end_date:%b %d, %Y}.',
-                reverse('staff_coverage'),
+                (
+                    f'You are covering {ROLE_LABELS[role].lower()} responsibilities for '
+                    f'{child_by_assignment[(role, child_id)].full_name} from '
+                    f'{leave.start_date:%b %d, %Y} to {leave.end_date:%b %d, %Y}.'
+                ),
+                _coverage_portal_url(role),
             )
     record_audit_log(
         request,
@@ -584,17 +610,29 @@ def staff_coverage(request):
             messages.error(request, 'That staff member is not eligible for these dates and duties.')
             return redirect('staff_coverage')
 
+        previous_cover_id = coverage.cover_staff_id
+        previous_status = coverage.status
         coverage.cover_staff = cover
         coverage.status = StaffCoverage.STATUS_ASSIGNED
         coverage.assigned_by = request.user
         coverage.save(update_fields=['cover_staff', 'status', 'assigned_by', 'updated_at'])
+        if (
+            coverage.role == StaffCoverage.ROLE_CARETAKER
+            and (
+                previous_status != StaffCoverage.STATUS_ASSIGNED
+                or previous_cover_id != cover.pk
+            )
+        ):
+            event = 'cover_updated' if previous_cover_id else 'cover_assigned'
+            notify_sponsors_of_caretaker_coverage(coverage, event)
         if cover.user_id:
             notify_users(
                 [cover.user],
                 'Temporary child coverage assigned',
                 f'You are covering {coverage.get_role_display().lower()} responsibilities for {coverage.child.full_name} from {coverage.start_date:%b %d, %Y} to {coverage.end_date:%b %d, %Y}.',
-                reverse('staff_coverage'),
+                _coverage_portal_url(coverage.role),
             )
+        leave_alert_state = sync_uncovered_leave_notifications()
         record_audit_log(
             request,
             'UPDATE',
@@ -602,10 +640,34 @@ def staff_coverage(request):
             record_id=str(coverage.pk),
             details=f'Assigned {cover.staff_id} to cover {coverage.child.full_name}.',
         )
-        messages.success(request, 'Temporary coverage assigned.')
-        return redirect('staff_coverage')
+        if coverage.leave_request_id:
+            remaining_gap = next(
+                (
+                    item for item in leave_alert_state['gaps']
+                    if item['leave'].pk == coverage.leave_request_id
+                ),
+                None,
+            )
+            if remaining_gap:
+                messages.success(
+                    request,
+                    f'Temporary coverage assigned. {remaining_gap["uncovered_count"]} responsibility task(s) remain for this leave, so its admin alert stays unread.',
+                )
+            else:
+                messages.success(
+                    request,
+                    'Temporary coverage assigned. Every responsibility for this leave is covered, so any related admin alert was marked as read.',
+                )
+        else:
+            messages.success(request, 'Temporary coverage assigned.')
+        coverage_url = reverse('staff_coverage')
+        if coverage.leave_request_id:
+            coverage_url = f'{coverage_url}?leave_request={coverage.leave_request_id}'
+        return redirect(coverage_url)
 
     today = timezone.localdate()
+    sync_uncovered_leave_notifications()
+    selected_leave_request_id = request.GET.get('leave_request', '').strip()
     coverages = StaffCoverage.objects.filter(
         Q(status=StaffCoverage.STATUS_OPEN)
         | Q(status=StaffCoverage.STATUS_ASSIGNED, end_date__gte=today)
@@ -616,6 +678,8 @@ def staff_coverage(request):
         'cover_staff__user',
         'child',
     )
+    if selected_leave_request_id.isdigit():
+        coverages = coverages.filter(leave_request_id=int(selected_leave_request_id))
     coverage_rows = []
     for coverage in coverages:
         coverage_rows.append({
@@ -636,6 +700,10 @@ def staff_coverage(request):
         'active_nav_item': {'label': 'Staff Coverage'},
         'active_section': 'staff',
         'coverage_rows': coverage_rows,
+        'selected_leave_request_id': (
+            int(selected_leave_request_id)
+            if selected_leave_request_id.isdigit() else None
+        ),
         'open_coverage_count': sum(
             row['coverage'].status == StaffCoverage.STATUS_OPEN
             for row in coverage_rows

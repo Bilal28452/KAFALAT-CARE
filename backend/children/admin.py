@@ -1,7 +1,13 @@
 from django import forms
 from django.contrib import admin
 
-from .forms import EducationRecordForm, add_unavailable_staff_assignment_errors
+from staff_management.models import StaffCoverage
+
+from .forms import (
+    EducationRecordForm,
+    add_staff_capacity_errors,
+    add_unavailable_staff_assignment_errors,
+)
 from .models import Child, EducationRecord, HealthRecord, Course, EducationResult, EDUCATION_LEVEL_CHOICES
 
 
@@ -34,6 +40,20 @@ class ChildAdminForm(forms.ModelForm):
             [primary_doctor] if primary_doctor else [],
             {self.instance.primary_doctor_id} if self.instance.pk and self.instance.primary_doctor_id else set(),
         )
+        existing_doctor_ids = (
+            set(self.instance.doctors.values_list('pk', flat=True))
+            if self.instance.pk else set()
+        )
+        if self.instance.pk and self.instance.primary_doctor_id:
+            existing_doctor_ids.add(self.instance.primary_doctor_id)
+        add_staff_capacity_errors(
+            self,
+            'primary_doctor',
+            [primary_doctor] if primary_doctor else [],
+            StaffCoverage.ROLE_DOCTOR,
+            existing_doctor_ids,
+            self.instance.pk,
+        )
         for field_name in ('doctors', 'caretakers'):
             existing_ids = (
                 set(getattr(self.instance, field_name).values_list('pk', flat=True))
@@ -44,6 +64,21 @@ class ChildAdminForm(forms.ModelForm):
                 field_name,
                 cleaned_data.get(field_name) or [],
                 existing_ids,
+            )
+            role = (
+                StaffCoverage.ROLE_DOCTOR
+                if field_name == 'doctors'
+                else StaffCoverage.ROLE_CARETAKER
+            )
+            if field_name == 'doctors':
+                existing_ids.update(existing_doctor_ids)
+            add_staff_capacity_errors(
+                self,
+                field_name,
+                cleaned_data.get(field_name) or [],
+                role,
+                existing_ids,
+                self.instance.pk,
             )
         return cleaned_data
 

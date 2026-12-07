@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -13,11 +13,17 @@ from accounts.views.sponsor_views import SponsorApplicationForm, add_calendar_mo
 from children.models import Attendance, Child, EducationRecord, HealthRecord
 from meals.models import MealRecord
 from payments.models import Payment
-from staff_management.models import StaffMember
+from staff_management.models import LeaveRequest, StaffCoverage, StaffMember
 
 from .communication_context import communication_activity, communication_badges
+from .care_contacts import caretaker_contact_for_sponsorship
 from .models import Notification, Sponsorship, SponsorshipConversation, SponsorshipMessage
 from .notifications import notify_users
+from .staff_assignment import (
+    StaffAssignmentError,
+    attach_sponsor_contact_to_child,
+    select_sponsor_contact,
+)
 
 
 @override_settings(
@@ -51,6 +57,22 @@ class SponsorWorkflowTests(TestCase):
         staff_member = StaffMember.objects.create(
             user=user,
             staff_id='ST-100',
+            position='Caretaker',
+            department='Child Care',
+        )
+        return user, staff_member
+
+    def create_caretaker(self, username, staff_id, first_name):
+        user = get_user_model().objects.create_user(
+            username=username,
+            email=f'{username}@example.com',
+            password='test-password',
+            first_name=first_name,
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        staff_member = StaffMember.objects.create(
+            user=user,
+            staff_id=staff_id,
             position='Caretaker',
             department='Child Care',
         )
@@ -102,6 +124,279 @@ class SponsorWorkflowTests(TestCase):
     def test_month_commitment_date_uses_calendar_month(self):
         self.assertEqual(add_calendar_month(date(2026, 1, 31)), date(2026, 2, 28))
         self.assertEqual(add_calendar_month(date(2026, 12, 31)), date(2027, 1, 31))
+
+    def test_sponsor_contact_selection_excludes_full_caretakers(self):
+        _, full_caretaker = self.create_staff()
+        full_caretaker.max_child_assignments = 1
+        full_caretaker.save(update_fields=['max_child_assignments'])
+        other_child = Child.objects.create(child_id='CAPACITY-FULL', full_name='Full')
+        other_child.caretakers.add(full_caretaker)
+
+        free_user = get_user_model().objects.create_user(
+            username='free-caretaker',
+            email='free-caretaker@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=free_user, role=AccountProfile.ROLE_STAFF)
+        free_caretaker = StaffMember.objects.create(
+            user=free_user,
+            staff_id='ST-FREE',
+            position='Caretaker',
+            department='Child Care',
+        )
+        sponsorship = self.create_active_sponsorship()
+
+        with patch('sponsorships.staff_assignment.requests.post') as post:
+            post.return_value.json.return_value = {'staff_id': free_caretaker.pk}
+            selected, _ = select_sponsor_contact(sponsorship, self.child)
+
+        candidate_ids = [
+            item['staff_id']
+            for item in post.call_args.kwargs['json']['candidates']
+        ]
+        self.assertEqual(selected, free_caretaker)
+        self.assertEqual(candidate_ids, [free_caretaker.pk])
+
+    def test_sponsor_contact_selection_reports_when_every_caretaker_is_full(self):
+        _, full_caretaker = self.create_staff()
+        full_caretaker.max_child_assignments = 1
+        full_caretaker.save(update_fields=['max_child_assignments'])
+        other_child = Child.objects.create(child_id='CAPACITY-ONLY', full_name='Full')
+        other_child.caretakers.add(full_caretaker)
+
+        with patch('sponsorships.staff_assignment.requests.post') as post:
+            with self.assertRaisesMessage(StaffAssignmentError, 'All active caretakers are at their child capacity'):
+                select_sponsor_contact(self.create_active_sponsorship(), self.child)
+
+        post.assert_not_called()
+
+    def test_sponsor_contact_attachment_rechecks_capacity(self):
+        _, full_caretaker = self.create_staff()
+        full_caretaker.max_child_assignments = 1
+        full_caretaker.save(update_fields=['max_child_assignments'])
+        other_child = Child.objects.create(child_id='CAPACITY-ATTACH', full_name='Full')
+        other_child.caretakers.add(full_caretaker)
+
+        with self.assertRaisesMessage(StaffAssignmentError, '1/1 children'):
+            attach_sponsor_contact_to_child(self.child, full_caretaker)
+
+    def test_sponsor_is_notified_and_messages_the_temporary_caretaker(self):
+        sponsorship = self.create_active_sponsorship()
+        self.create_verified_payment(sponsorship)
+        _, caretaker = self.create_staff()
+        caretaker_user, cover = self.create_caretaker(
+            'temporary-care',
+            'ST-TEMP',
+            'Temporary',
+        )
+        self.child.caretakers.add(caretaker)
+        sponsorship.assigned_staff = caretaker
+        sponsorship.save(update_fields=['assigned_staff'])
+
+        admin = get_user_model().objects.create_superuser(
+            username='care-team-admin',
+            email='care-team-admin@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=admin, role=AccountProfile.ROLE_ADMIN)
+        today = timezone.localdate()
+        leave = LeaveRequest.objects.create(
+            staff=caretaker,
+            leave_type='annual',
+            start_date=today,
+            end_date=today + timedelta(days=2),
+            reason='Approved leave',
+        )
+        self.client.force_login(admin)
+        approval_response = self.client.post(
+            reverse('staff_leave_approve', args=[leave.pk]),
+            {
+                'remarks': 'Cover arranged',
+                f'cover_caretaker_{self.child.pk}': cover.pk,
+            },
+        )
+
+        self.assertEqual(approval_response.status_code, 302)
+        coverage = StaffCoverage.objects.get(leave_request=leave)
+        sponsor_notice = Notification.objects.get(
+            recipient=self.sponsor,
+            title='Caretaker leave update',
+        )
+        self.assertIn(cover.full_name, sponsor_notice.body)
+        self.assertEqual(sponsor_notice.portal_role, AccountProfile.ROLE_SPONSOR)
+        coverage_notice = Notification.objects.get(
+            recipient=caretaker_user,
+            title='Temporary child coverage assigned',
+        )
+        self.assertEqual(coverage_notice.url, reverse('caretaker_dashboard'))
+        self.assertEqual(coverage_notice.portal_role, AccountProfile.ROLE_STAFF)
+
+        self.client.force_login(self.sponsor)
+        sponsor_notifications = self.client.get(reverse('notification_list'))
+        self.assertContains(sponsor_notifications, 'Caretaker leave update')
+        dashboard_response = self.client.get(reverse('sponsor_dashboard'))
+        self.assertContains(dashboard_response, cover.full_name)
+        self.assertContains(dashboard_response, 'Message Caretaker')
+        detail_response = self.client.get(
+            reverse('sponsor_child_detail', args=[self.child.pk]),
+        )
+        self.assertContains(detail_response, cover.full_name)
+        self.assertContains(detail_response, 'temporary caretaker')
+
+        send_response = self.client.post(
+            reverse('sponsor_message_send', args=[self.child.pk]),
+            {'staff': cover.pk, 'body': 'I have a care question.'},
+        )
+        self.assertEqual(send_response.status_code, 302)
+        conversation = SponsorshipConversation.objects.get(
+            sponsorship=sponsorship,
+            staff=cover,
+        )
+        self.assertTrue(conversation.messages.filter(sender=self.sponsor).exists())
+        cover_notice = Notification.objects.get(
+            recipient=caretaker_user,
+            title='New message about an assigned child',
+        )
+        self.assertEqual(cover_notice.url, reverse('caretaker_messages'))
+
+        self.client.force_login(caretaker_user)
+        cover_inbox = self.client.get(reverse('caretaker_messages'))
+        self.assertContains(cover_inbox, 'I have a care question.')
+        self.assertEqual(
+            self.client.get(
+                reverse('sponsorship_message_thread', args=[conversation.pk]),
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('caretaker_dashboard')).status_code,
+            200,
+        )
+
+        replacement_user, replacement_cover = self.create_caretaker(
+            'replacement-care',
+            'ST-REPLACE',
+            'Replacement',
+        )
+        self.client.force_login(admin)
+        reassignment_response = self.client.post(
+            reverse('staff_coverage'),
+            {
+                'coverage_id': coverage.pk,
+                'cover_staff': replacement_cover.pk,
+            },
+        )
+        self.assertEqual(reassignment_response.status_code, 302)
+        updated_sponsor_notice = Notification.objects.get(
+            recipient=self.sponsor,
+            title='Temporary caretaker updated',
+        )
+        self.assertIn(replacement_cover.full_name, updated_sponsor_notice.body)
+        replacement_notice = Notification.objects.get(
+            recipient=replacement_user,
+            title='Temporary child coverage assigned',
+        )
+        self.assertEqual(replacement_notice.url, reverse('caretaker_dashboard'))
+
+        leave.end_date = today - timedelta(days=1)
+        leave.save(update_fields=['end_date'])
+        coverage.end_date = today - timedelta(days=1)
+        coverage.save(update_fields=['end_date'])
+        self.assertEqual(
+            caretaker_contact_for_sponsorship(sponsorship, today)['staff'],
+            caretaker,
+        )
+
+        self.client.force_login(self.sponsor)
+        returned_response = self.client.get(reverse('sponsor_dashboard'))
+        self.assertContains(returned_response, caretaker.full_name)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.sponsor,
+            title='Your regular caretaker has returned',
+        ).exists())
+        historical_thread = self.client.get(
+            reverse('sponsor_message_thread', args=[conversation.pk]),
+        )
+        self.assertEqual(historical_thread.status_code, 200)
+        self.assertContains(historical_thread, 'coverage period has ended')
+        self.assertNotContains(historical_thread, 'Send Reply')
+
+        self.client.force_login(caretaker_user)
+        self.assertEqual(
+            self.client.get(
+                reverse('sponsorship_message_thread', args=[conversation.pk]),
+            ).status_code,
+            403,
+        )
+
+    def test_sponsor_is_notified_when_caretaker_leave_has_no_cover(self):
+        sponsorship = self.create_active_sponsorship()
+        self.create_verified_payment(sponsorship)
+        _, caretaker = self.create_staff()
+        self.child.caretakers.add(caretaker)
+        sponsorship.assigned_staff = caretaker
+        sponsorship.save(update_fields=['assigned_staff'])
+        admin = get_user_model().objects.create_superuser(
+            username='no-cover-admin',
+            email='no-cover-admin@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=admin, role=AccountProfile.ROLE_ADMIN)
+        today = timezone.localdate()
+        leave = LeaveRequest.objects.create(
+            staff=caretaker,
+            leave_type='annual',
+            start_date=today,
+            end_date=today + timedelta(days=1),
+            reason='Approved leave without a cover',
+        )
+
+        self.client.force_login(admin)
+        approval_response = self.client.post(
+            reverse('staff_leave_approve', args=[leave.pk]),
+            {
+                'remarks': 'No cover available',
+                'uncovered_acknowledged': 'on',
+                'override_reason': 'No eligible caretaker is available.',
+            },
+        )
+
+        self.assertEqual(approval_response.status_code, 302)
+        coverage = StaffCoverage.objects.get(leave_request=leave)
+        self.assertEqual(coverage.status, StaffCoverage.STATUS_OPEN)
+        sponsor_notice = Notification.objects.get(
+            recipient=self.sponsor,
+            title='Caretaker leave update',
+        )
+        self.assertIn('has not been assigned yet', sponsor_notice.body)
+
+        self.client.force_login(self.sponsor)
+        dashboard_response = self.client.get(reverse('sponsor_dashboard'))
+        self.assertContains(dashboard_response, 'is on leave')
+        self.assertContains(dashboard_response, today.strftime('%b %d, %Y'))
+        self.assertContains(dashboard_response, 'Contact Admin')
+        detail_response = self.client.get(
+            reverse('sponsor_child_detail', args=[self.child.pk]),
+        )
+        self.assertContains(detail_response, 'A temporary caretaker has not been assigned yet')
+
+        message_response = self.client.post(
+            reverse('sponsor_message_send', args=[self.child.pk]),
+            {'body': 'I need an update.'},
+        )
+        self.assertEqual(message_response.status_code, 302)
+        self.assertFalse(SponsorshipConversation.objects.filter(sponsorship=sponsorship).exists())
+
+        leave.end_date = today - timedelta(days=1)
+        leave.save(update_fields=['end_date'])
+        coverage.end_date = today - timedelta(days=1)
+        coverage.save(update_fields=['end_date'])
+        returned_response = self.client.get(reverse('sponsor_dashboard'))
+        self.assertContains(returned_response, caretaker.full_name)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.sponsor,
+            title='Your regular caretaker has returned',
+        ).exists())
 
     def test_application_page_renders_contact_and_terms_fields(self):
         self.client.force_login(self.sponsor)

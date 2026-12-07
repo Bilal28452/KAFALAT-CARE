@@ -26,6 +26,17 @@
   </div>
 </section>
 
+<div class="alert alert-info mb-4" role="status">
+  <strong>Child capacity:</strong>
+  {% if capacity_status.configured %}
+    {{ capacity_status.assigned_count }}/{{ capacity_status.capacity }} children assigned
+    ({{ capacity_status.remaining }} spaces remaining).
+    {% if capacity_status.over_capacity %}<strong>Current assignments exceed this limit. Contact an administrator.</strong>{% endif %}
+  {% else %}
+    No child capacity is configured. Contact an administrator.
+  {% endif %}
+</div>
+
 <div class="row g-3 mb-4">
   <div class="col-12 col-sm-6 col-xl-4">
     <a href="{% url 'caretaker_children' %}" class="card stat-card h-100 border-0 text-decoration-none text-reset"><div class="card-body p-0">

@@ -28,6 +28,31 @@
   <div class="col-12 col-md-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Monthly Installments Paid</div><div class="fs-3 fw-bold">{{ stats.monthly_installments_paid }}</div><div class="small text-muted">PKR {{ stats.monthly_installments_total|floatformat:2 }} paid</div></div></div></div>
   <div class="col-12 col-md-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Extra Child Support Paid</div><div class="fs-3 fw-bold">PKR {{ stats.extra_contributions_total|floatformat:2 }}</div><div class="small text-muted">{{ stats.extra_contributions_paid }} contribution{{ stats.extra_contributions_paid|pluralize }}</div></div></div></div>
 </div>
+{% if child_progress %}
+<section class="card border-0 shadow-sm mb-4">
+  <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3">
+    <div>
+      <h2 class="h5 mb-1">Your Child's Care Contact</h2>
+      {% if sponsor_care_contact.is_temporary %}
+        <p class="mb-1">{{ sponsor_care_contact.permanent_staff.full_name }} is on leave from {{ sponsor_care_contact.coverage.start_date|date:"M d, Y" }} to {{ sponsor_care_contact.coverage.end_date|date:"M d, Y" }}.</p>
+        <p class="text-muted mb-0">Your temporary caretaker is <strong>{{ sponsor_care_contact.staff.full_name }}</strong>.</p>
+      {% elif sponsor_care_contact.on_leave %}
+        <p class="mb-1">{{ sponsor_care_contact.permanent_staff.full_name }} is on leave{% if sponsor_care_contact.coverage %} from {{ sponsor_care_contact.coverage.start_date|date:"M d, Y" }} to {{ sponsor_care_contact.coverage.end_date|date:"M d, Y" }}{% endif %}.</p>
+        <p class="text-warning mb-0">A temporary caretaker has not been assigned yet. Contact the care team administrator for help.</p>
+      {% elif sponsor_care_contact.staff %}
+        <p class="text-muted mb-0">Your caretaker contact is <strong>{{ sponsor_care_contact.staff.full_name }}</strong>.</p>
+      {% else %}
+        <p class="text-warning mb-0">No active caretaker contact is available. Contact the care team administrator for help.</p>
+      {% endif %}
+    </div>
+    {% if sponsor_care_contact.staff %}
+    <a class="btn btn-success" href="{% url 'sponsor_child_detail' child_progress.child.pk %}#message-care-team"><i class="bi bi-chat-dots me-1"></i> Message Caretaker</a>
+    {% else %}
+    <a class="btn btn-outline-secondary" href="{% url 'support_ticket_list' %}">Contact Admin</a>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 <div class="row g-3">
   <div class="col-md-6 col-xl-4"><a href="{% url 'sponsor_dashboard' %}?section=my_sponsorships" class="card border-0 shadow-sm h-100 text-decoration-none"><div class="card-body d-flex align-items-center gap-3"><i class="bi bi-heart fs-3 text-success"></i><div><h2 class="h5 mb-1">My Sponsorship</h2><p class="text-muted mb-0">View your sponsored child and progress.</p></div></div></a></div>
   <div class="col-md-6 col-xl-4"><a href="{% url 'sponsor_dashboard' %}?section=monthly_payments" class="card border-0 shadow-sm h-100 text-decoration-none"><div class="card-body d-flex align-items-center gap-3"><i class="bi bi-credit-card fs-3 text-success"></i><div><h2 class="h5 mb-1">Monthly Payments</h2><p class="text-muted mb-0">Review monthly due dates and payment history.</p></div></div></a></div>

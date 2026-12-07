@@ -13,7 +13,9 @@
   <div class="dashboard-card-header"><h2 class="dashboard-card-title"><i class="bi bi-chat-square-text me-1"></i> Message the Care Team</h2><p class="dashboard-card-subtitle">Send a private message to your assigned care contact.</p></div>
   <div class="dashboard-card-body">
     {% if message_sponsorship and message_sponsorship.child %}
-    <p class="text-muted">About {{ message_sponsorship.child.full_name }}{% if message_sponsorship.assigned_staff %} · Your message will go to {{ message_sponsorship.assigned_staff.user.get_full_name|default:message_sponsorship.assigned_staff.user.username }}.{% endif %}</p>
+    <p class="text-muted">About {{ message_sponsorship.child.full_name }}{% if sponsor_care_contact.staff %} · Your message will go to {{ sponsor_care_contact.staff.full_name }}{% if sponsor_care_contact.is_temporary %} (temporary caretaker){% endif %}.{% endif %}</p>
+    {% if sponsor_care_contact.on_leave and not sponsor_care_contact.staff %}<div class="alert alert-warning">Your caretaker is on leave and no temporary cover is currently available. Contact the care team administrator for help.</div>{% endif %}
+    {% if sponsor_care_contact.staff %}
     <form method="post" action="{% url 'sponsor_message_send' message_sponsorship.child_id %}" class="row g-3">
       {% csrf_token %}
       {% for field in message_form %}
@@ -21,6 +23,9 @@
       {% endfor %}
       <div class="col-12"><button class="btn btn-success" type="submit"><i class="bi bi-send me-1"></i> Send Message</button></div>
     </form>
+    {% else %}
+    <a class="btn btn-outline-secondary" href="{% url 'support_ticket_list' %}">Contact Admin</a>
+    {% endif %}
     {% else %}
     <p class="mb-0 text-muted">Direct care team messaging is available once you have an active sponsorship, an assigned child, and a confirmed first payment. For general help, <a href="{% url 'support_ticket_list' %}">contact the admin team</a>.</p>
     {% endif %}

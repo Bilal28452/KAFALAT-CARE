@@ -4,7 +4,7 @@
 {% block topbar %}{% if communication_role == "sponsor" %}{% include "accounts/dashboard/_sponsor_topbar.html" %}{% elif communication_role == "donor" %}{% include "accounts/dashboard/_donor_topbar.html" %}{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block content %}
 <section class="dashboard-header d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
-  <div><div class="dashboard-kicker">KafalatCare</div><h1 class="dashboard-title">Notifications</h1><p class="dashboard-subtitle">{% if communication_role == "child" %}Updates about your school and care.{% else %}Sponsorship decisions, new messages, and new child progress records.{% endif %}</p></div>
+  <div><div class="dashboard-kicker">KafalatCare</div><h1 class="dashboard-title">Notifications</h1><p class="dashboard-subtitle">{% if communication_role == "child" %}Updates about your school and care.{% elif communication_role == "admin" %}Approvals, staff coverage, and organization updates.{% else %}Sponsorship decisions, new messages, and new child progress records.{% endif %}</p></div>
   {% if communication_role == "child" %}<a class="btn btn-outline-success" href="{% url 'child_portal_dashboard' %}"><i class="bi bi-speedometer2 me-1"></i> Child Portal</a>{% elif communication_role == "sponsor" %}<a class="btn btn-outline-success" href="{% url 'sponsor_message_inbox' %}"><i class="bi bi-chat-dots me-1"></i> Messages</a>{% elif communication_role == "staff" %}<a class="btn btn-outline-success" href="{% url 'sponsorship_message_inbox' %}"><i class="bi bi-chat-dots me-1"></i> Messages</a>{% elif communication_role == "donor" %}<a class="btn btn-outline-success" href="{% url 'donor_dashboard' %}"><i class="bi bi-speedometer2 me-1"></i> Donor Dashboard</a>{% else %}<a class="btn btn-outline-success" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2 me-1"></i> Dashboard</a>{% endif %}
 </section>
 <section class="dashboard-card border-0">
@@ -26,7 +26,7 @@
       <div class="d-flex align-items-start gap-2">
         {% if not notification.read_at %}{% endif %}
         <a class="d-block flex-grow-1 text-decoration-none text-reset" href="{% url 'notification_open' notification.pk %}">
-          <h3 class="h6 mb-1"><span class="badge bg-light text-dark border me-1"># {% row_serial forloop.counter page_obj %}</span>{{ notification.title }}</h3>
+          <h3 class="h6 mb-1"><span class="badge bg-light text-dark border me-1"># {% row_serial forloop.counter page_obj %}</span>{{ notification.title }}{% if notification.title == "Approved leave needs coverage" %} <span class="badge text-bg-warning">Action required · clears when fully covered</span>{% endif %}</h3>
           <p class="mb-1">{{ notification.body }}</p>
           <small class="text-muted">{{ notification.created_at }}</small>
           <span class="d-block mt-2 text-success">{% if communication_role == "child" and notification.child_portal_url %}Open in your portal{% elif notification.url %}View related page{% else %}Open notification{% endif %} <i class="bi bi-arrow-up-right"></i></span>

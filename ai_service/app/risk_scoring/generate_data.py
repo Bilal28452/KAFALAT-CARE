@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from features import FEATURES, TARGET
+from .features import FEATURES, TARGET
 
 ROOT = Path(__file__).resolve().parent
 

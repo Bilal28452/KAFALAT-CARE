@@ -1,0 +1,110 @@
+{% extends "core/base.html" %}
+
+{% block title %}Administrator Risk Review - {{ review.child.child_id }}{% endblock %}
+
+{% block sidebar %}
+  {% include "accounts/dashboard/_sidebar.html" %}
+{% endblock %}
+
+{% block topbar %}
+  {% include "accounts/dashboard/_topbar.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <div class="dashboard-kicker">Administrator approval</div>
+    <h1 class="dashboard-title">{{ review.child.full_name }}</h1>
+    <p class="dashboard-subtitle">{{ review.child.child_id }} · Submitted {{ review.created_at|date:"M d, Y H:i" }}</p>
+  </div>
+  <a href="{% url 'child_risk_pending_reviews' %}" class="btn btn-outline-secondary">Back to pending queue</a>
+</section>
+
+<div class="alert alert-warning" role="note">
+  <strong>Experimental model output.</strong> This Random Forest used synthetic training records and is not validated on real child outcomes. Scores are not calibrated probabilities of harm. Review the source information and staff notes; no decision is automatic. Urgent symptoms should follow the usual emergency procedure without waiting for this admin approval.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">AI suggestion</div><div class="h4 mt-2 mb-1">{{ review.get_suggested_level_display }}</div><div>{{ review.score }}/100 model risk index</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">Staff recommendation</div><div class="h4 mt-2 mb-1">{{ review.get_staff_recommended_level_display }}</div><div class="small text-muted">{% if review.reviewer %}Submitted by {{ review.reviewer.get_full_name|default:review.reviewer.get_username }}{% else %}Staff account unavailable{% endif %}</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm border-0 h-100"><div class="card-body"><div class="text-muted small">Assessment snapshot</div><div class="h6 mt-2 mb-1">{{ snapshot.algorithm|default:"Previous scoring method" }}</div><div class="small">{{ snapshot.method|default:"Method details unavailable" }}</div><div class="small text-muted">Assessed {{ snapshot.assessed_on|default:"date unavailable" }}</div></div></div></div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">AI evidence saved at submission</h2></div>
+  <div class="card-body">
+    <p class="text-muted">{{ snapshot.input_coverage|default:"Input coverage details are unavailable for this historical record." }}</p>
+    {% if snapshot.inputs %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Feature</th><th>Value sent</th><th>Record source / derivation</th></tr></thead>
+        <tbody>{% for item in snapshot.inputs %}<tr><th>{{ item.label }}</th><td>{% if item.available %}{{ item.display_value }}{% else %}<span class="text-muted">Median-imputed</span>{% endif %}</td><td>{{ item.source }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="mb-0 text-muted">This historical assessment predates saved input details.</p>
+    {% endif %}
+    {% if snapshot.source_notes %}<h3 class="h6 mt-3">Source notes</h3><ul>{% for note in snapshot.source_notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+    {% if snapshot.reasons %}<h3 class="h6 mt-3">Model indicators</h3><ul>{% for reason in snapshot.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if snapshot.class_scores %}<h3 class="h6 mt-3">Uncalibrated class scores</h3><ul class="mb-0">{% for level, score in snapshot.class_scores.items %}<li>{{ level }}: {{ score|floatformat:3 }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Staff notes</h2></div>
+  <div class="card-body">
+    {% if review.override_reason %}<p><strong>Reason for differing from AI:</strong> {{ review.override_reason }}</p>{% endif %}
+    <p class="mb-0">{{ review.reviewer_notes|default:"No additional staff notes."|linebreaksbr }}</p>
+  </div>
+</div>
+
+{% if review.clinical_reviewed_at %}
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Separate doctor clinical review</h2></div>
+  <div class="card-body">
+    <p><strong>Reviewed by:</strong> {% if review.clinical_reviewer %}{{ review.clinical_reviewer.get_full_name|default:review.clinical_reviewer.get_username }}{% else %}Doctor account unavailable{% endif %} · {{ review.clinical_reviewed_at|date:"M d, Y H:i" }}</p>
+    <p><strong>Clinical follow-up decision:</strong> {{ review.clinical_follow_up|linebreaksbr }}</p>
+    {% if review.clinical_review_notes %}<p class="mb-0"><strong>Clinical notes:</strong> {{ review.clinical_review_notes|linebreaksbr }}</p>{% endif %}
+  </div>
+</div>
+{% elif review.suggested_level == 'high' %}
+<div class="alert {% if review.doctor_alert_sent_at %}alert-info{% else %}alert-danger{% endif %}" role="status">
+  {% if review.doctor_alert_sent_at %}An in-app clinical-review alert was sent to {{ review.doctor_alert_recipient_count }} available assigned or covering doctor(s) on {{ review.doctor_alert_sent_at|date:"M d, Y H:i" }}. This admin approval is separate and does not replace clinical review.
+  {% elif review.approval_status == 'legacy' %}This legacy assessment predates doctor priority alerts, so no clinical-review notification was expected.
+  {% else %}No available assigned or covering doctor account could receive the clinical-review alert. Arrange doctor coverage; the admin risk-review decision remains separate from clinical follow-up.{% endif %}
+</div>
+{% endif %}
+
+<div class="card shadow-sm border-0">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Administrator decision</h2></div>
+  <div class="card-body">
+    <p class="text-muted">Approve the staff recommendation, approve a different final level, or reject the recommendation. Give a reason when changing or rejecting it.</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="mb-3" data-risk-field="{{ field.name }}">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.name == 'final_level' %}<div class="form-text">Choose this only when approving. It is required for an approval.</div>{% endif %}
+        {% if field.name == 'admin_reason' %}<div class="form-text">Required when changing the staff recommendation or rejecting it.</div>{% endif %}
+        {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      {% for error in form.non_field_errors %}<div class="text-danger small mb-3">{{ error }}</div>{% endfor %}
+      <button class="btn btn-primary" type="submit">Record administrator decision</button>
+    </form>
+  </div>
+</div>
+<script>
+  (() => {
+    const decision = document.getElementById('id_decision');
+    const finalLevelField = document.querySelector('[data-risk-field="final_level"]');
+    if (!decision || !finalLevelField) return;
+    const updateFinalLevelVisibility = () => {
+      finalLevelField.hidden = decision.value === 'reject';
+    };
+    decision.addEventListener('change', updateFinalLevelVisibility);
+    updateFinalLevelVisibility();
+  })();
+</script>
+{% endblock %}

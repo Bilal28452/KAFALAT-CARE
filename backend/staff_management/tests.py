@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import AccountProfile, AuditLog
+from children.forms import ChildForm, EducationRecordForm
 from children.models import Attendance, Child, Course, EducationRecord, EducationResult, HealthRecord
 from meals.models import ChildAllergy, MealRecord, MealSchedule
 from sponsorships.models import (
@@ -20,7 +21,13 @@ from sponsorships.models import (
     SponsorshipConversation,
     SponsorshipMessage,
 )
-from .coverage import children_for_staff, education_records_for_teacher
+from .coverage import (
+    child_assignment_capacity_error,
+    children_for_staff,
+    education_records_for_teacher,
+    staff_child_capacity,
+    staff_child_capacity_status,
+)
 from .attendance_qr import create_staff_qr_token, load_staff_qr_token
 from .models import (
     CareIncident,
@@ -1914,3 +1921,127 @@ class SalaryRecordFormTests(TestCase):
         self.assertEqual(form.cleaned_data['month'], 12)
         salary = form.save()
         self.assertEqual(salary.net_salary, Decimal('50400.00'))
+
+
+class StaffAssignmentCapacityTests(TestCase):
+    def create_staff(self, staff_id, position, capacity=None):
+        user = User.objects.create_user(
+            username=staff_id.lower(),
+            email=f'{staff_id.lower()}@example.com',
+            password='test-password',
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_STAFF)
+        return StaffMember.objects.create(
+            user=user,
+            staff_id=staff_id,
+            position=position,
+            department='Test',
+            max_child_assignments=capacity,
+        )
+
+    def create_child(self, child_id):
+        return Child.objects.create(child_id=child_id, full_name=child_id)
+
+    def test_role_defaults_and_per_staff_capacity_overrides(self):
+        doctor = self.create_staff('CAP-DOC', 'Doctor')
+        caretaker = self.create_staff('CAP-CARE', 'Caretaker', capacity=8)
+        teacher = self.create_staff('CAP-TEACH', 'Teacher')
+
+        self.assertEqual(staff_child_capacity(doctor, StaffCoverage.ROLE_DOCTOR), 5)
+        self.assertEqual(staff_child_capacity(caretaker, StaffCoverage.ROLE_CARETAKER), 8)
+        self.assertIsNone(staff_child_capacity(teacher, StaffCoverage.ROLE_TEACHER))
+        self.assertIn(
+            'no student capacity set',
+            child_assignment_capacity_error(teacher, StaffCoverage.ROLE_TEACHER),
+        )
+
+    def test_doctor_primary_and_additional_assignment_counts_once(self):
+        doctor = self.create_staff('DISTINCT-DOC', 'Doctor', capacity=4)
+        for index in range(5):
+            child = self.create_child(f'DISTINCT-{index}')
+            child.primary_doctor = doctor
+            child.save(update_fields=['primary_doctor'])
+            child.doctors.add(doctor)
+
+        status = staff_child_capacity_status(doctor, StaffCoverage.ROLE_DOCTOR)
+
+        self.assertEqual(status['assigned_count'], 5)
+        self.assertEqual(status['remaining'], 0)
+        self.assertTrue(status['over_capacity'])
+
+    def test_child_form_rejects_new_assignments_to_full_doctor_and_caretaker(self):
+        doctor = self.create_staff('FULL-DOC', 'Doctor', capacity=1)
+        caretaker = self.create_staff('FULL-CARE', 'Caretaker', capacity=1)
+        assigned_child = self.create_child('ALREADY-ASSIGNED')
+        assigned_child.primary_doctor = doctor
+        assigned_child.save(update_fields=['primary_doctor'])
+        assigned_child.doctors.add(doctor)
+        assigned_child.caretakers.add(caretaker)
+
+        form = ChildForm(data={
+            'child_id': 'NEW-ASSIGNMENT',
+            'full_name': 'New Assignment',
+            'gender': '',
+            'health_status': 'healthy',
+            'priority_level': 'standard',
+            'support_needs': [],
+            'needs_summary': '',
+            'monthly_support_need': '',
+            'education_level': '',
+            'sponsor_status': 'available',
+            'emergency_contact': '',
+            'admission_date': '2026-05-01',
+            'primary_doctor': doctor.pk,
+            'doctors': [doctor.pk],
+            'caretakers': [caretaker.pk],
+        })
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('primary_doctor', form.errors)
+        self.assertIn('doctors', form.errors)
+        self.assertIn('caretakers', form.errors)
+        self.assertIn('1/1 children', str(form.errors))
+        doctor_labels = [label for _, label in form.fields['primary_doctor'].choices]
+        caretaker_labels = [label for _, label in form.fields['caretakers'].choices]
+        self.assertIn(f'{doctor} (1/1 children)', doctor_labels)
+        self.assertIn(f'{caretaker} (1/1 children)', caretaker_labels)
+
+    def test_teacher_assignment_requires_capacity_and_blocks_full_class(self):
+        teacher = self.create_staff('FULL-TEACH', 'Teacher', capacity=1)
+        assigned_child = self.create_child('TEACHER-ASSIGNED')
+        EducationRecord.objects.create(child=assigned_child, class_teacher=teacher)
+        new_child = self.create_child('TEACHER-NEW')
+
+        form = EducationRecordForm(data={
+            'child': new_child.pk,
+            'grade_level': '',
+            'roll_number': '',
+            'class_teacher': teacher.pk,
+            'admission_date_to_school': '',
+            'academic_year': '2025-2026',
+        })
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('class_teacher', form.errors)
+        self.assertIn('1/1 students', str(form.errors))
+        teacher_labels = [label for _, label in form.fields['class_teacher'].choices]
+        self.assertIn(f'{teacher} (1/1 students)', teacher_labels)
+
+    def test_teacher_without_configured_capacity_cannot_be_assigned(self):
+        teacher = self.create_staff('UNCONFIGURED-TEACH', 'Teacher')
+        child = self.create_child('TEACHER-UNCONFIGURED')
+
+        form = EducationRecordForm(data={
+            'child': child.pk,
+            'grade_level': '',
+            'roll_number': '',
+            'class_teacher': teacher.pk,
+            'admission_date_to_school': '',
+            'academic_year': '2025-2026',
+        })
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('class_teacher', form.errors)
+        self.assertIn('no student capacity set', str(form.errors))
+        teacher_labels = [label for _, label in form.fields['class_teacher'].choices]
+        self.assertIn(f'{teacher} (0 assigned; capacity not set)', teacher_labels)

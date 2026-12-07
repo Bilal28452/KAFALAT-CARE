@@ -12,7 +12,7 @@ from accounts.models import AccountProfile
 from accounts.views import is_admin_user
 from sponsorships.models import Notification
 from sponsorships.notifications import notify_users
-from staff_management.access import get_active_staff_member, is_caretaker, is_doctor
+from staff_management.access import get_active_staff_member, is_caretaker, is_doctor, is_teacher
 from staff_management.coverage import children_for_staff
 from staff_management.models import StaffCoverage, StaffMember
 
@@ -38,6 +38,48 @@ def can_access_child_health(user, child):
         allowed = children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER).filter(pk=child.pk).exists()
         return allowed, 'caretaker'
     return False, None
+
+
+def health_children_for_user(user):
+    """Return children this admin or active doctor/caretaker may review."""
+    if is_admin_user(user):
+        return Child.objects.all(), 'admin'
+
+    staff_member = get_active_staff_member(user)
+    if is_doctor(staff_member):
+        return children_for_staff(staff_member, StaffCoverage.ROLE_DOCTOR), 'doctor'
+    if is_caretaker(staff_member):
+        return children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER), 'caretaker'
+    return Child.objects.none(), None
+
+
+def health_portal_context(request, viewer_role):
+    """Use the signed-in staff member's own portal shell on health pages."""
+    if viewer_role not in {'doctor', 'caretaker'}:
+        return {}
+
+    staff_member = get_active_staff_member(request.user)
+    active_section = (
+        'doctor_patients' if viewer_role == 'doctor'
+        else 'caretaker_health_tracking'
+    )
+    from staff_management.views.staff_portal import staff_workspace_context
+
+    return staff_workspace_context(request, staff_member, active_section)
+
+
+def health_portal_home_url(user):
+    """Send denied health requests back to the user's own workspace."""
+    if is_admin_user(user):
+        return 'dashboard'
+    staff_member = get_active_staff_member(user)
+    if is_doctor(staff_member):
+        return 'doctor_dashboard'
+    if is_caretaker(staff_member):
+        return 'caretaker_dashboard'
+    if is_teacher(staff_member):
+        return 'teacher_dashboard'
+    return 'index'
 
 
 def analyze_child_health(child):

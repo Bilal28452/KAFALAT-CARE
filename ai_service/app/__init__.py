@@ -17,6 +17,7 @@ def create_app(test_config=None):
     from ai_service.chatbot.routes import bp as chatbot_bp
     from ai_service.chatbot.document_summarization.routes import bp as document_summarization_bp
     from .progress_ai import bp as progress_ai_bp
+    from .risk_scoring import bp as risk_scoring_bp
 
     app.register_blueprint(system_bp)
     app.register_blueprint(health_pattern_bp)
@@ -26,6 +27,7 @@ def create_app(test_config=None):
     app.register_blueprint(chatbot_bp)
     app.register_blueprint(document_summarization_bp)
     app.register_blueprint(progress_ai_bp)
+    app.register_blueprint(risk_scoring_bp)
 
     @app.errorhandler(404)
     def not_found(_e):

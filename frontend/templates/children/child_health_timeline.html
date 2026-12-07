@@ -3,7 +3,11 @@
 {% block title %}Health Timeline - {{ child.full_name }}{% endblock %}
 
 {% block sidebar %}
-  {% include "accounts/dashboard/_sidebar.html" %}
+  {% if viewer_role == 'admin' %}
+    {% include "accounts/dashboard/_sidebar.html" %}
+  {% else %}
+    {% include "accounts/dashboard/_staff_sidebar.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block topbar %}
@@ -274,7 +278,7 @@
               <div class="fw-semibold">{{ record.get_record_type_display }}</div>
               <small class="text-muted">Due {{ record.follow_up_due|date:'M d, Y' }}</small>
             </div>
-            <a href="{% url 'health_record_detail' record.pk %}" class="btn btn-sm btn-outline-secondary">View</a>
+            {% if viewer_role == 'admin' %}<a href="{% url 'health_record_detail' record.pk %}" class="btn btn-sm btn-outline-secondary">View</a>{% endif %}
           </li>
           {% endfor %}
         </ul>

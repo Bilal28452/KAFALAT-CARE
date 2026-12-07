@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from accounts.cnic import normalize_cnic
 from accounts.models import AccountProfile
+from staff_management.access import is_caretaker
 from staff_management.models import StaffMember
 
 from .models import ChildNeedsContribution, Sponsorship
@@ -210,16 +211,29 @@ class SponsorMessageForm(forms.Form):
 
     def __init__(self, *args, assigned_staff=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['staff'].queryset = StaffMember.objects.filter(
-            employment_status='active',
-            user__isnull=False,
-            user__account_profile__role=AccountProfile.ROLE_STAFF,
-        ).select_related('user').order_by('staff_id')
-        if assigned_staff and assigned_staff.employment_status == 'active' and assigned_staff.user_id:
-            self.fields['staff'].queryset = self.fields['staff'].queryset.filter(pk=assigned_staff.pk)
+        self.fields['staff'].queryset = StaffMember.objects.none()
+        self.fields['staff'].required = False
+        if (
+            assigned_staff
+            and is_caretaker(assigned_staff)
+            and assigned_staff.employment_status == 'active'
+            and assigned_staff.user_id
+            and assigned_staff.user.is_active
+        ):
+            self.fields['staff'].required = True
+            self.fields['staff'].queryset = StaffMember.objects.filter(
+                employment_status='active',
+                user__isnull=False,
+                user__account_profile__role=AccountProfile.ROLE_STAFF,
+                pk=assigned_staff.pk,
+            ).select_related('user').order_by('staff_id')
             self.fields['staff'].initial = assigned_staff.pk
-            self.fields['staff'].label = 'Your assigned care contact'
-            self.fields['staff'].disabled = True
+            self.fields['staff'].label = 'Your current caretaker contact'
+        else:
+            self.fields['staff'].label = 'Caretaker contact unavailable'
+            self.fields['staff'].help_text = (
+                'A caretaker is on leave and no active cover is available. Contact the care team administrator.'
+            )
 
     def clean_body(self):
         body = self.cleaned_data['body'].strip()
