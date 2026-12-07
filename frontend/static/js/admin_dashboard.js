@@ -1,5 +1,5 @@
 (function () {
-  const sidebar = document.querySelector("[data-admin-sidebar]");
+  const sidebar = document.querySelector("[data-admin-sidebar], [data-staff-sidebar]");
   const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
   const searchInput = document.querySelector("[data-dashboard-search]");
   const searchableRows = () => Array.from(document.querySelectorAll("[data-search-row]"));

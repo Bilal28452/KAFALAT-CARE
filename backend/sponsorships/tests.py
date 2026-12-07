@@ -61,6 +61,7 @@ class SponsorWorkflowTests(TestCase):
             sponsor=self.sponsor,
             sponsor_code='SP-2026-0001',
             sponsor_name='Sponsor',
+            cnic='12345-1234567-1',
             monthly_amount='5000.00',
             start_date=date(2026, 1, 15),
             status='active',
@@ -126,7 +127,8 @@ class SponsorWorkflowTests(TestCase):
 
         dashboard = self.client.get(reverse('sponsor_dashboard'))
         self.assertFalse(dashboard.context['can_request_sponsorship'])
-        self.assertNotContains(dashboard, 'Request Sponsorship')
+        self.assertContains(dashboard, 'Request Sponsorship unavailable')
+        self.assertContains(dashboard, 'disabled aria-disabled="true"')
 
     def test_ended_sponsorship_does_not_block_a_new_request(self):
         previous = self.create_active_sponsorship()
@@ -257,6 +259,7 @@ class SponsorWorkflowTests(TestCase):
                 'last_payment_date': '',
                 'next_payment_date': '',
                 'status': 'ended',
+                'status_change_reason': 'Sponsorship ended at administrator request.',
                 'ai_match_score': sponsorship.ai_match_score,
             },
         )
@@ -363,7 +366,7 @@ class SponsorWorkflowTests(TestCase):
         self.create_verified_payment(sponsorship)
         HealthRecord.objects.create(
             child=self.child,
-            last_checkup=date(2026, 1, 12),
+            last_checkup=timezone.localdate(),
             doctor_name='Clinic Doctor',
             status='healthy',
         )
@@ -371,7 +374,7 @@ class SponsorWorkflowTests(TestCase):
         Attendance.objects.create(child=self.child, date=date(2026, 1, 13), status='present')
         MealRecord.objects.create(
             child=self.child,
-            date=date(2026, 1, 13),
+            date=timezone.localdate(),
             meal_type='lunch',
             scheduled_food='Rice and vegetables',
             status='ate_fully',
@@ -531,7 +534,7 @@ class SponsorWorkflowTests(TestCase):
         self.assertContains(response, 'Progress update available')
         self.assertContains(response, 'A new progress update is ready.')
         self.assertContains(response, '1 unread messages')
-        self.assertContains(response, '1 unread notifications')
+        self.assertContains(response, '1 unread notification')
 
         inbox_response = self.client.get(reverse('sponsorship_message_inbox'))
         self.assertContains(inbox_response, '1 unread')
@@ -541,7 +544,7 @@ class SponsorWorkflowTests(TestCase):
         self.create_verified_payment(sponsorship)
         HealthRecord.objects.create(
             child=self.child,
-            last_checkup=date(2026, 2, 10),
+            last_checkup=timezone.localdate(),
             doctor_name='Private Pediatrician',
         )
         education = EducationRecord.objects.create(
@@ -551,7 +554,7 @@ class SponsorWorkflowTests(TestCase):
         )
         MealRecord.objects.create(
             child=self.child,
-            date=date(2026, 2, 11),
+            date=timezone.localdate(),
             meal_type='lunch',
             scheduled_food='Rice and vegetables',
             status='ate_fully',
@@ -614,6 +617,9 @@ class SponsorWorkflowTests(TestCase):
 
         self.assertNotContains(dashboard_response, 'Test Child')
         self.assertNotContains(dashboard_response, reverse('sponsor_health_tracking', args=[self.child.pk]))
+        dashboard_response = self.client.get(
+            reverse('sponsor_dashboard'), {'section': 'my_sponsorships'}
+        )
         self.assertContains(dashboard_response, 'Details unlock after first verified payment')
         self.assertContains(detail_response, 'Complete your first payment')
         self.assertNotContains(detail_response, 'Test Child')
@@ -634,7 +640,10 @@ class SponsorWorkflowTests(TestCase):
         sponsorship.save(update_fields=['minimum_commitment_end_date'])
         self.client.force_login(self.sponsor)
 
-        response = self.client.post(reverse('sponsor_cancel_sponsorship', args=[sponsorship.pk]))
+        response = self.client.post(
+            reverse('sponsor_cancel_sponsorship', args=[sponsorship.pk]),
+            {'reason': 'My circumstances have changed.'},
+        )
 
         self.assertRedirects(response, reverse('sponsor_child_detail', args=[self.child.pk]))
         sponsorship.refresh_from_db()
@@ -650,7 +659,10 @@ class SponsorWorkflowTests(TestCase):
         self.child.save(update_fields=['sponsor_status'])
         self.client.force_login(self.sponsor)
 
-        response = self.client.post(reverse('sponsor_cancel_sponsorship', args=[sponsorship.pk]))
+        response = self.client.post(
+            reverse('sponsor_cancel_sponsorship', args=[sponsorship.pk]),
+            {'reason': 'My circumstances have changed.'},
+        )
 
         self.assertRedirects(response, reverse('sponsor_dashboard'))
         sponsorship.refresh_from_db()

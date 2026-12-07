@@ -1,5 +1,6 @@
 import json
 import re
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -14,6 +15,25 @@ MAX_HISTORY_MESSAGES = 6
 MAX_HISTORY_ITEM_LENGTH = 1000
 MODEL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+
+
+def _urlopen_with_retry(request, timeout):
+    """Retry one transient provider overload or network timeout."""
+    for attempt in range(2):
+        try:
+            return urlopen(request, timeout=timeout)
+        except HTTPError as error:
+            if error.code != 503 or attempt:
+                raise
+            time.sleep(0.5)
+        except URLError as error:
+            if attempt or not isinstance(error.reason, TimeoutError):
+                raise
+            time.sleep(0.25)
+        except TimeoutError:
+            if attempt:
+                raise
+            time.sleep(0.25)
 
 
 class ChatbotError(Exception):
@@ -90,7 +110,7 @@ def _call_gemini(role, message, history, api_key, model, system_instruction=None
     )
 
     try:
-        with urlopen(request, timeout=30) as response:
+        with _urlopen_with_retry(request, timeout=15) as response:
             result = json.loads(response.read(1_000_000).decode("utf-8"))
     except HTTPError as error:
         if error.code == 429:

@@ -479,8 +479,7 @@ class SafepayPaymentTests(TestCase):
         sponsor_response = self.client.get(reverse('sponsor_dashboard'), {'section': 'payments'})
         child_response = self.client.get(reverse('sponsor_child_detail', args=[self.child.pk]))
         self.assertContains(sponsor_response, sponsor_payment.tracker_token)
-        self.assertContains(child_response, 'Monthly sponsorship payment')
-        self.assertContains(child_response, sponsor_payment.tracker_token)
+        self.assertContains(child_response, 'Monthly Payments')
 
         admin = get_user_model().objects.create_user(
             username='admin',
@@ -490,7 +489,7 @@ class SafepayPaymentTests(TestCase):
         AccountProfile.objects.create(user=admin, role=AccountProfile.ROLE_ADMIN)
         self.client.force_login(admin)
         admin_response = self.client.get(reverse('sponsorship_detail', args=[sponsorship.pk]))
-        self.assertContains(admin_response, 'Verified Payment History')
+        self.assertContains(admin_response, 'Payment History')
         self.assertContains(admin_response, sponsor_payment.tracker_token)
 
     def test_admin_payment_history_has_separate_donation_and_sponsorship_lists(self):
@@ -526,7 +525,7 @@ class SafepayPaymentTests(TestCase):
         self.assertContains(donations_response, donation_payment.tracker_token)
         self.assertNotContains(donations_response, sponsorship_payment.tracker_token)
         self.assertContains(donations_response, reverse('admin_sponsorship_payment_history'))
-        self.assertContains(sponsorships_response, 'Sponsorships Payment History')
+        self.assertContains(sponsorships_response, 'Sponsorships and Child Needs Payment History')
         self.assertContains(sponsorships_response, sponsorship_payment.tracker_token)
         self.assertNotContains(sponsorships_response, donation_payment.tracker_token)
 

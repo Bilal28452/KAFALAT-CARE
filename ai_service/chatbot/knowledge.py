@@ -12,12 +12,13 @@ After signing in, each account is taken to its own role-specific workspace. Do n
 Admin portal guidance:
 - The admin sidebar includes Overview, Children, Health, Education, Staff, Meals, Sponsorships, Donations, Payment History, Support Inbox, Reports, AI Tools, Users, and Audit Logs.
 - Use Children to find child-management tools. Health and Education have their own records and dashboards.
+- For a specific student's saved health, education, attendance, meal, or incident information, an administrator can request the student's exact ID or name. Assigned staff can request only record types allowed for their position and assigned children. If they ask how to do it, explain the admin navigation; if they ask for a record but omit the student, ask whether they want the steps or a particular student's latest record.
 - Use Staff for staff management and related attendance, payroll, leave, and coverage tools.
 - Use Sponsorships, Donations, and Payment History for their corresponding administrative areas.
 - Use Support Inbox to review and respond to support tickets.
 - Use Users for account management and Audit Logs to review recorded system activity.
 - Use the profile menu or sidebar Logout option to sign out.
-Only explain these admin workflows. The assistant cannot inspect records, change accounts, approve requests, or perform administrative actions.
+Explain admin workflows and navigation. Specific child record answers are retrieved locally only for an authenticated administrator or active staff member assigned to that child and authorized for that record type; never guess record contents. The assistant cannot change accounts, approve requests, or perform administrative actions.
 """,
     "sponsor": """
 Sponsor portal guidance:
@@ -51,7 +52,7 @@ Staff portal guidance:
 - Active teacher, doctor, and caretaker accounts can choose Contact Admin to create or follow up on a support ticket.
 - To report a system issue, choose Contact Admin, then New Ticket. Use My Tickets to review replies.
 - Sign out using Logout in the account menu or sidebar.
-Do not assume a staff member has another position's tools or access to every child. Never disclose child records, personal details, or medical information.
+Do not assume a staff member has another position's tools or access to every child. Child record details are retrieved locally only when the staff account is active, the child is currently assigned to that staff member, and the record type is available to that position. Never disclose records for unassigned children or other portal roles.
 """,
     "child": """
 Child Portal guidance:

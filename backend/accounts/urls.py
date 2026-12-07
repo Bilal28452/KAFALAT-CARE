@@ -4,6 +4,7 @@ from django.urls import reverse_lazy
 from django.views.generic.base import RedirectView
 from sponsorships import views as sponsorship_views
 from accounts.views.auth_views import password_reset, password_reset_verify
+from accounts.views.chatbot_views import chatbot_donation_summary_pdf
 from accounts.views import (
     index, register, user_login, user_logout, dashboard,
     user_list, user_create, user_detail, user_update, user_delete,
@@ -33,6 +34,7 @@ urlpatterns = [
     ), name='password_reset_complete'),
     path('dashboard/', dashboard, name='dashboard'),
     path('audit-logs/<int:pk>/', audit_log_detail, name='audit_log_detail'),
+    path('chatbot/donations/summary.pdf', chatbot_donation_summary_pdf, name='chatbot_donation_summary_pdf'),
     path('child/dashboard/', child_portal_dashboard, name='child_portal_dashboard'),
     path('child/login/', child_portal_login, name='child_portal_login'),
     path('logout/', user_logout, name='logout'),
