@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.middleware.csrf import get_token
+from allauth.decorators import rate_limit
 
 from accounts.dashboard import record_audit_log
 from accounts.forms import AdminSignupForm
@@ -29,6 +30,7 @@ def is_donor_user(user):
 
 
 @never_cache
+@rate_limit(action="signup")
 def donor_signup(request):
     get_token(request)
     if request.method == 'POST':

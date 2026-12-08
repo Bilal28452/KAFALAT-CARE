@@ -3,6 +3,7 @@ import re
 from django.contrib.auth import get_user_model
 from django.contrib.auth import SESSION_KEY
 from django.conf import settings
+from django.core.cache import cache
 from django.core import mail
 from django.template.loader import get_template
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -84,6 +85,73 @@ class AccountNavigationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="email"')
         self.assertContains(response, 'Send verification code')
+
+
+class AuthenticationRateLimitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def post_login(self, email):
+        return self.client.post(reverse('admin_login'), {
+            'email': email,
+            'role': AccountProfile.ROLE_ADMIN,
+            'password': 'wrong-password',
+        })
+
+    @override_settings(ACCOUNT_RATE_LIMITS={
+        'login': '2/m/ip',
+        'login_failed': '10/15m/key',
+        'signup': '2/h/ip',
+    })
+    def test_login_attempts_are_limited_across_admin_and_account_portals(self):
+        admin_response = self.client.post('/admin/login/', {
+            'username': 'missing-admin',
+            'password': 'wrong-password',
+        })
+        self.assertEqual(admin_response.status_code, 200)
+
+        first_account_attempt = self.post_login('missing@example.com')
+        self.assertEqual(first_account_attempt.status_code, 200)
+
+        limited_response = self.post_login('another@example.com')
+        self.assertEqual(limited_response.status_code, 429)
+
+    @override_settings(ACCOUNT_RATE_LIMITS={
+        'login': '100/m/ip',
+        'login_failed': '2/15m/key',
+        'signup': '2/h/ip',
+    })
+    def test_failed_logins_are_limited_per_email(self):
+        self.assertEqual(self.post_login('target@example.com').status_code, 200)
+        self.assertEqual(self.post_login('target@example.com').status_code, 200)
+        self.assertEqual(self.post_login('target@example.com').status_code, 429)
+        self.assertEqual(self.post_login('other@example.com').status_code, 200)
+
+    @override_settings(ACCOUNT_RATE_LIMITS={
+        'login': '100/m/ip',
+        'login_failed': '10/15m/key',
+        'signup': '2/h/ip',
+    })
+    def test_signup_attempts_are_limited_across_signup_portals(self):
+        self.client.get(reverse('admin_signup'))
+        self.assertEqual(self.client.post(reverse('admin_signup'), {}).status_code, 200)
+        self.assertEqual(self.client.post(reverse('donor_signup'), {}).status_code, 200)
+        self.assertEqual(self.client.post(reverse('sponsor_signup'), {}).status_code, 429)
+
+    @override_settings(ACCOUNT_RATE_LIMITS={
+        'login': '1/m/ip',
+        'login_failed': '10/15m/key',
+        'signup': '1/h/ip',
+    })
+    def test_allauth_login_and_signup_routes_use_configured_limits(self):
+        login_url = reverse('account_login')
+        self.assertEqual(self.client.post(login_url, {}).status_code, 200)
+        self.assertEqual(self.client.post(login_url, {}).status_code, 429)
+
+        cache.clear()
+        signup_url = reverse('account_signup')
+        self.assertEqual(self.client.post(signup_url, {}).status_code, 200)
+        self.assertEqual(self.client.post(signup_url, {}).status_code, 429)
 
 
 class SharedAccountProfileTests(TestCase):

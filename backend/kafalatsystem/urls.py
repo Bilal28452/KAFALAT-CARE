@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from allauth.decorators import rate_limit
 from accounts import views as account_views
 from django.conf import settings
 from django.conf.urls.static import static
@@ -26,6 +27,7 @@ urlpatterns = [
     path('', account_views.index, name='home'),
     path('api/chatbot/message/', chatbot_message, name='chatbot_message'),
     path('api/chatbot/summarize-document/', chatbot_document_summary, name='chatbot_document_summary'),
+    path('admin/login/', rate_limit(action='login')(admin.site.login), name='admin_site_login'),
     path('admin/', admin.site.urls),
     path('accounts/', include('accounts.urls')),
     path('accounts/social/', include('allauth.urls')),

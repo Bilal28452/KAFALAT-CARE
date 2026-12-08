@@ -3,6 +3,8 @@ import calendar
 from collections import Counter
 from datetime import date, timedelta
 
+from allauth.decorators import rate_limit
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
@@ -24,6 +26,12 @@ from accounts.models import AccountProfile
 from accounts.approval import (
     ACCOUNT_APPROVAL_PENDING_MESSAGE,
     notify_admins_of_account_request,
+)
+from accounts.rate_limiting import (
+    clear_login_failures,
+    login_failure_is_limited,
+    login_rate_limited_response,
+    record_login_failure,
 )
 from children.models import Child
 from meals.models import MealSchedule
@@ -111,6 +119,7 @@ def add_calendar_month(value):
 
 
 @never_cache
+@rate_limit(action="signup")
 def sponsor_signup(request):
     get_token(request)
     if request.method == 'POST':
@@ -130,19 +139,26 @@ def sponsor_signup(request):
 
 
 @never_cache
+@rate_limit(action="login")
 def sponsor_login(request):
     get_token(request)
     if request.method == 'POST':
+        if login_failure_is_limited(request):
+            return login_rate_limited_response(request)
+
         data = request.POST.copy()
         data['role'] = AccountProfile.ROLE_SPONSOR
         form = AdminLoginForm(request, data)
         if form.is_valid():
+            clear_login_failures(request)
             login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
             if not form.cleaned_data.get('remember'):
                 request.session.set_expiry(0)
             messages.success(request, 'Signed in successfully.')
             return redirect('sponsor_dashboard')
         if not form.awaiting_approval:
+            if record_login_failure(request):
+                return login_rate_limited_response(request)
             messages.error(request, 'Invalid login credentials.')
     else:
         form = AdminLoginForm(initial={'role': AccountProfile.ROLE_SPONSOR})

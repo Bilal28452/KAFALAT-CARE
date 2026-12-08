@@ -135,6 +135,11 @@ ACCOUNT_SIGNUP_FIELDS = ['email*', 'username*', 'password1*', 'password2*']
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_ADAPTER = 'accounts.adapters.ApprovalAccountAdapter'
+ACCOUNT_RATE_LIMITS = {
+    'login': '10/m/ip',
+    'login_failed': '5/15m/key',
+    'signup': '5/h/ip',
+}
 SOCIALACCOUNT_QUERY_EMAIL = True
 SOCIALACCOUNT_AUTO_SIGNUP = True
 

@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from allauth.decorators import rate_limit
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import update_session_auth_hash
@@ -10,6 +12,12 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.rate_limiting import (
+    clear_login_failures,
+    login_failure_is_limited,
+    login_rate_limited_response,
+    record_login_failure,
+)
 from accounts.dashboard import record_audit_log
 from accounts.forms import AdminLoginForm
 from accounts.models import AccountProfile
@@ -74,6 +82,7 @@ def child_portal_nav_items():
     ]
 
 
+@rate_limit(action="login")
 def child_portal_login(request):
     if request.user.is_authenticated:
         profile = getattr(request.user, 'account_profile', None)
@@ -81,16 +90,22 @@ def child_portal_login(request):
             return redirect('child_portal_dashboard')
 
     if request.method == 'POST':
+        if login_failure_is_limited(request):
+            return login_rate_limited_response(request)
+
         data = request.POST.copy()
         data['role'] = AccountProfile.ROLE_CHILD
         form = AdminLoginForm(request, data, allow_child=True)
         if form.is_valid():
+            clear_login_failures(request)
             login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
             if not form.cleaned_data.get('remember'):
                 request.session.set_expiry(0)
             messages.success(request, 'Signed in to the Child Portal.')
             return redirect('child_portal_dashboard')
         if not form.awaiting_approval:
+            if record_login_failure(request):
+                return login_rate_limited_response(request)
             messages.error(request, 'Please check your email and password.')
     else:
         form = AdminLoginForm(

@@ -1,6 +1,8 @@
 import secrets
 from datetime import timedelta
 
+from allauth.decorators import rate_limit
+
 from django import forms
 from django.conf import settings
 from django.contrib import messages
@@ -23,6 +25,12 @@ from ..approval import (
     ACCOUNT_APPROVAL_PENDING_MESSAGE,
     account_login_url,
     notify_admins_of_account_request,
+)
+from ..rate_limiting import (
+    clear_login_failures,
+    login_failure_is_limited,
+    login_rate_limited_response,
+    record_login_failure,
 )
 
 
@@ -167,6 +175,7 @@ def index(request):
 
 
 @never_cache
+@rate_limit(action="signup")
 def register(request):
     # Allow logged-in users to see signup page too
     # if request.user.is_authenticated:
@@ -200,14 +209,19 @@ def register(request):
 
 
 @never_cache
+@rate_limit(action="login")
 def user_login(request):
     # Allow logged-in users to see login page too
     # if request.user.is_authenticated:
     #     return redirect('dashboard')  # ← Commented out
 
     if request.method == 'POST':
+        if login_failure_is_limited(request):
+            return login_rate_limited_response(request)
+
         form = AdminLoginForm(request, request.POST)
         if form.is_valid():
+            clear_login_failures(request)
             # Specify backend to avoid multiple backends error
             login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
             if not form.cleaned_data.get('remember'):
@@ -250,6 +264,8 @@ def user_login(request):
                 return redirect('index')
             return redirect('dashboard')
         elif not form.awaiting_approval:
+            if record_login_failure(request):
+                return login_rate_limited_response(request)
             messages.error(request, 'Invalid login credentials.')
     else:
         form = AdminLoginForm(initial={'role': get_requested_role(request)})
