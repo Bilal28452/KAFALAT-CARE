@@ -1,10 +1,7 @@
 """Role-scoped donation summary requests for the portal chatbot."""
 import re
-from decimal import Decimal
 
-from django.db.models import Count, Sum
 from django.urls import reverse
-from django.utils import timezone
 
 from accounts.models import AccountProfile
 
@@ -21,37 +18,27 @@ def is_donation_summary_query(message):
 
 
 def donation_summary_reply(request):
-    """Calculate locally and return a PDF link that rechecks role scope on download."""
+    """Give role-scoped navigation without returning financial data in chat."""
     profile = AccountProfile.objects.filter(user=request.user).only("role").first() if request.user.is_authenticated else None
     role = AccountProfile.ROLE_ADMIN if request.user.is_superuser else profile.role if profile else None
-    if role not in {AccountProfile.ROLE_ADMIN, AccountProfile.ROLE_DONOR}:
+    if role == AccountProfile.ROLE_ADMIN:
         return {
-            "reply": "Donation totals are available only to administrators and donors viewing their own donations.",
+            "reply": "I can't display donation totals or transactions in chat. Open Donations or Payment History; use Reports for a summary.",
             "local": True,
         }
-
-    from donations.models import Donation
-
-    donations = Donation.objects.all()
     if role == AccountProfile.ROLE_DONOR:
-        donations = donations.filter(donor=request.user)
-    totals = {
-        row["status"]: row
-        for row in donations.values("status").annotate(total=Sum("amount"), count=Count("pk"))
-    }
-    completed = totals.get("completed", {})
-    amount = completed.get("total") or Decimal("0.00")
-    count = completed.get("count", 0)
-    label = "your" if role == AccountProfile.ROLE_DONOR else "all"
-    url = reverse("chatbot_donation_summary_pdf")
+        return {
+            "reply": "I can't display donation or receipt details in chat. Open My Donations or Receipts in your donor portal.",
+            "local": True,
+        }
+    if role == AccountProfile.ROLE_SPONSOR:
+        return {
+            "reply": "I can't display payment details in chat. Open Payments in your sponsor portal to review your own payment history.",
+            "local": True,
+        }
     return {
-        "reply": (
-            f"All-time {label} completed donations: PKR {amount:,.2f} across {count:,} donations. "
-            "The PDF includes completed, pending, and failed totals."
-        ),
+        "reply": "I can't provide financial records in chat. Sign in to your account and use the sections available to your role.",
         "local": True,
-        "download_url": url,
-        "download_label": "Download donation summary PDF",
     }
 
 

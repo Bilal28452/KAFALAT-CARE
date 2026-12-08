@@ -1,7 +1,6 @@
 import json
 import hashlib
 import logging
-import re
 
 import requests
 from django.conf import settings
@@ -14,17 +13,10 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import AccountProfile
 from accounts.chatbot_records import is_record_lookup, local_record_reply
-from accounts.chatbot_finance import donation_summary_pdf, donation_summary_reply, is_donation_summary_query
+from accounts.chatbot_finance import donation_summary_pdf
 from accounts.chatbot_local import staff_portal_help_reply
 
 logger = logging.getLogger(__name__)
-CHILD_RISK_QUERY_PATTERN = re.compile(
-    r"^\s*(?:(?:what|show|check|please)\s+(?:is\s+)?(?:the\s+)?)?"
-    r"(?:child\s+)?(?:risk(?:\s+(?:score|assessment))?|wellbeing\s+score)"
-    r"\s*(?:(?:for|of)\s+(?:child\s+)?)?"
-    r"(?P<child_id>[A-Za-z0-9][A-Za-z0-9_-]{0,19})\s*[?.!]*\s*$",
-    re.IGNORECASE,
-)
 MAX_BODY_SIZE = 10_000
 MAX_MESSAGE_LENGTH = 1000
 MAX_HISTORY_MESSAGES = 6
@@ -105,57 +97,6 @@ def _validate_chat_payload(payload):
     return {"message": message.strip(), "history": validated_history}
 
 
-def _local_child_risk_reply(request, message):
-    match = CHILD_RISK_QUERY_PATTERN.fullmatch(message)
-    if not match:
-        return None
-
-    role = _role_for_request(request)
-    if not request.user.is_authenticated or role not in {
-        AccountProfile.ROLE_ADMIN,
-        AccountProfile.ROLE_STAFF,
-    }:
-        return 'Child risk assessments are only available to administrators and assigned care staff.'
-
-    from accounts.dashboard import record_audit_log
-    from children.health_analysis import can_access_child_health
-    from children.models import Child
-    from children.risk_ai_client import build_child_risk_assessment
-
-    child = Child.objects.filter(child_id__iexact=match.group('child_id')).first()
-    if child is None:
-        return 'No authorized child record matches that ID.'
-    allowed, _viewer_role = can_access_child_health(request.user, child)
-    if not allowed:
-        return 'No authorized child record matches that ID.'
-
-    assessment = build_child_risk_assessment(child)
-    record_audit_log(
-        request,
-        'CHATBOT_RISK_QUERY',
-        'Child Risk Scoring',
-        record_id=child.child_id,
-        details='Requested an AI child risk assessment through the chatbot',
-    )
-    if not assessment['can_score']:
-        return f'AI prediction unavailable for {child.child_id}: {assessment["assessment_note"]}'
-
-    evidence = ', '.join(assessment['reasons']) or 'No descriptive indicators were returned.'
-    class_scores = ', '.join(
-        f'{item["label"]} {item["percent"]:.1f}%'
-        for item in assessment['class_scores']
-    )
-    return (
-        f'Child {child.child_id}: experimental Random Forest suggestion: '
-        f'{assessment["risk_label"]}, model index {assessment["score"]}/100. '
-        f'Model class scores (not calibrated probabilities of harm): {class_scores}. '
-        f'{assessment["input_coverage"]} Indicators: {evidence}. '
-        'This model was trained on synthetic records and is not validated for '
-        'child-welfare decisions. Staff must review the source records; no '
-        'decision is automatic.'
-    )
-
-
 @require_POST
 @csrf_protect
 @never_cache
@@ -200,14 +141,6 @@ def chatbot_message(request):
             status=400,
         )
 
-    if is_donation_summary_query(validated_payload['message']):
-        if _is_rate_limited(request):
-            return JsonResponse(
-                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
-                status=429,
-            )
-        return JsonResponse(donation_summary_reply(request))
-
     if is_record_lookup(validated_payload['message']):
         if _is_rate_limited(request):
             return JsonResponse(
@@ -215,18 +148,6 @@ def chatbot_message(request):
                 status=429,
             )
         return JsonResponse({"reply": local_record_reply(request, validated_payload['message']), "local": True})
-
-    if CHILD_RISK_QUERY_PATTERN.fullmatch(validated_payload['message']):
-        if _is_rate_limited(request):
-            return JsonResponse(
-                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
-                status=429,
-            )
-        local_risk_reply = _local_child_risk_reply(
-            request,
-            validated_payload['message'],
-        )
-        return JsonResponse({"reply": local_risk_reply, "local": True})
 
     staff_reply = staff_portal_help_reply(request, validated_payload['message'])
     if staff_reply is not None:
@@ -250,6 +171,9 @@ def chatbot_message(request):
         )
 
     validated_payload["role"] = _role_for_request(request)
+    # Do not send client-supplied conversation history to the model. It can contain
+    # stale private answers from an earlier chat session or arbitrary role context.
+    validated_payload["history"] = []
     try:
         response = requests.post(
             f"{settings.AI_SERVICE_URL.rstrip('/')}/chat",

@@ -92,8 +92,8 @@ def staff_portal_help_reply(request, message, fallback=False):
     if re.search(r"\b(children|child|students?)\b", text):
         my_group = {"teacher": "My Students", "doctor": "My Patients", "caretaker": "My Children"}[staff_kind]
         return response(
-            f"Open {my_group} to see children assigned to your position. The chatbot can only show records for those assignments.",
-            f"Apni position ke assigned bachay dekhne ke liye {my_group} kholen. Chatbot sirf unhi assigned records tak access rakhta hai.",
+            f"Open {my_group} to see children assigned to your position. The chatbot can guide you, but it does not display their records.",
+            f"Apni position ke assigned bachay dekhne ke liye {my_group} kholen. Chatbot sirf raasta batata hai, unke records nahi dikhata.",
         )
 
     if fallback or re.search(r"\b(how|where|steps|process|kahan|kaise|kesy|kese|kya|portal|menu)\b", text):

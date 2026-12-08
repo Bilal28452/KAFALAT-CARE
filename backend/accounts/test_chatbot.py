@@ -44,11 +44,12 @@ class ChatbotBridgeTests(TestCase):
         result = self.post_message({
             "message": "Show admin dashboard",
             "role": "admin",
-            "history": [],
+            "history": [{"role": "assistant", "content": "A private child health record."}],
         })
 
         self.assertEqual(result.status_code, 200)
         self.assertEqual(post.call_args.kwargs["json"]["role"], "sponsor")
+        self.assertEqual(post.call_args.kwargs["json"]["history"], [])
         self.assertEqual(result.json(), {"reply": "Sponsor dashboard"})
 
     @patch("accounts.views.chatbot_views.requests.post")
@@ -90,7 +91,7 @@ class ChatbotBridgeTests(TestCase):
         self.assertEqual(post.call_count, 1)
 
     @patch("accounts.views.chatbot_views.requests.post")
-    def test_staff_risk_score_query_uses_local_records_not_gemini(self, post):
+    def test_admin_risk_query_only_gives_navigation_without_private_records(self, post):
         admin = get_user_model().objects.create_superuser(
             username="risk-chat-admin",
             email="risk-chat-admin@example.com",
@@ -116,9 +117,10 @@ class ChatbotBridgeTests(TestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("0/100 review-priority points", response.json()["reply"])
-        self.assertIn("trained Random Forest", response.json()["reply"])
-        self.assertIn("unvalidated", response.json()["reply"])
+        self.assertIn("Child Risk Scoring", response.json()["reply"])
+        self.assertNotIn(child.child_id, response.json()["reply"])
+        self.assertNotIn(child.full_name, response.json()["reply"])
+        self.assertNotIn("0/100", response.json()["reply"])
         post.assert_not_called()
 
     @patch("accounts.views.chatbot_views.requests.post")
@@ -136,7 +138,7 @@ class ChatbotBridgeTests(TestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("only available to administrators", response.json()["reply"])
+        self.assertIn("aren't available in the donor portal", response.json()["reply"])
         self.assertNotIn("PRIVATE01", response.json()["reply"])
         post.assert_not_called()
 
@@ -169,7 +171,7 @@ class ChatbotBridgeTests(TestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("No score is available", response.json()["reply"])
+        self.assertIn("outside the sections available to your staff position", response.json()["reply"])
         post.assert_not_called()
 
     @patch("accounts.views.chatbot_views.requests.post")
@@ -200,6 +202,6 @@ class ChatbotBridgeTests(TestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("No authorized child record matches", response.json()["reply"])
+        self.assertIn("outside the sections available to your staff position", response.json()["reply"])
         self.assertNotIn("CHAT-PRIVATE-02", response.json()["reply"])
         post.assert_not_called()

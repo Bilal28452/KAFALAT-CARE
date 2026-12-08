@@ -56,11 +56,22 @@
       const paragraph = document.createElement('p');
       paragraph.textContent = text;
       message.appendChild(paragraph);
-      if (!isUser && typeof downloadUrl === 'string' &&
-          downloadUrl.startsWith('/accounts/chatbot/donations/summary.pdf')) {
+      let safeDownloadUrl = null;
+      if (!isUser && typeof downloadUrl === 'string') {
+        try {
+          const candidate = new URL(downloadUrl, window.location.href);
+          if (candidate.origin === window.location.origin &&
+              candidate.pathname.endsWith('/accounts/chatbot/donations/summary.pdf')) {
+            safeDownloadUrl = candidate.href;
+          }
+        } catch (_error) {
+          // Ignore malformed or unsafe download URLs.
+        }
+      }
+      if (safeDownloadUrl) {
         const link = document.createElement('a');
         link.className = 'kc-chatbot__download';
-        link.href = downloadUrl;
+        link.href = safeDownloadUrl;
         link.textContent = downloadLabel || 'Download PDF';
         link.setAttribute('download', '');
         message.appendChild(link);

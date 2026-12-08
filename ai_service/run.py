@@ -36,4 +36,4 @@ if __name__ == "__main__":
     if not debug or os.getenv('WERKZEUG_RUN_MAIN') == 'true':
         _warm_sponsor_matching_model()
     port = int(os.getenv("AI_SERVICE_PORT", "5000"))
-    app.run(host="0.0.0.0", port=port, debug=debug)
+    app.run(host="127.0.0.1", port=port, debug=debug)
