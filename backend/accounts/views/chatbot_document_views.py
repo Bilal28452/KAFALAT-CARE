@@ -8,7 +8,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
-from .chatbot_views import _is_rate_limited, _role_for_request
+from accounts.models import ChatConversation, ChatMessage
+
+from .chatbot_views import (
+    _append_chat_message,
+    _is_rate_limited,
+    _owned_conversation,
+    _role_for_request,
+)
 
 logger = logging.getLogger(__name__)
 MAX_DOCUMENT_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -83,6 +90,26 @@ def chatbot_document_summary(request):
             status=413,
         )
 
+    role = _role_for_request(request)
+    conversation_id = request.POST.get('conversation_id')
+    conversation = None
+    if conversation_id:
+        try:
+            parsed_conversation_id = int(conversation_id)
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"error": "validation_error", "message": "The selected conversation is invalid."},
+                status=400,
+            )
+        if parsed_conversation_id <= 0:
+            return JsonResponse(
+                {"error": "validation_error", "message": "The selected conversation is invalid."},
+                status=400,
+            )
+        conversation = _owned_conversation(request, parsed_conversation_id, role)
+        if conversation is None:
+            return JsonResponse({"error": "conversation_not_found"}, status=404)
+
     api_key = settings.AI_SERVICE_API_KEY.strip()
     if not api_key:
         return JsonResponse(
@@ -99,13 +126,13 @@ def chatbot_document_summary(request):
         response = requests.post(
             f"{settings.AI_SERVICE_URL.rstrip('/')}/chat/summarize-document",
             data={
-                "role": _role_for_request(request),
+                "role": role,
                 "instruction": instruction,
                 "consent": "true",
             },
             files={
                 "document": (
-                    uploaded_file.name,
+                    Path(uploaded_file.name).name,
                     content,
                     uploaded_file.content_type or "application/octet-stream",
                 ),
@@ -157,4 +184,29 @@ def chatbot_document_summary(request):
             {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
             status=502,
         )
-    return JsonResponse({"reply": reply.strip()})
+    filename = Path(uploaded_file.name).name[:120]
+    user_message = f'Summarize document: {filename}'
+    if instruction.strip():
+        user_message += f'\nFocus: {instruction.strip()}'
+    if conversation is None:
+        conversation = ChatConversation.objects.create(
+            user=request.user,
+            role=role,
+            title=user_message[:160],
+        )
+    _append_chat_message(
+        conversation,
+        ChatMessage.ROLE_USER,
+        user_message,
+        is_local=True,
+    )
+    _append_chat_message(
+        conversation,
+        ChatMessage.ROLE_ASSISTANT,
+        reply.strip(),
+        is_local=True,
+    )
+    return JsonResponse({
+        "reply": reply.strip(),
+        "conversation_id": conversation.pk,
+    })

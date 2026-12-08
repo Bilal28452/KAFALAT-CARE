@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
+from allauth.socialaccount.forms import SignupForm as SocialSignupForm
 
 from .cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 from .models import AccountProfile
@@ -57,6 +58,67 @@ class AdminSignupForm(UserCreationForm):
             )
 
         return user
+
+
+class KafalatSocialSignupForm(SocialSignupForm):
+    first_name = forms.CharField(max_length=150, required=True, label='First name')
+    last_name = forms.CharField(max_length=150, required=False, label='Last name')
+    role = forms.ChoiceField(
+        choices=[choice for choice in AccountProfile.ROLE_CHOICES if choice[0] != AccountProfile.ROLE_CHILD],
+        required=True,
+        label='Account type',
+    )
+    phone = forms.CharField(max_length=30, required=False, label='Phone number')
+    cnic = forms.CharField(max_length=20, required=False, label='CNIC')
+
+    def __init__(self, *args, **kwargs):
+        sociallogin = kwargs.get('sociallogin')
+        super().__init__(*args, **kwargs)
+        social_user = sociallogin.user if sociallogin else None
+        state = sociallogin.state if sociallogin else {}
+        self.fields['first_name'].initial = getattr(social_user, 'first_name', '') or ''
+        self.fields['last_name'].initial = getattr(social_user, 'last_name', '') or ''
+        self.fields['role'].initial = state.get('kafalat_role', AccountProfile.ROLE_DONOR)
+        self.fields['phone'].initial = getattr(sociallogin, 'phone', '') or ''
+        self.fields['username'].initial = getattr(social_user, 'username', '') or ''
+        self.fields['email'].initial = getattr(social_user, 'email', '') or ''
+        for name in ('first_name', 'last_name', 'email', 'username', 'phone', 'cnic'):
+            if name in self.fields:
+                self.fields[name].widget.attrs.setdefault('class', 'form-control')
+        self.fields['role'].widget.attrs['class'] = 'form-select'
+        self.fields['cnic'].widget.attrs.update({
+            'maxlength': '15',
+            'placeholder': '12345-1234567-1',
+            'inputmode': 'numeric',
+        })
+
+    def clean(self):
+        cleaned_data = super().clean()
+        role = cleaned_data.get('role')
+        try:
+            cleaned_data['cnic'] = normalize_cnic(
+                cleaned_data.get('cnic'),
+                required=role in CNIC_REQUIRED_ROLES,
+            )
+        except ValidationError as error:
+            self.add_error('cnic', error)
+        return cleaned_data
+
+    def signup(self, request, user):
+        role = self.cleaned_data['role']
+        user.first_name = self.cleaned_data['first_name'].strip()
+        user.last_name = self.cleaned_data.get('last_name', '').strip()
+        user.is_staff = role == AccountProfile.ROLE_ADMIN
+        user.save(update_fields=['first_name', 'last_name', 'is_staff'])
+        AccountProfile.objects.update_or_create(
+            user=user,
+            defaults={
+                'role': role,
+                'phone': self.cleaned_data.get('phone', '').strip(),
+                'cnic': self.cleaned_data.get('cnic', ''),
+            },
+        )
+        request.session.pop('kafalat_social_signup_role', None)
 
 
 class UserProfileForm(forms.Form):

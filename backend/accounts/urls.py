@@ -3,7 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import reverse_lazy
 from django.views.generic.base import RedirectView
 from sponsorships import views as sponsorship_views
-from accounts.views.auth_views import password_reset, password_reset_verify
+from accounts.views.auth_views import password_reset, password_reset_verify, social_signup_start
 from accounts.views.chatbot_views import chatbot_donation_summary_pdf
 from accounts.views import (
     index, register, user_login, user_logout, dashboard,
@@ -29,6 +29,7 @@ urlpatterns = [
     path('login/', user_login, name='login'),
     path('forgot-password/', password_reset, name='password_reset'),
     path('forgot-password/verify/', password_reset_verify, name='password_reset_verify'),
+    path('social/<str:provider>/start/', social_signup_start, name='social_signup_start'),
     path('reset/done/', auth_views.PasswordResetCompleteView.as_view(
         template_name='accounts/password_reset_complete.html',
     ), name='password_reset_complete'),

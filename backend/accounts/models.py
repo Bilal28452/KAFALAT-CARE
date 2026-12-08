@@ -42,6 +42,80 @@ class AccountProfile(models.Model):
         return f'{self.user.email or self.user.username} ({self.get_role_display()})'
 
 
+class ChatConversation(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='chat_conversations',
+    )
+    role = models.CharField(max_length=20, choices=AccountProfile.ROLE_CHOICES)
+    title = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-pk']
+        indexes = [models.Index(fields=['user', 'role', '-updated_at'])]
+
+    def __str__(self):
+        return self.title
+
+
+class ChatMessage(models.Model):
+    ROLE_USER = 'user'
+    ROLE_ASSISTANT = 'assistant'
+    ROLE_CHOICES = [
+        (ROLE_USER, 'User'),
+        (ROLE_ASSISTANT, 'Assistant'),
+    ]
+
+    conversation = models.ForeignKey(
+        ChatConversation,
+        on_delete=models.CASCADE,
+        related_name='messages',
+    )
+    role = models.CharField(max_length=12, choices=ROLE_CHOICES)
+    content = models.TextField()
+    is_local = models.BooleanField(
+        default=False,
+        help_text='Local guidance is saved but excluded from future provider context.',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'pk']
+
+    def __str__(self):
+        return f'{self.get_role_display()} message in {self.conversation_id}'
+
+
+class LearningQuizAttempt(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='learning_quiz_attempts',
+    )
+    child = models.ForeignKey(
+        'children.Child',
+        on_delete=models.CASCADE,
+        related_name='learning_quiz_attempts',
+    )
+    subject = models.CharField(max_length=100)
+    grade_level = models.CharField(max_length=80, blank=True)
+    questions = models.JSONField(default=list)
+    answers = models.JSONField(default=list, blank=True)
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        indexes = [models.Index(fields=['user', 'subject', '-created_at'])]
+
+    def __str__(self):
+        return f'{self.subject} quiz for user {self.user_id}'
+
+
 class AuditLogQuerySet(models.QuerySet):
     def update(self, **kwargs):
         raise ValidationError('Audit log entries cannot be changed.')

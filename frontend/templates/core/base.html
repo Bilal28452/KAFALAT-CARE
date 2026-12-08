@@ -19,7 +19,9 @@
   <link href="{% static 'css/admin_dashboard.css' %}" rel="stylesheet">
   <link href="{% static 'css/dark-theme.css' %}" rel="stylesheet">
   <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
-  <link href="{% static 'chatbot/chatbot.css' %}?v=voice-1" rel="stylesheet">
+  {% if user.is_authenticated %}
+  <link href="{% static 'chatbot/chatbot.css' %}?v=learning-1" rel="stylesheet">
+  {% endif %}
   <link href="{% static 'css/global-error-modal.css' %}" rel="stylesheet">
   <script src="{% static 'js/global-error-modal.js' %}" defer></script>
   {% block extra_css %}{% endblock %}
@@ -76,7 +78,9 @@
 
   {% include "core/_global_error_overlay.html" %}
 
-  {% include "chatbot/widget.html" %}
+  {% if user.is_authenticated %}
+    {% include "chatbot/widget.html" %}
+  {% endif %}
 
   <script src="{% static 'js/jquery-3.6.0.min.js' %}"></script>
   <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
@@ -85,7 +89,9 @@
   <script src="{% static 'js/script.js' %}"></script>
   <script src="{% static 'js/password-visibility.js' %}"></script>
   <script src="{% static 'js/dark-theme.js' %}"></script>
-  <script src="{% static 'chatbot/chatbot.js' %}?v=document-upload-3"></script>
+  {% if user.is_authenticated %}
+  <script src="{% static 'chatbot/chatbot.js' %}?v=learning-1"></script>
+  {% endif %}
   <script>
 // Keep sidebar submenu open based on current URL
     document.addEventListener('DOMContentLoaded', function() {

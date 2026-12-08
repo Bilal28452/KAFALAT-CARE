@@ -1,5 +1,5 @@
 {% load static %}
-<div class="kc-chatbot" id="kc-chatbot" data-chat-url="{% url 'chatbot_message' %}" data-summarize-url="{% url 'chatbot_document_summary' %}" data-can-summarize="{% if user.is_authenticated %}true{% else %}false{% endif %}">
+<div class="kc-chatbot" id="kc-chatbot" data-chat-url="{% url 'chatbot_message' %}" data-summarize-url="{% url 'chatbot_document_summary' %}" data-conversations-url="{% url 'chatbot_conversations' %}" data-learning-url="{% url 'chatbot_learning' %}" data-is-student="{% if user.is_authenticated and user.account_profile.role == 'child' %}true{% else %}false{% endif %}" data-can-summarize="{% if user.is_authenticated %}true{% else %}false{% endif %}">
   <section class="kc-chatbot__panel" id="kc-chatbot-panel" role="dialog" aria-labelledby="kc-chatbot-title" aria-hidden="true" hidden>
     <header class="kc-chatbot__header">
       <div class="kc-chatbot__brand">
@@ -9,10 +9,26 @@
           <span class="kc-chatbot__availability"> Here to help</span>
         </div>
       </div>
-      <button class="kc-chatbot__close" type="button" aria-label="Close chat" title="Close chat">
+      <div class="kc-chatbot__header-actions">
+        <button class="kc-chatbot__header-button" id="kc-chatbot-new" type="button" aria-label="New chat" title="New chat">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        </button>
+        <button class="kc-chatbot__header-button" id="kc-chatbot-history-toggle" type="button" aria-label="Chat history" title="Chat history" aria-expanded="false">
+          <i class="bi bi-clock-history" aria-hidden="true"></i>
+        </button>
+        <button class="kc-chatbot__close" type="button" aria-label="Close chat" title="Close chat">
         <i class="bi bi-x-lg" aria-hidden="true"></i>
-      </button>
+        </button>
+      </div>
     </header>
+
+    <section class="kc-chatbot__history" id="kc-chatbot-history" aria-label="Saved chat history" hidden>
+      <div class="kc-chatbot__history-heading">
+        <h3>Saved chats</h3>
+        <button class="kc-chatbot__clear-history" id="kc-chatbot-clear-history" type="button">Clear all</button>
+      </div>
+      <div class="kc-chatbot__history-list" id="kc-chatbot-history-list" aria-live="polite"></div>
+    </section>
 
     <div class="kc-chatbot__messages" id="kc-chatbot-messages" aria-live="polite" aria-relevant="additions">
       <div class="kc-chatbot__welcome">
@@ -26,6 +42,12 @@
         <button type="button" class="kc-chatbot__suggestion">Where can I find my dashboard?</button>
         <button type="button" class="kc-chatbot__suggestion">How do I get help?</button>
       </div>
+      {% if user.is_authenticated and user.account_profile.role == 'child' %}
+      <div class="kc-chatbot__learning-tools" aria-label="Learning tools">
+        <button type="button" id="kc-chatbot-start-quiz"><i class="bi bi-mortarboard" aria-hidden="true"></i> Start a learning quiz</button>
+        <button type="button" id="kc-chatbot-learning-progress"><i class="bi bi-graph-up" aria-hidden="true"></i> My learning progress</button>
+      </div>
+      {% endif %}
     </div>
 
     <form class="kc-chatbot__composer" id="kc-chatbot-form">
@@ -59,7 +81,7 @@
         <input id="kc-chatbot-consent" type="checkbox" value="true">
         <span>I agree to send extracted document text to Gemini for summarization. Free-tier text may be used by Google to improve its products. I will not upload passwords, CNIC, payment details, or private child/health information.</span>
       </label>
-      <p class="kc-chatbot__note">Chat and extracted document text are sent to Gemini Free; Google may use them to improve its products. Uploaded files are processed temporarily and are not saved to your KafalatCare account. Never upload passwords, CNIC, payment details, or private child/health information.</p>
+      <p class="kc-chatbot__note">Chat messages and generated summaries are saved to your account's chat history until you delete them. Student quiz scores are saved to learning progress and can be cleared there; quiz answers are not sent to Gemini. Chat and consented document text are sent to Gemini Free; Google may use them to improve its products. Uploaded files are processed temporarily and are not saved. Never upload passwords, CNIC, payment details, or private child/health information.</p>
     </form>
   </section>
 

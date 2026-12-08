@@ -53,15 +53,12 @@ class ChatbotBridgeTests(TestCase):
         self.assertEqual(result.json(), {"reply": "Sponsor dashboard"})
 
     @patch("accounts.views.chatbot_views.requests.post")
-    def test_anonymous_requests_receive_public_role(self, post):
-        response = Mock(status_code=200)
-        response.json.return_value = {"reply": "Sign in first."}
-        post.return_value = response
-
+    def test_anonymous_requests_are_rejected_before_reaching_ai_service(self, post):
         result = self.post_message({"message": "How do I log in?"})
 
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(post.call_args.kwargs["json"]["role"], "public")
+        self.assertEqual(result.status_code, 401)
+        self.assertEqual(result.json()["error"], "authentication_required")
+        post.assert_not_called()
 
     @patch("accounts.views.chatbot_views.requests.post")
     def test_invalid_message_is_rejected_without_calling_ai_service(self, post):

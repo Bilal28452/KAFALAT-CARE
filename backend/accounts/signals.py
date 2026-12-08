@@ -23,5 +23,6 @@ def create_account_profile_for_social_user(request, user, sociallogin=None, **kw
 
 @receiver(user_logged_in)
 def ensure_account_profile_exists(request, user, **kwargs):
+    request.session.pop('kafalat_social_signup_role', None)
     if not hasattr(user, 'account_profile'):
         AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_DONOR)

@@ -1,0 +1,56 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Complete your KafalatCare account</title>
+  <link rel="shortcut icon" href="{% static 'images/KC.png' %}" type="image/x-icon">
+  <link href="{% static 'css/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/style.css' %}" rel="stylesheet">
+  {% include "core/_global_error_assets.html" %}
+</head>
+<body>
+  <main class="auth-container">
+    <section class="form-side">
+      <header class="form-header">
+        <h1>Complete your account</h1>
+        <p>We filled in details your provider shared. Review them and add the required information below.</p>
+      </header>
+
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <form class="auth-form" method="post" action="{% url 'socialaccount_signup' %}">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="form-group">
+            <label class="form-label" for="{{ field.id_for_label }}">
+              {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+            </label>
+            {{ field }}
+            {% if field.help_text %}<small class="form-text">{{ field.help_text }}</small>{% endif %}
+            {% for error in field.errors %}<small class="text-danger d-block" role="alert">{{ error }}</small>{% endfor %}
+          </div>
+        {% endfor %}
+        <p class="form-text">CNIC is required for Sponsor and Staff accounts. You can change your role here if needed.</p>
+        <button type="submit" class="btn-primary"><span>Complete sign up</span></button>
+      </form>
+    </section>
+  </main>
+  <script>
+    (function () {
+      const role = document.getElementById('id_role');
+      const cnic = document.getElementById('id_cnic');
+      if (!role || !cnic) return;
+      function updateCnicRequirement() {
+        cnic.required = role.value === 'staff' || role.value === 'sponsor';
+      }
+      role.addEventListener('change', updateCnicRequirement);
+      updateCnicRequirement();
+    })();
+  </script>
+  {% include "core/_global_error_overlay.html" %}
+</body>
+</html>

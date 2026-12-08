@@ -7,14 +7,18 @@ from django.conf import settings
 from django.core.cache import cache
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
+from django.db.models import Avg, Count
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts.models import AccountProfile
+from accounts.models import AccountProfile, ChatConversation, ChatMessage, LearningQuizAttempt
 from accounts.chatbot_records import is_record_lookup, local_record_reply
 from accounts.chatbot_finance import donation_summary_pdf
 from accounts.chatbot_local import staff_portal_help_reply
+from accounts.chatbot_learning import build_quiz, learning_level, public_questions, subject_key
+from children.models import Child, EducationResult
 
 logger = logging.getLogger(__name__)
 MAX_BODY_SIZE = 10_000
@@ -74,33 +78,263 @@ def _validate_chat_payload(payload):
     if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE_LENGTH:
         return None
 
-    history = payload.get("history", [])
-    if not isinstance(history, list) or len(history) > MAX_HISTORY_MESSAGES:
-        return None
-
-    validated_history = []
-    for item in history:
-        if not isinstance(item, dict):
+    conversation_id = payload.get("conversation_id")
+    if conversation_id is not None:
+        if isinstance(conversation_id, bool):
             return None
-        role = item.get("role")
-        content = item.get("content")
-        if (
-            not isinstance(role, str)
-            or role not in {"user", "assistant"}
-            or not isinstance(content, str)
-            or not content.strip()
-            or len(content) > MAX_HISTORY_ITEM_LENGTH
-        ):
+        try:
+            conversation_id = int(conversation_id)
+        except (TypeError, ValueError):
             return None
-        validated_history.append({"role": role, "content": content.strip()})
+        if conversation_id <= 0:
+            return None
 
-    return {"message": message.strip(), "history": validated_history}
+    return {
+        "message": message.strip(),
+        "conversation_id": conversation_id,
+    }
+
+
+def _owned_conversation(request, conversation_id, role=None):
+    role = role or _role_for_request(request)
+    return ChatConversation.objects.filter(
+        pk=conversation_id,
+        user=request.user,
+        role=role,
+    ).first()
+
+
+def _append_chat_message(conversation, role, content, *, is_local=False):
+    message = conversation.messages.create(
+        role=role,
+        content=content,
+        is_local=is_local,
+    )
+    conversation.save(update_fields=['updated_at'])
+    return message
+
+
+def _chat_message_json(message):
+    return {
+        'role': message.role,
+        'content': message.content,
+        'created_at': message.created_at.isoformat(),
+        'is_local': message.is_local,
+    }
+
+
+@require_http_methods(["GET", "DELETE"])
+@csrf_protect
+@never_cache
+def chatbot_conversations(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=401)
+
+    conversations = ChatConversation.objects.filter(
+        user=request.user,
+        role=_role_for_request(request),
+    )
+    if request.method == "DELETE":
+        ChatConversation.objects.filter(user=request.user).delete()
+        return JsonResponse({"deleted": True})
+
+    conversations = conversations.annotate(message_count=Count('messages'))
+    return JsonResponse({
+        'conversations': [
+            {
+                'id': item.pk,
+                'title': item.title,
+                'updated_at': item.updated_at.isoformat(),
+                'message_count': item.message_count,
+            }
+            for item in conversations
+        ],
+    })
+
+
+@require_http_methods(["GET", "DELETE"])
+@csrf_protect
+@never_cache
+def chatbot_conversation_detail(request, conversation_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=401)
+
+    conversation = _owned_conversation(request, conversation_id)
+    if conversation is None:
+        return JsonResponse({"error": "conversation_not_found"}, status=404)
+
+    if request.method == "DELETE":
+        conversation.delete()
+        return JsonResponse({"deleted": True})
+
+    return JsonResponse({
+        'conversation': {
+            'id': conversation.pk,
+            'title': conversation.title,
+            'role': conversation.role,
+            'messages': [
+                _chat_message_json(message)
+                for message in conversation.messages.all()
+            ],
+        },
+    })
+
+
+@require_http_methods(["GET", "POST", "DELETE"])
+@csrf_protect
+@never_cache
+def chatbot_learning(request):
+    if not request.user.is_authenticated or _role_for_request(request) != AccountProfile.ROLE_CHILD:
+        return JsonResponse({"error": "student_access_required"}, status=403)
+
+    child = Child.objects.filter(portal_user=request.user).first()
+    if child is None:
+        return JsonResponse({"error": "student_profile_unavailable"}, status=404)
+
+    if request.method in {'POST', 'DELETE'}:
+        try:
+            body_size = int(request.META.get('CONTENT_LENGTH') or 0)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid_request'}, status=400)
+        if body_size > MAX_BODY_SIZE:
+            return JsonResponse({'error': 'request_too_large'}, status=413)
+        if _is_rate_limited(request):
+            return JsonResponse({'error': 'rate_limited'}, status=429)
+
+    subjects = list(
+        EducationResult.objects.filter(child=child, course__isnull=False)
+        .order_by('course__title')
+        .values_list('course__title', flat=True)
+        .distinct()
+    )
+    for standard in ('Math', 'English', 'Science'):
+        if standard not in subjects:
+            subjects.append(standard)
+    subjects = [subject for subject in subjects if subject_key(subject)]
+
+    if request.method == 'GET':
+        attempts = LearningQuizAttempt.objects.filter(
+            user=request.user,
+            child=child,
+            completed_at__isnull=False,
+        )
+        recent = [
+            {
+                'subject': attempt.subject,
+                'score': attempt.score,
+                'level': learning_level(attempt.score or 0),
+                'completed_at': attempt.completed_at.isoformat(),
+            }
+            for attempt in attempts[:20]
+        ]
+        subject_summary = [
+            {
+                'subject': item['subject'],
+                'average_score': round(item['average_score']),
+                'attempts': item['attempts'],
+                'level': learning_level(round(item['average_score'])),
+            }
+            for item in attempts.values('subject').annotate(
+                average_score=Avg('score'),
+                attempts=Count('pk'),
+            ).order_by('subject')
+        ]
+        return JsonResponse({
+            'subjects': subjects,
+            'grade': child.get_education_level_display() or 'your current level',
+            'subject_summary': subject_summary,
+            'recent_results': recent,
+        })
+
+    if request.method == 'DELETE':
+        LearningQuizAttempt.objects.filter(user=request.user, child=child).delete()
+        return JsonResponse({'deleted': True})
+
+    try:
+        payload = json.loads(request.body or b'{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+
+    action = payload.get('action')
+    if action == 'start':
+        subject = payload.get('subject')
+        if not isinstance(subject, str) or subject not in subjects:
+            return JsonResponse({'error': 'Choose a listed study subject.'}, status=400)
+        questions = build_quiz(subject, child.education_level)
+        attempt = LearningQuizAttempt.objects.create(
+            user=request.user,
+            child=child,
+            subject=subject,
+            grade_level=child.education_level,
+            questions=questions,
+        )
+        return JsonResponse({
+            'quiz_id': attempt.pk,
+            'subject': subject,
+            'grade': child.get_education_level_display() or 'your current level',
+            'questions': public_questions(questions),
+        })
+
+    if action == 'submit':
+        try:
+            quiz_id = int(payload.get('quiz_id'))
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'Invalid quiz.'}, status=400)
+        answers = payload.get('answers')
+        attempt = LearningQuizAttempt.objects.filter(
+            pk=quiz_id,
+            user=request.user,
+            child=child,
+            completed_at__isnull=True,
+        ).first()
+        if attempt is None:
+            return JsonResponse({'error': 'Quiz not found or already completed.'}, status=404)
+        if not isinstance(answers, list) or len(answers) != len(attempt.questions):
+            return JsonResponse({'error': 'Please answer every question.'}, status=400)
+        if any(isinstance(answer, bool) or not isinstance(answer, int) or answer not in range(4) for answer in answers):
+            return JsonResponse({'error': 'One or more answers are invalid.'}, status=400)
+
+        correct = sum(answer == question['answer'] for answer, question in zip(answers, attempt.questions))
+        score = round(correct * 100 / len(attempt.questions))
+        attempt.answers = answers
+        attempt.score = score
+        attempt.completed_at = timezone.now()
+        attempt.save(update_fields=['answers', 'score', 'completed_at'])
+        return JsonResponse({
+            'score': score,
+            'correct': correct,
+            'total': len(attempt.questions),
+            'level': learning_level(score),
+            'feedback': [
+                {
+                    'prompt': question['prompt'],
+                    'correct': answer == question['answer'],
+                    'correct_answer': question['choices'][question['answer']],
+                    'explanation': question['explanation'],
+                }
+                for answer, question in zip(answers, attempt.questions)
+            ],
+            'next_step': (
+                'Review the explanations, then try another subject or quiz.'
+                if score < 70 else 'Great work. Try a different subject or a new quiz to keep learning.'
+            ),
+        })
+
+    return JsonResponse({'error': 'Unknown learning action.'}, status=400)
 
 
 @require_POST
 @csrf_protect
 @never_cache
 def chatbot_message(request):
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"error": "authentication_required", "message": "Sign in to use the assistant."},
+            status=401,
+        )
+
     content_length = request.META.get("CONTENT_LENGTH")
     try:
         content_length = int(content_length or 0)
@@ -137,47 +371,121 @@ def chatbot_message(request):
     validated_payload = _validate_chat_payload(payload)
     if validated_payload is None:
         return JsonResponse(
-            {"error": "validation_error", "message": "The chat message or history is invalid."},
+            {"error": "validation_error", "message": "The chat message or conversation is invalid."},
             status=400,
         )
 
-    if is_record_lookup(validated_payload['message']):
-        if _is_rate_limited(request):
-            return JsonResponse(
-                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
-                status=429,
-            )
-        return JsonResponse({"reply": local_record_reply(request, validated_payload['message']), "local": True})
-
-    staff_reply = staff_portal_help_reply(request, validated_payload['message'])
-    if staff_reply is not None:
-        if _is_rate_limited(request):
-            return JsonResponse(
-                {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
-                status=429,
-            )
-        return JsonResponse({"reply": staff_reply, "local": True})
-
-    api_key = settings.AI_SERVICE_API_KEY.strip()
-    if not api_key:
-        return JsonResponse(
-            {"error": "service_misconfigured", "message": "The assistant is not configured yet."},
-            status=503,
-        )
     if _is_rate_limited(request):
         return JsonResponse(
             {"error": "rate_limited", "message": "The chat usage limit has been reached. Please try again later."},
             status=429,
         )
 
-    validated_payload["role"] = _role_for_request(request)
-    # Do not send client-supplied conversation history to the model. It can contain
-    # stale private answers from an earlier chat session or arbitrary role context.
-    validated_payload["history"] = []
+    role = _role_for_request(request)
+    conversation = None
+    if validated_payload['conversation_id'] is not None:
+        conversation = _owned_conversation(
+            request,
+            validated_payload['conversation_id'],
+            role,
+        )
+        if conversation is None:
+            return JsonResponse({"error": "conversation_not_found"}, status=404)
+
+    message_text = validated_payload['message']
+    local_reply = None
+    if is_record_lookup(message_text):
+        local_reply = local_record_reply(request, message_text)
+    else:
+        local_reply = staff_portal_help_reply(request, message_text)
+
+    api_key = settings.AI_SERVICE_API_KEY.strip()
+    if local_reply is None and not api_key:
+        return JsonResponse(
+            {"error": "service_misconfigured", "message": "The assistant is not configured yet."},
+            status=503,
+        )
+
+    if conversation is None:
+        conversation = ChatConversation.objects.create(
+            user=request.user,
+            role=role,
+            title=message_text[:160],
+        )
+
+    if local_reply is not None:
+        _append_chat_message(
+            conversation,
+            ChatMessage.ROLE_USER,
+            message_text,
+            is_local=True,
+        )
+        _append_chat_message(
+            conversation,
+            ChatMessage.ROLE_ASSISTANT,
+            local_reply,
+            is_local=True,
+        )
+        return JsonResponse({
+            "reply": local_reply,
+            "local": True,
+            "conversation_id": conversation.pk,
+        })
+
+    provider_history = list(
+        conversation.messages.filter(is_local=False)
+        .order_by('-created_at', '-pk')[:MAX_HISTORY_MESSAGES]
+    )
+    provider_history.reverse()
+    provider_history = [
+        {
+            'role': item.role,
+            'content': item.content[:MAX_HISTORY_ITEM_LENGTH],
+        }
+        for item in provider_history
+    ]
+    user_message = _append_chat_message(
+        conversation,
+        ChatMessage.ROLE_USER,
+        message_text,
+    )
+    ai_payload = {
+        'role': role,
+        'message': message_text,
+        'history': provider_history,
+    }
+
+    def save_local_fallback(reply):
+        user_message.is_local = True
+        user_message.save(update_fields=['is_local'])
+        _append_chat_message(
+            conversation,
+            ChatMessage.ROLE_ASSISTANT,
+            reply,
+            is_local=True,
+        )
+        return JsonResponse({
+            'reply': reply,
+            'local': True,
+            'conversation_id': conversation.pk,
+        })
+
+    def failed_response(error, message, status):
+        user_message.is_local = True
+        user_message.save(update_fields=['is_local'])
+        return JsonResponse(
+            {
+                'error': error,
+                'message': message,
+                'conversation_id': conversation.pk,
+            },
+            status=status,
+        )
+
     try:
         response = requests.post(
             f"{settings.AI_SERVICE_URL.rstrip('/')}/chat",
-            json=validated_payload,
+            json=ai_payload,
             headers={"X-API-Key": api_key},
             timeout=(3, 35),
         )
@@ -185,38 +493,26 @@ def chatbot_message(request):
         logger.warning("Chatbot AI service request timed out")
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "service_timeout", "message": "The assistant took too long to respond."},
-            status=504,
-        )
+            return save_local_fallback(staff_fallback)
+        return failed_response("service_timeout", "The assistant took too long to respond.", 504)
     except requests.RequestException:
         logger.warning("Chatbot AI service request failed")
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
-            status=503,
-        )
+            return save_local_fallback(staff_fallback)
+        return failed_response("service_unavailable", "The assistant is temporarily unavailable.", 503)
 
     if response.status_code == 429:
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "rate_limited", "message": "The assistant has reached its current usage limit."},
-            status=429,
-        )
+            return save_local_fallback(staff_fallback)
+        return failed_response("rate_limited", "The assistant has reached its current usage limit.", 429)
     if response.status_code != 200:
         logger.warning("Chatbot AI service returned HTTP status %s", response.status_code)
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "service_unavailable", "message": "The assistant is temporarily unavailable."},
-            status=503,
-        )
+            return save_local_fallback(staff_fallback)
+        return failed_response("service_unavailable", "The assistant is temporarily unavailable.", 503)
 
     try:
         result = response.json()
@@ -224,23 +520,23 @@ def chatbot_message(request):
         logger.warning("Chatbot AI service returned invalid JSON")
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
-            status=502,
-        )
+            return save_local_fallback(staff_fallback)
+        return failed_response("invalid_service_response", "The assistant returned an invalid response.", 502)
 
     reply = result.get("reply") if isinstance(result, dict) else None
     if not isinstance(reply, str) or not reply.strip():
         logger.warning("Chatbot AI service response did not contain a reply")
         staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
         if staff_fallback is not None:
-            return JsonResponse({"reply": staff_fallback, "local": True})
-        return JsonResponse(
-            {"error": "invalid_service_response", "message": "The assistant returned an invalid response."},
-            status=502,
-        )
-    return JsonResponse({"reply": reply.strip()})
+            return save_local_fallback(staff_fallback)
+        return failed_response("invalid_service_response", "The assistant returned an invalid response.", 502)
+
+    reply = reply.strip()
+    _append_chat_message(conversation, ChatMessage.ROLE_ASSISTANT, reply)
+    return JsonResponse({
+        "reply": reply,
+        "conversation_id": conversation.pk,
+    })
 
 
 @login_required(login_url='admin_login')

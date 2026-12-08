@@ -3,6 +3,7 @@ from datetime import timedelta
 from allauth.decorators import rate_limit
 
 from django.contrib import messages
+from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -99,8 +100,9 @@ def child_portal_login(request):
         if form.is_valid():
             clear_login_failures(request)
             login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
-            if not form.cleaned_data.get('remember'):
-                request.session.set_expiry(0)
+            request.session.set_expiry(
+                settings.SESSION_COOKIE_AGE if form.cleaned_data.get('remember') else 0
+            )
             messages.success(request, 'Signed in to the Child Portal.')
             return redirect('child_portal_dashboard')
         if not form.awaiting_approval:

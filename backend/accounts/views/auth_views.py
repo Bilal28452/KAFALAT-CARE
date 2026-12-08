@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 
 from ..forms import AdminLoginForm, AdminSignupForm, UserProfileForm
 from ..models import AccountProfile
@@ -170,6 +171,34 @@ def get_requested_role(request):
     return role if role in valid_roles else AccountProfile.ROLE_ADMIN
 
 
+@require_GET
+@never_cache
+@rate_limit(action='signup')
+def social_signup_start(request, provider):
+    provider = provider.casefold()
+    if provider not in {'google', 'github', 'microsoft'}:
+        return redirect('index')
+    role = get_requested_role(request)
+    request.session['kafalat_social_signup_role'] = role
+
+    from allauth.socialaccount.models import SocialApp
+
+    if not SocialApp.objects.filter(provider=provider, sites__id=settings.SITE_ID).exists():
+        messages.warning(
+            request,
+            f'{provider.title()} sign-in is not configured yet. You can sign up with the form or ask an administrator to configure this provider.',
+        )
+        if request.GET.get('flow') == 'signup':
+            if role == AccountProfile.ROLE_DONOR:
+                return redirect('donor_signup')
+            if role == AccountProfile.ROLE_SPONSOR:
+                return redirect('sponsor_signup')
+            return redirect(f"{reverse('admin_signup')}?role={role}")
+        return redirect(account_login_url(role))
+
+    return redirect(reverse(f'{provider}_login'))
+
+
 def index(request):
     return render(request, 'accounts/index.html')
 
@@ -224,8 +253,9 @@ def user_login(request):
             clear_login_failures(request)
             # Specify backend to avoid multiple backends error
             login(request, form.user, backend='django.contrib.auth.backends.ModelBackend')
-            if not form.cleaned_data.get('remember'):
-                request.session.set_expiry(0)
+            request.session.set_expiry(
+                settings.SESSION_COOKIE_AGE if form.cleaned_data.get('remember') else 0
+            )
             messages.success(request, 'Signed in successfully.')
             role = form.user.account_profile.role
             if role == AccountProfile.ROLE_DONOR:

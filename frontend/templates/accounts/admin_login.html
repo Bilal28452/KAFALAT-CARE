@@ -154,13 +154,13 @@
                 </div>
 
                 <div class="social-buttons">
-                    <a class="social-btn google" href="{% url 'google_login' %}" title="Continue with Google">
+                    <a class="social-btn google" href="{% url 'social_signup_start' 'google' %}?role={{ selected_role|urlencode }}" title="Continue with Google">
                         <i class="bi bi-google"></i>
                     </a>
-                    <a class="social-btn github" href="{% url 'github_login' %}" title="Continue with GitHub">
+                    <a class="social-btn github" href="{% url 'social_signup_start' 'github' %}?role={{ selected_role|urlencode }}" title="Continue with GitHub">
                         <i class="bi bi-github"></i>
                     </a>
-                    <a class="social-btn microsoft" href="{% url 'microsoft_login' %}" title="Continue with Microsoft">
+                    <a class="social-btn microsoft" href="{% url 'social_signup_start' 'microsoft' %}?role={{ selected_role|urlencode }}" title="Continue with Microsoft">
                         <i class="bi bi-microsoft"></i>
                     </a>
                 </div>

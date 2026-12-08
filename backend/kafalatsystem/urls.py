@@ -20,12 +20,20 @@ from allauth.decorators import rate_limit
 from accounts import views as account_views
 from django.conf import settings
 from django.conf.urls.static import static
-from accounts.views.chatbot_views import chatbot_message
+from accounts.views.chatbot_views import (
+    chatbot_conversation_detail,
+    chatbot_conversations,
+    chatbot_learning,
+    chatbot_message,
+)
 from accounts.views.chatbot_document_views import chatbot_document_summary
 
 urlpatterns = [
     path('', account_views.index, name='home'),
     path('api/chatbot/message/', chatbot_message, name='chatbot_message'),
+    path('api/chatbot/conversations/', chatbot_conversations, name='chatbot_conversations'),
+    path('api/chatbot/conversations/<int:conversation_id>/', chatbot_conversation_detail, name='chatbot_conversation_detail'),
+    path('api/chatbot/learning/', chatbot_learning, name='chatbot_learning'),
     path('api/chatbot/summarize-document/', chatbot_document_summary, name='chatbot_document_summary'),
     path('admin/login/', rate_limit(action='login')(admin.site.login), name='admin_site_login'),
     path('admin/', admin.site.urls),

@@ -6,6 +6,13 @@
     const panel = root.querySelector('#kc-chatbot-panel');
     const launcher = root.querySelector('.kc-chatbot__launcher');
     const closeButton = root.querySelector('.kc-chatbot__close');
+    const newChatButton = root.querySelector('#kc-chatbot-new');
+    const historyToggle = root.querySelector('#kc-chatbot-history-toggle');
+    const historyPanel = root.querySelector('#kc-chatbot-history');
+    const historyList = root.querySelector('#kc-chatbot-history-list');
+    const clearHistoryButton = root.querySelector('#kc-chatbot-clear-history');
+    const startQuizButton = root.querySelector('#kc-chatbot-start-quiz');
+    const learningProgressButton = root.querySelector('#kc-chatbot-learning-progress');
     const form = root.querySelector('#kc-chatbot-form');
     const input = root.querySelector('#kc-chatbot-input');
     const messages = root.querySelector('#kc-chatbot-messages');
@@ -22,9 +29,16 @@
     const consentCheckbox = root.querySelector('#kc-chatbot-consent');
     const endpoint = root.dataset.chatUrl;
     const summarizeEndpoint = root.dataset.summarizeUrl;
+    const conversationsEndpoint = root.dataset.conversationsUrl;
+    const learningEndpoint = root.dataset.learningUrl;
+    const isStudent = root.dataset.isStudent === 'true';
     const canSummarize = root.dataset.canSummarize === 'true';
     const csrfToken = form.querySelector('[name="csrfmiddlewaretoken"]').value;
-    const conversation = [];
+    const welcomeTemplate = messages.querySelector('.kc-chatbot__welcome').cloneNode(true);
+    const suggestionsTemplate = messages.querySelector('.kc-chatbot__suggestions').cloneNode(true);
+    const learningTools = messages.querySelector('.kc-chatbot__learning-tools');
+    const learningToolsTemplate = learningTools ? learningTools.cloneNode(true) : null;
+    let activeConversationId = null;
     let selectedFile = null;
     let recognition = null;
     let isListening = false;
@@ -78,6 +92,265 @@
       }
       messages.appendChild(message);
       messages.scrollTop = messages.scrollHeight;
+    }
+
+    function resetMessages() {
+      const initialContent = [welcomeTemplate.cloneNode(true), suggestionsTemplate.cloneNode(true)];
+      if (learningToolsTemplate) initialContent.push(learningToolsTemplate.cloneNode(true));
+      messages.replaceChildren(...initialContent);
+      bindSuggestions();
+      bindLearningTools();
+    }
+
+    function appendLearningCard(title, lines) {
+      const card = document.createElement('section');
+      card.className = 'kc-chatbot__learning-card';
+      const heading = document.createElement('h3');
+      heading.textContent = title;
+      card.appendChild(heading);
+      lines.forEach(function (line) {
+        const paragraph = document.createElement('p');
+        paragraph.textContent = line;
+        card.appendChild(paragraph);
+      });
+      messages.appendChild(card);
+      messages.scrollTop = messages.scrollHeight;
+      return card;
+    }
+
+    function learningRequest(payload) {
+      return fetch(learningEndpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+        body: JSON.stringify(payload)
+      }).then(parseResponse);
+    }
+
+    function showLearningProgress() {
+      fetch(learningEndpoint, { credentials: 'same-origin' })
+        .then(parseResponse)
+        .then(function (data) {
+          const card = appendLearningCard('Your learning progress', [
+            'Study level: ' + data.grade,
+            'Quiz scores are practice results, not an IQ measurement.'
+          ]);
+          if (!data.recent_results.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'Complete a quiz to start building your progress history.';
+            card.appendChild(empty);
+            return;
+          }
+          data.subject_summary.forEach(function (summary) {
+            const line = document.createElement('p');
+            line.textContent = summary.subject + ' average: ' + summary.average_score + '% - ' + summary.level + ' (' + summary.attempts + ' quizzes)';
+            card.appendChild(line);
+          });
+          const clearButton = document.createElement('button');
+          clearButton.type = 'button';
+          clearButton.className = 'kc-chatbot__quiz-choice';
+          clearButton.textContent = 'Clear quiz history';
+          clearButton.addEventListener('click', function () {
+            if (!window.confirm('Delete your saved learning quiz results?')) return;
+            fetch(learningEndpoint, {
+              method: 'DELETE',
+              credentials: 'same-origin',
+              headers: { 'X-CSRFToken': csrfToken }
+            })
+              .then(parseResponse)
+              .then(function () {
+                card.remove();
+                appendLearningCard('Learning history cleared', ['Your saved quiz scores have been deleted.']);
+              })
+              .catch(showRequestError);
+          });
+          card.appendChild(clearButton);
+          data.recent_results.forEach(function (result) {
+            const line = document.createElement('p');
+            line.textContent = result.subject + ': ' + result.score + '% - ' + result.level;
+            card.appendChild(line);
+          });
+        })
+        .catch(showRequestError);
+    }
+
+    function showQuizQuestion(quiz, questionIndex, answers) {
+      if (questionIndex >= quiz.questions.length) {
+        learningRequest({ action: 'submit', quiz_id: quiz.quiz_id, answers: answers })
+          .then(function (result) {
+            appendLearningCard(
+              result.level + ' | ' + result.score + '%',
+              [quiz.subject + ': ' + result.correct + ' of ' + result.total + ' correct.', result.next_step]
+            );
+            result.feedback.forEach(function (item, index) {
+              appendLearningCard(
+                (item.correct ? 'Correct' : "Let's learn this one") + ' | Question ' + (index + 1),
+                [item.prompt, 'Answer: ' + item.correct_answer, item.explanation]
+              );
+            });
+          })
+          .catch(showRequestError);
+        return;
+      }
+
+      const question = quiz.questions[questionIndex];
+      const card = appendLearningCard(
+        quiz.subject + ' quiz | ' + (questionIndex + 1) + ' of ' + quiz.questions.length,
+        [quiz.grade + ' | ' + question.prompt]
+      );
+      question.choices.forEach(function (choice, choiceIndex) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'kc-chatbot__quiz-choice';
+        button.textContent = choice;
+        button.addEventListener('click', function () {
+          card.querySelectorAll('button').forEach(function (answerButton) {
+            answerButton.disabled = true;
+          });
+          answers.push(choiceIndex);
+          showQuizQuestion(quiz, questionIndex + 1, answers);
+        });
+        card.appendChild(button);
+      });
+    }
+
+    function startLearningQuiz() {
+      fetch(learningEndpoint, { credentials: 'same-origin' })
+        .then(parseResponse)
+        .then(function (data) {
+          const card = appendLearningCard('Choose a subject', ['Questions are selected for ' + data.grade + '.']);
+          data.subjects.forEach(function (subject) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'kc-chatbot__quiz-choice';
+            button.textContent = subject;
+            button.addEventListener('click', function () {
+              card.remove();
+              learningRequest({ action: 'start', subject: subject })
+                .then(function (quiz) { showQuizQuestion(quiz, 0, []); })
+                .catch(showRequestError);
+            });
+            card.appendChild(button);
+          });
+        })
+        .catch(showRequestError);
+    }
+
+    function bindLearningTools() {
+      if (!isStudent) return;
+      const start = messages.querySelector('#kc-chatbot-start-quiz');
+      const progress = messages.querySelector('#kc-chatbot-learning-progress');
+      if (start) start.addEventListener('click', startLearningQuiz);
+      if (progress) progress.addEventListener('click', showLearningProgress);
+    }
+
+    function endpointForConversation(conversationId) {
+      return conversationsEndpoint + encodeURIComponent(conversationId) + '/';
+    }
+
+    function renderHistory(items) {
+      historyList.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.className = 'kc-chatbot__history-empty';
+        empty.textContent = 'No saved conversations yet.';
+        historyList.appendChild(empty);
+        return;
+      }
+
+      items.forEach(function (item) {
+        const row = document.createElement('div');
+        row.className = 'kc-chatbot__history-row';
+        const openButton = document.createElement('button');
+        openButton.type = 'button';
+        openButton.className = 'kc-chatbot__history-item';
+        openButton.textContent = item.title || 'Conversation';
+        openButton.title = item.title || 'Conversation';
+        openButton.setAttribute('aria-current', String(Number(item.id) === Number(activeConversationId)));
+        openButton.addEventListener('click', function () {
+          fetch(endpointForConversation(item.id), { credentials: 'same-origin' })
+            .then(parseResponse)
+            .then(function (data) {
+              const saved = data.conversation;
+              activeConversationId = saved.id;
+              messages.replaceChildren();
+              saved.messages.forEach(function (message) {
+                appendMessage(message.content, message.role === 'user');
+              });
+              if (!saved.messages.length) resetMessages();
+              historyPanel.hidden = true;
+              historyToggle.setAttribute('aria-expanded', 'false');
+              renderHistory(items);
+            })
+            .catch(showRequestError);
+        });
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'kc-chatbot__history-delete';
+        deleteButton.setAttribute('aria-label', 'Delete conversation');
+        deleteButton.title = 'Delete conversation';
+        deleteButton.innerHTML = '<i class="bi bi-trash3" aria-hidden="true"></i>';
+        deleteButton.addEventListener('click', function () {
+          if (!window.confirm('Delete this saved conversation?')) return;
+          fetch(endpointForConversation(item.id), {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'X-CSRFToken': csrfToken }
+          })
+            .then(parseResponse)
+            .then(function () {
+              if (Number(activeConversationId) === Number(item.id)) {
+                activeConversationId = null;
+                resetMessages();
+              }
+              return loadConversations();
+            })
+            .catch(showRequestError);
+        });
+
+        row.appendChild(openButton);
+        row.appendChild(deleteButton);
+        historyList.appendChild(row);
+      });
+    }
+
+    function loadConversations() {
+      return fetch(conversationsEndpoint, { credentials: 'same-origin' })
+        .then(parseResponse)
+        .then(function (data) {
+          renderHistory(data.conversations || []);
+          return data.conversations || [];
+        });
+    }
+
+    function loadMostRecentConversation() {
+      loadConversations()
+        .then(function (items) {
+          if (!items.length) return;
+          return fetch(endpointForConversation(items[0].id), { credentials: 'same-origin' })
+            .then(parseResponse)
+            .then(function (data) {
+              const saved = data.conversation;
+              activeConversationId = saved.id;
+              messages.replaceChildren();
+              saved.messages.forEach(function (message) {
+                appendMessage(message.content, message.role === 'user');
+              });
+              if (!saved.messages.length) resetMessages();
+              loadConversations();
+            });
+        })
+        .catch(showRequestError);
+    }
+
+    function bindSuggestions() {
+      messages.querySelectorAll('.kc-chatbot__suggestion').forEach(function (suggestion) {
+        suggestion.addEventListener('click', function () {
+          input.value = suggestion.textContent.trim();
+          form.requestSubmit();
+        });
+      });
     }
 
     function setBusy(isBusy) {
@@ -181,6 +454,7 @@
         if (!response.ok) {
           const error = new Error(data.message || 'The assistant is temporarily unavailable.');
           error.status = response.status;
+          error.data = data;
           throw error;
         }
         return data;
@@ -188,6 +462,10 @@
     }
 
     function showRequestError(error) {
+      if (error.data && error.data.conversation_id) {
+        activeConversationId = error.data.conversation_id;
+        loadConversations();
+      }
       const message = error.status === 429
         ? 'The free AI usage limit has been reached. Please try again later.'
         : error.status && error.message
@@ -202,6 +480,36 @@
 
     closeButton.addEventListener('click', function () {
       setOpen(false);
+    });
+
+    newChatButton.addEventListener('click', function () {
+      activeConversationId = null;
+      resetMessages();
+      historyPanel.hidden = true;
+      historyToggle.setAttribute('aria-expanded', 'false');
+      input.focus();
+    });
+
+    historyToggle.addEventListener('click', function () {
+      historyPanel.hidden = !historyPanel.hidden;
+      historyToggle.setAttribute('aria-expanded', String(!historyPanel.hidden));
+      if (!historyPanel.hidden) loadConversations().catch(showRequestError);
+    });
+
+    clearHistoryButton.addEventListener('click', function () {
+      if (!window.confirm('Delete all your saved chatbot conversations? This cannot be undone.')) return;
+      fetch(conversationsEndpoint, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'X-CSRFToken': csrfToken }
+      })
+        .then(parseResponse)
+        .then(function () {
+          activeConversationId = null;
+          resetMessages();
+          return loadConversations();
+        })
+        .catch(showRequestError);
     });
 
     root.addEventListener('keydown', function (event) {
@@ -267,6 +575,7 @@
         upload.append('document', selectedFile);
         upload.append('instruction', instruction);
         upload.append('consent', 'true');
+        if (activeConversationId) upload.append('conversation_id', activeConversationId);
         setBusy(true);
 
         fetch(summarizeEndpoint, {
@@ -281,6 +590,10 @@
               throw new Error('The assistant returned an invalid summary.');
             }
             appendMessage(data.reply, false);
+            activeConversationId = data.conversation_id;
+            return loadConversations();
+          })
+          .then(function () {
             input.focus();
           })
           .catch(showRequestError)
@@ -297,8 +610,6 @@
 
       appendMessage(text, true);
       input.value = '';
-      const history = conversation.slice(-6);
-      conversation.push({ role: 'user', content: text });
       setBusy(true);
 
       fetch(endpoint, {
@@ -308,7 +619,7 @@
           'Content-Type': 'application/json',
           'X-CSRFToken': csrfToken
         },
-        body: JSON.stringify({ message: text, history: history })
+        body: JSON.stringify({ message: text, conversation_id: activeConversationId })
       })
         .then(parseResponse)
         .then(function (data) {
@@ -316,12 +627,8 @@
             throw new Error('The assistant returned an invalid response.');
           }
           appendMessage(data.reply, false, data.download_url, data.download_label);
-          if (data.local === true) {
-            // Local record answers must never be sent to the AI provider as chat history.
-            conversation.pop();
-          } else {
-            conversation.push({ role: 'assistant', content: data.reply });
-          }
+          activeConversationId = data.conversation_id;
+          loadConversations();
           input.focus();
         })
         .catch(showRequestError)
@@ -331,12 +638,9 @@
         });
     });
 
-    root.querySelectorAll('.kc-chatbot__suggestion').forEach(function (suggestion) {
-      suggestion.addEventListener('click', function () {
-        input.value = suggestion.textContent.trim();
-        form.requestSubmit();
-      });
-    });
+    bindSuggestions();
+    bindLearningTools();
+    loadMostRecentConversation();
   }
 
   if (document.readyState === 'loading') {

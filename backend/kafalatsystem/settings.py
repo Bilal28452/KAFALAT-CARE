@@ -141,7 +141,11 @@ ACCOUNT_RATE_LIMITS = {
     'signup': '5/h/ip',
 }
 SOCIALACCOUNT_QUERY_EMAIL = True
-SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_AUTO_SIGNUP = False
+SOCIALACCOUNT_ADAPTER = 'accounts.adapters.KafalatSocialAccountAdapter'
+SOCIALACCOUNT_FORMS = {
+    'signup': 'accounts.forms.KafalatSocialSignupForm',
+}
 
 TEMPLATES = [
     {
