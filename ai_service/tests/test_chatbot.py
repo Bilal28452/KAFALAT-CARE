@@ -82,7 +82,8 @@ def test_sponsor_help_explains_messages_with_portal_labels():
 def test_role_instruction_allows_general_questions_and_keeps_portal_scope():
     instruction = system_instruction_for("public")
     assert "Answer general knowledge questions too" in instruction
-    assert "KafalatCare-specific questions, use only the role-scoped knowledge" in instruction
+    assert "KafalatCare-specific questions, use the role-scoped knowledge" in instruction
+    assert "general role capability overview" in instruction
 
 
 def test_child_instruction_supports_student_learning_without_claiming_private_records():
@@ -114,7 +115,7 @@ def test_gemini_request_is_built_and_parsed_without_network(monkeypatch):
 
     def fake_urlopen(request, timeout):
         assert request.get_method() == "POST"
-        assert timeout == 30
+        assert timeout == 15
         body = json.loads(request.data.decode("utf-8"))
         assert "Current portal role: sponsor" in body["systemInstruction"]["parts"][0]["text"]
         assert body["contents"][-1]["parts"][0]["text"] == "Dashboard kahan hai?"

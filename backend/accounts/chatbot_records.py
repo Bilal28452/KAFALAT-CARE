@@ -29,11 +29,19 @@ def is_record_lookup(message):
 def _role_and_staff_kind(request):
     if not request.user.is_authenticated:
         return "public", None
-    if request.user.is_superuser:
-        return AccountProfile.ROLE_ADMIN, None
-
     profile = AccountProfile.objects.filter(user=request.user).only("role").first()
-    role = profile.role if profile else "public"
+    if profile and profile.role in {
+        AccountProfile.ROLE_ADMIN,
+        AccountProfile.ROLE_DONOR,
+        AccountProfile.ROLE_SPONSOR,
+        AccountProfile.ROLE_STAFF,
+        AccountProfile.ROLE_CHILD,
+    }:
+        role = profile.role
+    elif request.user.is_superuser:
+        role = AccountProfile.ROLE_ADMIN
+    else:
+        role = "public"
     if role != AccountProfile.ROLE_STAFF:
         return role, None
 

@@ -16,7 +16,13 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import AccountProfile, ChatConversation, ChatMessage, LearningQuizAttempt
 from accounts.chatbot_records import is_record_lookup, local_record_reply
 from accounts.chatbot_finance import donation_summary_pdf
-from accounts.chatbot_local import staff_portal_help_reply
+from accounts.chatbot_local import (
+    offline_portal_reply,
+    child_portal_help_reply,
+    role_capabilities_reply,
+    sponsor_portal_help_reply,
+    staff_portal_help_reply,
+)
 from accounts.chatbot_learning import build_quiz, learning_level, public_questions, subject_key
 from children.models import Child, EducationResult
 
@@ -62,11 +68,11 @@ def _is_rate_limited(request):
 def _role_for_request(request):
     if not request.user.is_authenticated:
         return PUBLIC_ROLE
-    if request.user.is_superuser:
-        return AccountProfile.ROLE_ADMIN
     profile = AccountProfile.objects.filter(user=request.user).only("role").first()
     if profile and profile.role in ALLOWED_ROLES:
         return profile.role
+    if request.user.is_superuser:
+        return AccountProfile.ROLE_ADMIN
     return PUBLIC_ROLE
 
 
@@ -394,17 +400,21 @@ def chatbot_message(request):
 
     message_text = validated_payload['message']
     local_reply = None
-    if is_record_lookup(message_text):
+    role_specific_reply = (
+        role_capabilities_reply(request, role, message_text)
+        or sponsor_portal_help_reply(request, message_text)
+        or child_portal_help_reply(request, message_text)
+    )
+    if role_specific_reply is not None:
+        local_reply = role_specific_reply
+    elif is_record_lookup(message_text):
         local_reply = local_record_reply(request, message_text)
     else:
         local_reply = staff_portal_help_reply(request, message_text)
 
     api_key = settings.AI_SERVICE_API_KEY.strip()
     if local_reply is None and not api_key:
-        return JsonResponse(
-            {"error": "service_misconfigured", "message": "The assistant is not configured yet."},
-            status=503,
-        )
+        local_reply = offline_portal_reply(request, role, message_text)
 
     if conversation is None:
         conversation = ChatConversation.objects.create(
@@ -470,18 +480,6 @@ def chatbot_message(request):
             'conversation_id': conversation.pk,
         })
 
-    def failed_response(error, message, status):
-        user_message.is_local = True
-        user_message.save(update_fields=['is_local'])
-        return JsonResponse(
-            {
-                'error': error,
-                'message': message,
-                'conversation_id': conversation.pk,
-            },
-            status=status,
-        )
-
     try:
         response = requests.post(
             f"{settings.AI_SERVICE_URL.rstrip('/')}/chat",
@@ -491,45 +489,27 @@ def chatbot_message(request):
         )
     except requests.Timeout:
         logger.warning("Chatbot AI service request timed out")
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("service_timeout", "The assistant took too long to respond.", 504)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
     except requests.RequestException:
         logger.warning("Chatbot AI service request failed")
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("service_unavailable", "The assistant is temporarily unavailable.", 503)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
 
     if response.status_code == 429:
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("rate_limited", "The assistant has reached its current usage limit.", 429)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
     if response.status_code != 200:
         logger.warning("Chatbot AI service returned HTTP status %s", response.status_code)
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("service_unavailable", "The assistant is temporarily unavailable.", 503)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
 
     try:
         result = response.json()
     except requests.JSONDecodeError:
         logger.warning("Chatbot AI service returned invalid JSON")
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("invalid_service_response", "The assistant returned an invalid response.", 502)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
 
     reply = result.get("reply") if isinstance(result, dict) else None
     if not isinstance(reply, str) or not reply.strip():
         logger.warning("Chatbot AI service response did not contain a reply")
-        staff_fallback = staff_portal_help_reply(request, validated_payload['message'], fallback=True)
-        if staff_fallback is not None:
-            return save_local_fallback(staff_fallback)
-        return failed_response("invalid_service_response", "The assistant returned an invalid response.", 502)
+        return save_local_fallback(offline_portal_reply(request, role, message_text))
 
     reply = reply.strip()
     _append_chat_message(conversation, ChatMessage.ROLE_ASSISTANT, reply)

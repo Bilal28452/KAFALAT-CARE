@@ -32,7 +32,7 @@ def ensure_account_profile_exists(request, user, **kwargs):
 
 @receiver(django_user_logged_in, dispatch_uid='accounts.audit_successful_login')
 def audit_successful_login(sender, request, user, **kwargs):
-    if request is None:
+    if request is None or not hasattr(request, 'user'):
         return
 
     role_name = audit_role_label(user) or 'Unknown'

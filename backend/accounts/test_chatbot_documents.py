@@ -74,7 +74,8 @@ class ChatbotDocumentBridgeTests(TestCase):
         result = self.post_document()
 
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json(), {"reply": "Summary"})
+        self.assertEqual(result.json()["reply"], "Summary")
+        self.assertIsInstance(result.json()["conversation_id"], int)
         self.assertEqual(post.call_args.kwargs["data"]["role"], "sponsor")
         self.assertEqual(post.call_args.kwargs["data"]["consent"], "true")
         self.assertEqual(
