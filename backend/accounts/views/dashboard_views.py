@@ -1,8 +1,17 @@
+from io import BytesIO
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
+from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
+from openpyxl.styles import Font
 
 from .auth_views import is_admin_user
 from .nav_views import (
@@ -187,13 +196,6 @@ def dashboard(request):
     if request.GET.get('section') == 'sponsorships':
         return redirect('sponsorship_list')
     
-    accounts_dashboard.record_audit_log(
-        request,
-        action='VIEW',
-        module='Dashboard',
-        details=f"Viewed {request.GET.get('section', 'overview')} dashboard section",
-    )
-    
     context = dashboard_context(request)
     context['uncovered_leave_alerts'] = leave_alert_state['gaps']
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -231,3 +233,123 @@ def audit_log_detail(request, pk):
         'audit_log': audit_log,
     })
     return render(request, 'accounts/audit_log_detail.html', context)
+
+
+@login_required(login_url='admin_login')
+def audit_log_export(request):
+    if not is_admin_user(request.user):
+        return HttpResponseForbidden('Only admin accounts can export audit logs.')
+
+    logs, period, filter_error = accounts_dashboard.audit_log_queryset(request.GET)
+    if filter_error:
+        return HttpResponseBadRequest(filter_error)
+
+    workbook = Workbook(write_only=True)
+    worksheet = workbook.create_sheet('Audit Logs')
+    worksheet.freeze_panes = 'A2'
+    header_cells = [
+        WriteOnlyCell(worksheet, value=heading)
+        for heading in (
+            'Timestamp', 'User', 'Username', 'User Role', 'Action', 'Module',
+            'Record ID', 'IP Address', 'User Agent', 'Status', 'Details',
+        )
+    ]
+    for cell in header_cells:
+        cell.font = Font(bold=True)
+    worksheet.append(header_cells)
+
+    for log in logs.iterator(chunk_size=1000):
+        user = log.user
+        full_name = user.get_full_name().strip() if user else ''
+        username = user.get_username() if user else 'System'
+        created_at = (
+            timezone.localtime(log.created_at)
+            if timezone.is_aware(log.created_at) else log.created_at
+        )
+        timestamp = created_at.strftime('%Y-%m-%d %H:%M:%S')
+        values = (
+            timestamp,
+            full_name or username,
+            username,
+            log.user_role,
+            log.action,
+            log.module,
+            log.record_id,
+            log.ip_address or '',
+            log.user_agent,
+            log.get_status_display(),
+            log.details,
+        )
+        cells = []
+        for value in values:
+            cell = WriteOnlyCell(worksheet, value='' if value is None else str(value))
+            # Keep logged user input as text so spreadsheet formulas cannot run on open.
+            cell.data_type = 's'
+            cells.append(cell)
+        worksheet.append(cells)
+
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+
+    date_range = ''
+    if period == 'custom':
+        date_range = f" ({request.GET.get('start_date')} to {request.GET.get('end_date')})"
+    accounts_dashboard.record_audit_log(
+        request,
+        action='DOWNLOAD',
+        module='Audit Logs',
+        details=f'Exported audit logs for {period.replace("_", " ")}{date_range}.',
+    )
+
+    filename = f'audit_logs_{timezone.localdate():%Y%m%d}.xlsx'
+    response = HttpResponse(
+        output.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+@login_required(login_url='admin_login')
+@require_POST
+def audit_account_toggle(request, user_id):
+    if not is_admin_user(request.user):
+        return HttpResponseForbidden('Only admin accounts can change account access.')
+
+    User = get_user_model()
+    target_user = get_object_or_404(User.objects.select_related('account_profile'), pk=user_id)
+    if target_user.pk == request.user.pk:
+        messages.error(request, 'You cannot block your own account from the audit log.')
+        return redirect(f"{reverse('dashboard')}?section=audit")
+
+    was_active = target_user.is_active
+    target_is_admin = (
+        target_user.is_superuser
+        or getattr(getattr(target_user, 'account_profile', None), 'role', None)
+        == AccountProfile.ROLE_ADMIN
+    )
+    if was_active and target_is_admin:
+        active_admin_count = User.objects.filter(is_active=True).filter(
+            Q(is_superuser=True) | Q(account_profile__role=AccountProfile.ROLE_ADMIN),
+        ).distinct().count()
+        if active_admin_count <= 1:
+            messages.error(request, 'You cannot block the last active administrator account.')
+            return redirect(f"{reverse('dashboard')}?section=audit")
+
+    target_user.is_active = not was_active
+    target_user.save(update_fields=['is_active'])
+    action = 'BLOCK' if was_active else 'REACTIVATE'
+    action_description = 'blocked' if was_active else 'reactivated'
+    accounts_dashboard.record_audit_log(
+        request,
+        action=action,
+        module='Account Access',
+        record_id=str(target_user.pk),
+        details=f'Admin {action_description} account {target_user.get_username()} from the audit section.',
+    )
+    messages.success(
+        request,
+        f"Account {target_user.get_username()} has been {'blocked' if was_active else 'reactivated'}.",
+    )
+    return redirect(f"{reverse('dashboard')}?section=audit")

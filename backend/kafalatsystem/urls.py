@@ -27,9 +27,11 @@ from accounts.views.chatbot_views import (
     chatbot_message,
 )
 from accounts.views.chatbot_document_views import chatbot_document_summary
+from core.masked_app import masked_app
 
 urlpatterns = [
     path('', account_views.index, name='home'),
+    path('app/', masked_app, name='masked_app'),
     path('api/chatbot/message/', chatbot_message, name='chatbot_message'),
     path('api/chatbot/conversations/', chatbot_conversations, name='chatbot_conversations'),
     path('api/chatbot/conversations/<int:conversation_id>/', chatbot_conversation_detail, name='chatbot_conversation_detail'),

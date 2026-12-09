@@ -91,8 +91,6 @@ def education_dashboard(request):
                 'low_performance_count': low_perf_count,
             })
 
-    record_audit_log(request, 'VIEW', 'Education Dashboard', details='Viewed education dashboard')
-
     context = {
         'course_count': course_count,
         'teacher_count': teacher_count,

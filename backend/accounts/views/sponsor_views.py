@@ -171,7 +171,7 @@ def sponsor_login(request):
 def sponsor_logout(request):
     logout(request)
     messages.success(request, 'Signed out successfully.')
-    return redirect('login')
+    return redirect('home')
 
 
 def sponsor_dashboard_context(request):
@@ -347,7 +347,6 @@ def sponsor_dashboard(request):
     if not is_sponsor_user(request.user):
         messages.error(request, 'Only sponsor accounts can access the sponsor dashboard.')
         return redirect('index')
-    record_audit_log(request, 'VIEW', 'Sponsor Dashboard', details='Viewed sponsor dashboard')
     context = sponsor_dashboard_context(request)
     if context['active_section'] == 'additional_support':
         return render(request, 'accounts/sponsor_additional_support.html', context)

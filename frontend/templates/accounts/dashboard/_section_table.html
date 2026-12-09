@@ -18,26 +18,66 @@
   </div>
 
   <div class="card-body p-0">
+    {% if section.id == 'audit' %}
+    <div class="audit-log-toolbar p-3 border-bottom">
+      <form method="get" action="{% url 'dashboard' %}" class="row g-2 align-items-end">
+        <input type="hidden" name="section" value="audit">
+        <div class="col-12 col-md-4 col-lg-3">
+          <label for="auditPeriod" class="form-label mb-1">Date range</label>
+          <select id="auditPeriod" name="period" class="form-select" data-audit-period>
+            {% for value, label in section.period_choices %}
+            <option value="{{ value }}"{% if section.audit_period == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2" data-audit-custom-range>
+          <label for="auditStartDate" class="form-label mb-1">From</label>
+          <input type="date" id="auditStartDate" name="start_date" class="form-control" value="{{ section.audit_start_date }}" data-audit-start-date>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2" data-audit-custom-range>
+          <label for="auditEndDate" class="form-label mb-1">To</label>
+          <input type="date" id="auditEndDate" name="end_date" class="form-control" value="{{ section.audit_end_date }}" data-audit-end-date>
+        </div>
+        <div class="col-12 col-md-auto d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-success"><i class="bi bi-funnel me-1"></i>Apply filters</button>
+          <button type="submit" class="btn btn-outline-success" formaction="{% url 'audit_log_export' %}">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Download Excel
+          </button>
+        </div>
+      </form>
+      {% if section.audit_filter_error %}
+      <div class="alert alert-danger mt-3 mb-0" role="alert">{{ section.audit_filter_error }}</div>
+      {% endif %}
+      <div class="small text-muted mt-3">
+        {% if section.filtered_count %}
+          Showing {{ section.page_obj.start_index }} to {{ section.page_obj.end_index }} of {{ section.filtered_count }} audit records.
+        {% else %}
+          No audit records match this date range.
+        {% endif %}
+        Excel export includes all matching records across every page.
+      </div>
+    </div>
+    {% endif %}
     <div class="table-responsive">
-    <table class="table table-striped table-hover table-bordered align-middle mb-0">
+    <table class="table table-striped table-hover table-bordered align-middle mb-0{% if section.id == 'audit' %} audit-log-table{% endif %}">
       <thead class="table-light">
         <tr>
           <th>Sr. No.</th>
           {% for heading in section.headings %}
           <th>{{ heading }}</th>
           {% endfor %}
-          <th class="text-end">Actions</th>
+          <th class="text-end{% if section.id == 'audit' %} audit-log-actions-heading{% endif %}">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for row in section.rows %}
         <tr data-search-row>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter section.page_obj %}</td>
           {% for cell in row.cells %}
           <td>{{ cell|safe }}</td>
           {% endfor %}
-          <td class="text-end">
-            <div class="btn-group" role="group" aria-label="Record actions">
+          <td class="{% if section.id == 'audit' %}audit-log-actions-cell{% else %}text-end{% endif %}">
+            <div class="{% if section.id == 'audit' %}audit-log-actions d-flex flex-nowrap{% else %}btn-group{% endif %}" role="group" aria-label="Record actions">
               {% if row.view_url %}
               <a href="{{ row.view_url }}" class="btn btn-outline-success" aria-label="View record details" title="View details">
                 <i class="bi bi-eye"></i>
@@ -46,6 +86,18 @@
               <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#comingSoonModal">
                 <i class="bi bi-eye"></i>
               </button>
+              {% endif %}
+              {% if row.account_toggle_url %}
+              <form method="post" action="{{ row.account_toggle_url }}" class="d-inline-flex audit-account-action" {% if row.account_is_active and not row.account_toggle_disabled %}onsubmit="return confirm('Block account {{ row.account_name|escapejs }}? They will be signed out and unable to log in until reactivated.')"{% endif %}>
+                {% csrf_token %}
+                {% if row.account_toggle_disabled %}
+                <button type="button" class="btn {% if row.account_is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} audit-account-action-disabled" aria-label="{{ row.account_toggle_title }} {{ row.account_name }}" title="{{ row.account_toggle_title }}" aria-disabled="true" onclick="window.alert('{{ row.account_toggle_title|escapejs }}')">
+                {% else %}
+                <button type="submit" class="btn {% if row.account_is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" aria-label="{{ row.account_toggle_title }} {{ row.account_name }}" title="{{ row.account_toggle_title }}">
+                {% endif %}
+                  {% if row.account_is_active %}<i class="bi bi-person-slash me-1"></i>Block{% else %}<i class="bi bi-person-check me-1"></i>Reactivate{% endif %}
+                </button>
+              </form>
               {% endif %}
               {% if row.receipt_url %}<a href="{{ row.receipt_url }}" class="btn btn-outline-success" aria-label="Download payment receipt" title="Download payment receipt"><i class="bi bi-receipt"></i></a>{% endif %}
               {% if not section.hide_edit %}
@@ -83,5 +135,30 @@
       </tbody>
     </table>
     </div>
+    {% if section.id == 'audit' and section.page_obj.paginator.num_pages > 1 %}
+    <nav class="audit-log-pagination p-3" aria-label="Audit log pages">
+      <ul class="pagination pagination-sm justify-content-end mb-0">
+        {% if section.previous_page_url %}
+        <li class="page-item"><a class="page-link" href="{{ section.previous_page_url }}">Previous</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link">Previous</span></li>
+        {% endif %}
+        {% for page in section.pagination_pages %}
+          {% if page.is_gap %}
+        <li class="page-item disabled"><span class="page-link">{{ page.label }}</span></li>
+          {% elif page.is_current %}
+        <li class="page-item active" aria-current="page"><span class="page-link">{{ page.label }}</span></li>
+          {% else %}
+        <li class="page-item"><a class="page-link" href="{{ page.url }}">{{ page.label }}</a></li>
+          {% endif %}
+        {% endfor %}
+        {% if section.next_page_url %}
+        <li class="page-item"><a class="page-link" href="{{ section.next_page_url }}">Next</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link">Next</span></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
   </div>
 </section>

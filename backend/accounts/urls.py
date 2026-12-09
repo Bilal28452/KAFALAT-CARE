@@ -18,7 +18,8 @@ from accounts.views import (
     sponsor_child_detail, sponsor_application, sponsor_profile,
     sponsor_change_password, sponsor_health_tracking,
     sponsor_education_tracking, sponsor_meal_tracking, sponsor_child_reports,
-    audit_log_detail,
+    audit_log_detail, audit_log_export,
+    audit_account_toggle,
 )
 
 urlpatterns = [
@@ -34,7 +35,9 @@ urlpatterns = [
         template_name='accounts/password_reset_complete.html',
     ), name='password_reset_complete'),
     path('dashboard/', dashboard, name='dashboard'),
+    path('audit-logs/export.xlsx', audit_log_export, name='audit_log_export'),
     path('audit-logs/<int:pk>/', audit_log_detail, name='audit_log_detail'),
+    path('audit-accounts/<int:user_id>/toggle/', audit_account_toggle, name='audit_account_toggle'),
     path('chatbot/donations/summary.pdf', chatbot_donation_summary_pdf, name='chatbot_donation_summary_pdf'),
     path('child/dashboard/', child_portal_dashboard, name='child_portal_dashboard'),
     path('child/login/', child_portal_login, name='child_portal_login'),

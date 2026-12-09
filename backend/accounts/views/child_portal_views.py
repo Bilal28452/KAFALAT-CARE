@@ -216,5 +216,4 @@ def child_portal_dashboard(request):
         )
     context['page_title'] = context['active_nav_item']['label']
 
-    record_audit_log(request, 'VIEW', 'Child Portal', record_id=child.child_id, details='Viewed child portal dashboard')
     return render(request, 'accounts/child_portal_dashboard.html', context)

@@ -22,7 +22,7 @@ class SponsorDashboardTemplateTests(SimpleTestCase):
 
 
 class UnifiedLogoutTests(TestCase):
-    def test_role_specific_logout_routes_return_to_unified_login(self):
+    def test_role_specific_logout_routes_return_to_public_home(self):
         user_model = get_user_model()
         logout_routes = (
             ('admin', AccountProfile.ROLE_ADMIN, 'logout'),
@@ -41,16 +41,11 @@ class UnifiedLogoutTests(TestCase):
 
             response = self.client.get(reverse(route_name))
 
-            expected_login = reverse('login')
-            if role == AccountProfile.ROLE_DONOR:
-                expected_login = f"{reverse('admin_login')}?role=donor"
-            self.assertRedirects(response, expected_login)
+            self.assertRedirects(response, reverse('home'))
             self.assertNotIn(SESSION_KEY, self.client.session)
 
-        login_page = self.client.get(reverse('login'))
-        self.assertContains(login_page, 'Login as:')
-        self.assertContains(login_page, 'loginRoleSponsor')
-        self.assertContains(login_page, 'loginRoleDonor')
+        home_page = self.client.get(reverse('home'))
+        self.assertEqual(home_page.status_code, 200)
 
 
 class AccountNavigationTests(TestCase):

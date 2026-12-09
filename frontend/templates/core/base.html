@@ -95,6 +95,12 @@
   <script>
 // Keep sidebar submenu open based on current URL
     document.addEventListener('DOMContentLoaded', function() {
+        var routeConfig = document.getElementById('kc-masked-url-config');
+        var currentRoute = routeConfig
+            ? JSON.parse(routeConfig.textContent).route
+            : window.location.pathname;
+        var currentPath = currentRoute ? currentRoute.split('?')[0] : window.location.pathname;
+
         // Get all submenu containers
         var submenus = document.querySelectorAll('.collapse');
         
@@ -104,7 +110,7 @@
             var shouldBeOpen = false;
             
             links.forEach(function(link) {
-                if (link.getAttribute('href') === window.location.pathname) {
+                if (link.getAttribute('href') === currentPath) {
                     shouldBeOpen = true;
                 }
             });

@@ -310,7 +310,7 @@ def user_login(request):
 def user_logout(request):
     logout(request)
     messages.success(request, 'Signed out successfully.')
-    return redirect('login')
+    return redirect('home')
 
 
 def is_admin_user(user):

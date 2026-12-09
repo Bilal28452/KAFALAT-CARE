@@ -505,7 +505,7 @@ body.app-shell {
   margin-bottom: 0;
 }
 
-.app-shell .table-responsive > .table {
+.app-shell .table-responsive>.table {
   margin-bottom: 0;
 }
 
@@ -515,7 +515,7 @@ body.app-shell {
 }
 
 @media (max-width: 767.98px) {
-  .app-shell .table-responsive > .table {
+  .app-shell .table-responsive>.table {
     min-width: 640px;
   }
 }
@@ -1189,4 +1189,39 @@ h6,
   justify-content: center;
   font-size: 2rem;
   font-weight: bold;
+}
+
+/* Keep the audit log compact while leaving enough room for its inline controls. */
+.audit-log-table th,
+.audit-log-table td {
+  padding: 0.55rem 0.65rem;
+
+}
+
+.audit-log-table .audit-log-actions-heading,
+.audit-log-table .audit-log-actions-cell {
+  width: 220px;
+  min-width: 220px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.audit-log-actions {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.audit-account-action {
+  margin: 0;
+}
+
+.audit-account-action .btn {
+  white-space: nowrap;
+}
+
+.audit-account-action .audit-account-action-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }

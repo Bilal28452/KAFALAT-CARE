@@ -178,5 +178,5 @@ def get_dashboard_management_section(request, section_id):
     if section_id == 'audit':
         from ..dashboard import audit_section
 
-        return audit_section()
+        return audit_section(request)
     return None

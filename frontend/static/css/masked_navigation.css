@@ -1,0 +1,80 @@
+#kc-loading-overlay[hidden] {
+  display: none !important;
+}
+
+#kc-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(246, 250, 248, 0.78);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  animation: kc-loading-fade-in 140ms ease-out both;
+}
+
+.kc-loading-card {
+  display: grid;
+  justify-items: center;
+  min-width: 13rem;
+  padding: 1.5rem 2rem 1.25rem;
+  border: 1px solid rgba(15, 118, 82, 0.14);
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 1.25rem 3.5rem rgba(20, 54, 41, 0.15);
+}
+
+.kc-loading-emblem {
+  position: relative;
+  display: grid;
+  width: 4.25rem;
+  height: 4.25rem;
+  place-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.kc-loading-ring {
+  position: absolute;
+  inset: 0;
+  border: 3px solid rgba(15, 118, 82, 0.16);
+  border-top-color: #0f7652;
+  border-right-color: #0f7652;
+  border-radius: 50%;
+  animation: kc-loading-spin 850ms linear infinite;
+}
+
+.kc-loading-logo {
+  width: 2.45rem;
+  height: 2.45rem;
+  object-fit: contain;
+}
+
+.kc-loading-brand {
+  margin: 0;
+  color: #155b43;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.kc-loading-label {
+  margin: 0.25rem 0 0;
+  color: #64756d;
+  font-size: 0.9rem;
+}
+
+@keyframes kc-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes kc-loading-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #kc-loading-overlay { animation: none; }
+  .kc-loading-ring { animation: none; }
+}

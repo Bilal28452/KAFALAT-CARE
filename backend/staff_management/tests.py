@@ -990,6 +990,62 @@ class CaretakerDashboardTests(TestCase):
         self.assertContains(response, 'data-admin-sidebar')
         self.assertContains(response, 'theme-toggle-btn')
 
+    def test_meal_follow_up_review_link_uses_a_date_with_active_caretaker_access(self):
+        child = Child.objects.create(child_id='CH511', full_name='Coverage Review Child')
+        absent_user = User.objects.create_user(
+            username='absent-caretaker',
+            email='absent-caretaker@example.com',
+            password='test-password-123',
+        )
+        AccountProfile.objects.create(user=absent_user, role=AccountProfile.ROLE_STAFF)
+        absent_caretaker = StaffMember.objects.create(
+            user=absent_user,
+            staff_id='ST-ABSENT',
+            position='Care Taker',
+            department='Child Care',
+        )
+        today = timezone.localdate()
+        coverage_start = today - timedelta(days=2)
+        leave_attendance = StaffAttendance.objects.create(
+            staff=absent_caretaker,
+            date=coverage_start,
+            status='leave',
+            marked_by=self.caretaker_user,
+        )
+        StaffCoverage.objects.create(
+            staff_attendance=leave_attendance,
+            absent_staff=absent_caretaker,
+            cover_staff=self.caretaker,
+            child=child,
+            role=StaffCoverage.ROLE_CARETAKER,
+            start_date=coverage_start,
+            end_date=today,
+            status=StaffCoverage.STATUS_ASSIGNED,
+        )
+        for day_offset in range(7):
+            day = today - timedelta(days=day_offset)
+            MealSchedule.objects.get_or_create(
+                day=day.strftime('%A').lower(),
+                meal_type='breakfast',
+                defaults={'food_items': 'Porridge'},
+            )
+        self.client.force_login(self.caretaker_user)
+
+        dashboard = self.client.get(reverse('caretaker_dashboard'))
+
+        self.assertEqual(dashboard.status_code, 200)
+        follow_up = next(
+            item for item in dashboard.context['meal_follow_ups']
+            if item['child'].pk == child.pk
+        )
+        self.assertIn(f'?date={coverage_start.isoformat()}', follow_up['review_url'])
+        review = self.client.post(
+            '/app/',
+            HTTP_X_KC_TARGET=follow_up['review_url'],
+            HTTP_X_KC_METHOD='GET',
+        )
+        self.assertEqual(review.status_code, 200)
+
     def test_caretaker_education_tracking_is_limited_to_class_and_attendance(self):
         assigned_child = Child.objects.create(child_id='CH509', full_name='Assigned Student')
         unassigned_child = Child.objects.create(child_id='CH510', full_name='Unassigned Student')

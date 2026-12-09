@@ -176,7 +176,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!result.redirect_url) {
           throw new Error('The matching service finished without a result page. Refresh and try again.');
         }
-        window.location.assign(result.redirect_url);
+        window.kcNavigate(result.redirect_url);
       } catch (error) {
         status.className = 'match-request-status alert alert-danger py-2 mt-2 mb-0';
         status.textContent = error.name === 'AbortError'

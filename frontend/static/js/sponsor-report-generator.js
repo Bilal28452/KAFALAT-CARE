@@ -133,6 +133,6 @@
       return;
     }
 
-    window.location.assign(queueUrl());
+    window.kcNavigate(queueUrl());
   });
 })();

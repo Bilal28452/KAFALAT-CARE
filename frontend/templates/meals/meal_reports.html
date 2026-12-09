@@ -15,8 +15,8 @@
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
   <div>
     <div class="dashboard-kicker">Meals</div>
-    <h1 class="dashboard-title">Meal Reports & AI Insights</h1>
-    <p class="dashboard-subtitle">Analyze eating patterns and identify health risks</p>
+    <h1 class="dashboard-title">Meal Reports &amp; Eating Trends</h1>
+    <p class="dashboard-subtitle">Review saved meal records and rule-based indicators for a child.</p>
   </div>
   <a href="{% url 'dashboard' %}?section=meals" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
     <i class="bi bi-arrow-left"></i> Back to Meals
@@ -29,7 +29,7 @@
       <div class="card-body">
         <form method="get">
           <label class="form-label">Select Child</label>
-          <select name="child" class="form-select" onchange="this.form.submit()">
+          <select name="child" class="form-select" onchange="this.form.requestSubmit()">
             <option value="">-- Select Child --</option>
             {% for child in children %}
               <option value="{{ child.pk }}" {% if selected_child and selected_child.pk == child.pk %}selected{% endif %}>
@@ -126,7 +126,16 @@
           <h5 class="mb-0"><i class="bi bi-graph-up me-2"></i>Eating Trend (Last 4 Weeks)</h5>
         </div>
         <div class="card-body">
-          <canvas id="mealTrendChart" height="200"></canvas>
+          <div class="d-flex flex-column gap-3" aria-label="Weekly meal trend">
+            {% for trend in eating_trend %}
+            <div>
+              <div class="d-flex justify-content-between mb-1"><span>{{ trend.week }}</span><strong>{{ trend.ate_percentage|floatformat:0 }}% ate fully</strong></div>
+              <div class="progress" role="progressbar" aria-label="{{ trend.week }} meals eaten fully" aria-valuenow="{{ trend.ate_percentage|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100" style="height: 1.25rem;">
+                <div class="progress-bar bg-success" style="width: {{ trend.ate_percentage|floatformat:0 }}%"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
         </div>
       </div>
       {% endif %}
@@ -135,41 +144,11 @@
       <div class="card shadow-sm border-0">
         <div class="card-body text-center py-5">
           <i class="bi bi-graph-up" style="font-size: 3rem; color: #dee2e6;"></i>
-          <p class="mt-3 text-muted">Select a child to view meal reports and AI risk analysis.</p>
+          <p class="mt-3 text-muted">Choose a child from the list to load their meal statistics and rule-based risk indicator.</p>
         </div>
       </div>
     {% endif %}
   </div>
 </div>
 
-{% if eating_trend %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  const ctx = document.getElementById('mealTrendChart').getContext('2d');
-  new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: [{% for trend in eating_trend %}'{{ trend.week }}',{% endfor %}],
-      datasets: [{
-        label: 'Ate Fully Percentage',
-        data: [{% for trend in eating_trend %}{{ trend.ate_percentage|floatformat:0 }},{% endfor %}],
-        borderColor: '#28a745',
-        backgroundColor: 'rgba(40, 167, 69, 0.1)',
-        fill: true,
-        tension: 0.3
-      }]
-    },
-    options: {
-      responsive: true,
-      scales: {
-        y: {
-          beginAtZero: true,
-          max: 100,
-          title: { display: true, text: 'Percentage (%)' }
-        }
-      }
-    }
-  });
-</script>
-{% endif %}
 {% endblock %}

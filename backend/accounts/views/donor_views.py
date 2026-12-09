@@ -55,7 +55,7 @@ def donor_signup(request):
 def donor_logout(request):
     logout(request)
     messages.success(request, 'Signed out successfully.')
-    return redirect('/accounts/admin_login/?role=donor')
+    return redirect('home')
 
 
 def donor_dashboard_context(request):
@@ -110,7 +110,6 @@ def donor_dashboard(request):
     if not is_donor_user(request.user):
         messages.error(request, 'Only donor accounts can access the donor dashboard.')
         return redirect('index')
-    record_audit_log(request, 'VIEW', 'Donor Dashboard', details='Viewed donor dashboard')
     return render(request, 'accounts/donor_dashboard.html', donor_dashboard_context(request))
 
 

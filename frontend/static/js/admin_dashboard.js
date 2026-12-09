@@ -2,8 +2,21 @@
   const sidebar = document.querySelector("[data-admin-sidebar], [data-staff-sidebar]");
   const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
   const searchInput = document.querySelector("[data-dashboard-search]");
+  const auditPeriod = document.querySelector("[data-audit-period]");
+  const auditCustomRangeFields = Array.from(document.querySelectorAll("[data-audit-custom-range]"));
+  const auditStartDate = document.querySelector("[data-audit-start-date]");
+  const auditEndDate = document.querySelector("[data-audit-end-date]");
   const searchableRows = () => Array.from(document.querySelectorAll("[data-search-row]"));
   const emptyState = document.querySelector("[data-empty-search-state]");
+
+  const updateAuditRangeFields = () => {
+    const isCustomRange = auditPeriod?.value === "custom";
+    auditCustomRangeFields.forEach((field) => field.classList.toggle("d-none", !isCustomRange));
+    if (auditStartDate) auditStartDate.required = Boolean(isCustomRange);
+    if (auditEndDate) auditEndDate.required = Boolean(isCustomRange);
+  };
+  auditPeriod?.addEventListener("change", updateAuditRangeFields);
+  updateAuditRangeFields();
 
   sidebarToggle?.addEventListener("click", () => {
     sidebar?.classList.toggle("show");

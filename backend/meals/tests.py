@@ -31,3 +31,23 @@ class MealReportRiskIndicatorTests(TestCase):
         response = self.client.get(reverse('meal_reports'))
 
         self.assertRedirects(response, reverse('index'))
+
+    def test_meal_report_opens_through_masked_navigation(self):
+        admin = get_user_model().objects.create_superuser(
+            username='masked-meal-report-admin',
+            email='masked-meal-report-admin@example.com',
+            password='test-password',
+        )
+        child = Child.objects.create(child_id='MEAL002', full_name='Masked Report Child')
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse('masked_app'),
+            data={},
+            HTTP_X_KC_TARGET=f"{reverse('meal_reports')}?child={child.pk}",
+            HTTP_X_KC_METHOD='GET',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '30-Day Meal Statistics')
+        self.assertContains(response, child.full_name)

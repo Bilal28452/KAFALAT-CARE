@@ -277,6 +277,18 @@ def caretaker_dashboard(request):
     # Keep meal follow-up prompts internal to care staff. They are review cues,
     # not diagnoses and do not notify sponsors automatically.
     follow_up_start = today - timedelta(days=7)
+    review_dates = [
+        follow_up_start + timedelta(days=day_offset)
+        for day_offset in range(7)
+    ]
+    reviewable_child_ids_by_date = {
+        log_date: set(children_for_staff(
+            staff_member,
+            StaffCoverage.ROLE_CARETAKER,
+            log_date,
+        ).values_list('pk', flat=True))
+        for log_date in review_dates
+    }
     schedules_by_weekday = {}
     for schedule in MealSchedule.objects.filter(is_active=True):
         schedules_by_weekday.setdefault(schedule.day, set()).add(schedule.meal_type)
@@ -289,10 +301,13 @@ def caretaker_dashboard(request):
     logged_meal_keys = {
         (row['child_id'], row['date'], row['meal_type'])
         for row in recent_meal_rows
+        if row['child_id'] in reviewable_child_ids_by_date[row['date']]
     }
     refusal_counts = {}
     latest_refusal_dates = {}
     for row in recent_meal_rows:
+        if row['child_id'] not in reviewable_child_ids_by_date[row['date']]:
+            continue
         if row['status'] == 'refused':
             refusal_counts[row['child_id']] = refusal_counts.get(row['child_id'], 0) + 1
             latest_refusal_dates[row['child_id']] = max(
@@ -304,8 +319,9 @@ def caretaker_dashboard(request):
     for child in assigned_children_list:
         missing_count = 0
         first_missing_date = None
-        for day_offset in range(7):
-            log_date = follow_up_start + timedelta(days=day_offset)
+        for log_date in review_dates:
+            if child.pk not in reviewable_child_ids_by_date[log_date]:
+                continue
             scheduled_types = schedules_by_weekday.get(log_date.strftime('%A').lower(), set())
             missing_types = [
                 meal_type for meal_type in scheduled_types

@@ -1,0 +1,29 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KafalatCare</title>
+  <link rel="stylesheet" href="{% static 'css/masked_navigation.css' %}">
+  <style>
+    html, body, #kc-app-frame { width: 100%; height: 100%; margin: 0; border: 0; }
+    #kc-app-frame { position: fixed; inset: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe id="kc-app-frame" title="KafalatCare" aria-busy="true"></iframe>
+  <div id="kc-loading-overlay" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <div class="kc-loading-card">
+      <div class="kc-loading-emblem" aria-hidden="true">
+        <span class="kc-loading-ring"></span>
+        <img class="kc-loading-logo" src="{% static 'images/KC.png' %}" alt="">
+      </div>
+      <p class="kc-loading-brand">KafalatCare</p>
+      <p class="kc-loading-label">Loading your page...</p>
+    </div>
+  </div>
+  {{ app_config|json_script:"kc-masked-url-config" }}
+  <script src="{% static 'js/masked_navigation.js' %}?v=anchor-scroll-1" defer></script>
+</body>
+</html>
