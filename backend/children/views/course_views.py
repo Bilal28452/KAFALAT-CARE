@@ -5,6 +5,7 @@ from django.db.models import Count
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from ..models import Course
 from ..forms import CourseForm
 
@@ -15,9 +16,16 @@ def course_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    courses = Course.objects.annotate(result_count=Count('results')).order_by('code')
+    courses = Course.objects.annotate(
+        result_count=Count('results'),
+    ).order_by('-created_at', '-pk')
     record_audit_log(request, 'VIEW', 'Courses', details='Viewed courses list')
-    return render(request, 'children/course_list.html', {'courses': courses})
+    page_obj, filter_query = paginate_queryset(request, courses)
+    return render(request, 'children/course_list.html', {
+        'courses': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+    })
 
 
 @login_required(login_url='admin_login')

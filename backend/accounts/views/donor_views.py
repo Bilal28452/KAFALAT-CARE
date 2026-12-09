@@ -11,6 +11,7 @@ from django.middleware.csrf import get_token
 from allauth.decorators import rate_limit
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.forms import AdminSignupForm
 from accounts.models import AccountProfile
 from accounts.approval import (
@@ -60,7 +61,7 @@ def donor_logout(request):
 
 def donor_dashboard_context(request):
     today = timezone.localdate()
-    donations = Donation.objects.filter(donor=request.user).order_by('-donated_at', '-created_at')
+    donations = Donation.objects.filter(donor=request.user).order_by('-donated_at', '-created_at', '-pk')
     completed = donations.filter(status='completed')
     receipts = Payment.objects.filter(
         donation__donor=request.user,
@@ -83,6 +84,11 @@ def donor_dashboard_context(request):
     active_section = request.GET.get('section', 'overview')
     if active_section not in {'overview', 'donations', 'receipts', 'impact', 'support'}:
         active_section = 'overview'
+    receipt_page_obj = None
+    filter_query = ''
+    if active_section == 'receipts':
+        receipt_page_obj, filter_query = paginate_queryset(request, receipts)
+        receipts = receipt_page_obj.object_list
 
     return {
         'page_title': 'Donor Dashboard',
@@ -102,6 +108,8 @@ def donor_dashboard_context(request):
         },
         'donations': donations[:20],
         'receipts': receipts,
+        'page_obj': receipt_page_obj,
+        'filter_query': filter_query,
     }
 
 
@@ -155,9 +163,16 @@ def donor_donation_create(request):
 def donor_donation_list(request):
     if not is_donor_user(request.user):
         return redirect('index')
-    donations = Donation.objects.filter(donor=request.user).order_by('-donated_at', '-created_at')
+    donations = Donation.objects.filter(donor=request.user).order_by('-donated_at', '-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, donations)
     context = donor_dashboard_context(request)
-    context.update({'active_section': 'donations', 'donations': donations, 'page_title': 'My Donations'})
+    context.update({
+        'active_section': 'donations',
+        'donations': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'page_title': 'My Donations',
+    })
     return render(request, 'accounts/donor_donation_list.html', context)
 
 
@@ -169,11 +184,15 @@ def donor_donation_detail(request, pk):
     record_audit_log(request, 'VIEW', 'Donations', record_id=str(donation.pk), details='Viewed donation details')
     context = donor_dashboard_context(request)
     payment_transactions = donation.payment_transactions.order_by('-created_at', '-pk')
+    receipt_payment = payment_transactions.filter(status=Payment.STATUS_PAID).first()
+    payment_page_obj, payment_filter_query = paginate_queryset(request, payment_transactions)
     context.update({
         'active_section': 'donations',
         'donation': donation,
-        'payment_transactions': payment_transactions,
-        'receipt_payment': payment_transactions.filter(status=Payment.STATUS_PAID).first(),
+        'payment_transactions': payment_page_obj.object_list,
+        'payment_page_obj': payment_page_obj,
+        'payment_filter_query': payment_filter_query,
+        'receipt_payment': receipt_payment,
         'page_title': 'Donation Details',
     })
     return render(request, 'accounts/donor_donation_detail.html', context)

@@ -160,5 +160,10 @@
       </ul>
     </nav>
     {% endif %}
+    {% if section.id != 'audit' and section.page_obj.has_other_pages %}
+    <div class="px-3 pb-3 border-top">
+      {% include "core/_pagination.html" with page_obj=section.page_obj filter_query=section.filter_query pagination_label=section.title %}
+    </div>
+    {% endif %}
   </div>
 </section>

@@ -69,7 +69,7 @@
       <tbody>
         {% for sponsorship in sponsorships %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{% if sponsorship.child and sponsorship.status == 'active' and sponsorship.has_verified_payment %}<a href="{% url 'sponsor_child_detail' sponsorship.child.pk %}" class="fw-semibold text-decoration-none">{{ sponsorship.child.full_name }}</a>{% elif sponsorship.child and sponsorship.status == 'active' %}<span class="text-muted">Details unlock after first verified payment</span>{% elif sponsorship.status == 'pending' %}<span class="text-warning">Awaiting admin approval</span>{% elif sponsorship.child %}<span class="text-muted">Past sponsorship</span>{% else %}<span class="text-muted">Not assigned</span>{% endif %}</td>
           <td>{{ sponsorship.sponsor_code }}</td>
           <td>PKR {{ sponsorship.monthly_amount|floatformat:2 }}</td>
@@ -86,6 +86,7 @@
     </table>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Sponsorship" %}
 
 {% if child_progress %}
 <section class="card border-0 shadow-sm">
@@ -144,7 +145,7 @@
       <tbody>
         {% for payment in monthly_payment_transactions %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ payment.created_at|date:"M d, Y, g:i a" }}</td>
           <td>{{ payment.sponsorship.sponsor_code }} · monthly installment</td>
           <td>PKR {{ payment.amount|floatformat:2 }}</td>
@@ -159,5 +160,6 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Payment" %}
 {% endif %}
 {% endblock %}

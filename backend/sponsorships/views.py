@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseForbidden, JsonResponse
@@ -17,6 +16,7 @@ from payments.models import Payment
 from payments.services import has_verified_sponsorship_payment
 from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from staff_management.access import is_caretaker, is_doctor, is_teacher
 from staff_management.coverage import children_for_staff
 from staff_management.models import StaffCoverage, StaffMember
@@ -55,7 +55,7 @@ def sponsorship_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    sponsorships = Sponsorship.objects.select_related('child').all()
+    sponsorships = Sponsorship.objects.select_related('child').all().order_by('-created_at', '-pk')
 
     # Search functionality
     search_query = request.GET.get('search', '')
@@ -72,10 +72,13 @@ def sponsorship_list(request):
     if status_filter:
         sponsorships = sponsorships.filter(status=status_filter)
 
+    page_obj, filter_query = paginate_queryset(request, sponsorships)
     record_audit_log(request, 'VIEW', 'Sponsorships', details='Viewed sponsorships list')
 
     context = {
-        'sponsorships': sponsorships,
+        'sponsorships': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'status_filter': status_filter,
     }
@@ -135,13 +138,32 @@ def sponsorship_detail(request, pk):
         details=f'Viewed sponsorship details: {sponsorship.sponsor_name}'
     )
 
+    payment_transactions = Payment.objects.filter(
+        Q(sponsorship=sponsorship)
+        | Q(child_contribution__sponsorship=sponsorship)
+    ).select_related('child_contribution').order_by('-created_at', '-pk')
+    child_needs_contributions = sponsorship.child_needs_contributions.select_related(
+        'requested_by',
+    ).order_by('-created_at', '-pk')
+    payment_page_obj, payment_filter_query = paginate_queryset(
+        request,
+        payment_transactions,
+        page_parameter='payments_page',
+    )
+    contributions_page_obj, contributions_filter_query = paginate_queryset(
+        request,
+        child_needs_contributions,
+        page_parameter='contributions_page',
+    )
+
     context = {
         'sponsorship': sponsorship,
-        'payment_transactions': Payment.objects.filter(
-            Q(sponsorship=sponsorship)
-            | Q(child_contribution__sponsorship=sponsorship)
-        ).select_related('child_contribution'),
-        'child_needs_contributions': sponsorship.child_needs_contributions.select_related('requested_by'),
+        'payment_transactions': payment_page_obj.object_list,
+        'payment_page_obj': payment_page_obj,
+        'payment_filter_query': payment_filter_query,
+        'child_needs_contributions': contributions_page_obj.object_list,
+        'contributions_page_obj': contributions_page_obj,
+        'contributions_filter_query': contributions_filter_query,
         'child_needs_contribution_form': ChildNeedsContributionForm(),
         'has_verified_sponsorship_payment': has_verified_sponsorship_payment(sponsorship),
     }
@@ -863,9 +885,12 @@ def sponsorship_message_inbox(request):
             'messages',
             filter=Q(messages__read_at__isnull=True) & ~Q(messages__sender=request.user),
         ),
-    ).order_by('-updated_at')
+    ).order_by('-updated_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, conversations)
     context = _communication_page_context(request, 'Sponsorship Messages')
-    context['conversations'] = conversations
+    context['conversations'] = page_obj.object_list
+    context['page_obj'] = page_obj
+    context['filter_query'] = filter_query
     context['message_sponsorship'] = message_sponsorship
     context['message_form'] = message_form
     if profile and profile.role == AccountProfile.ROLE_SPONSOR and message_sponsorship:
@@ -1029,9 +1054,10 @@ def notification_list(request):
     profile = getattr(request.user, 'account_profile', None)
     _sync_admin_leave_alerts(request.user)
     notifications = notifications_for(request.user)
-    page_obj = Paginator(notifications, 30).get_page(request.GET.get('page'))
+    page_obj, filter_query = paginate_queryset(request, notifications)
     context = _communication_page_context(request, 'Notifications')
     context['page_obj'] = page_obj
+    context['filter_query'] = filter_query
     context['unread_notification_count'] = notifications.filter(read_at__isnull=True).count()
     if profile and profile.role == AccountProfile.ROLE_CHILD:
         from accounts.views.child_portal_views import child_notification_portal_url, child_portal_nav_items

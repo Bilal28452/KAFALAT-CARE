@@ -88,7 +88,7 @@
       <tbody>
         {% for patient in patients %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ patient.child_id }}</td>
           <td>{{ patient.full_name }}{% if patient.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ patient.get_health_status_display }}</td>
@@ -102,6 +102,7 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Patient" %}
 
 <section class="dashboard-card border-0 mb-4">
   <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">

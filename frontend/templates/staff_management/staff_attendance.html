@@ -123,7 +123,7 @@
           <tbody>
             {% for item in staff_list %}
             <tr>
-              <td>{% row_serial forloop.counter %}</td>
+              <td>{% row_serial forloop.counter page_obj %}</td>
               <td data-staff-pk="{{ item.staff.pk }}"><strong>{{ item.staff.staff_id }}</strong></td>
               <td>{{ item.staff.full_name }}</td>
               <td>{{ item.staff.department|title }}</td>
@@ -163,6 +163,7 @@
     </form>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Staff attendance" %}
 
 <!-- Summary Section -->
 <div class="card shadow-sm border-0 mt-4">

@@ -68,7 +68,7 @@
       <tbody>
         {% for payment in payments %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td class="text-nowrap">{{ payment.created_at|date:"M d, Y, g:i a" }}</td>
           <td>
             {% if payment.donation_id %}
@@ -115,24 +115,6 @@
       </tbody>
     </table>
   </div>
-  {% if page_obj.paginator.num_pages > 1 %}
-  <div class="card-footer bg-white d-flex justify-content-between align-items-center">
-    <span class="text-muted small">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-    <nav aria-label="Payment history pages">
-      <ul class="pagination pagination-sm mb-0">
-        {% if page_obj.has_previous %}
-        <li class="page-item">
-          <a class="page-link" href="?{% if search_query %}q={{ search_query|urlencode }}&amp;{% endif %}{% if status_filter %}status={{ status_filter|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
-        </li>
-        {% endif %}
-        {% if page_obj.has_next %}
-        <li class="page-item">
-          <a class="page-link" href="?{% if search_query %}q={{ search_query|urlencode }}&amp;{% endif %}{% if status_filter %}status={{ status_filter|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-        </li>
-        {% endif %}
-      </ul>
-    </nav>
-  </div>
-  {% endif %}
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Payment history" %}
 {% endblock %}

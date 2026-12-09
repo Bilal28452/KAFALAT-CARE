@@ -3,7 +3,6 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.http import HttpResponseForbidden
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import AccountProfile
+from core.pagination import paginate_queryset
 from sponsorships.notifications import notify_users
 from staff_management.access import (
     get_active_staff_member,
@@ -131,10 +131,13 @@ def ticket_list(request):
     if role is None:
         return HttpResponseForbidden('Only donors, sponsors, and active teachers, doctors, or caretakers can use support.')
 
-    tickets = _user_ticket_queryset(request.user)
+    tickets = _user_ticket_queryset(request.user).order_by('-updated_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, tickets)
     context = _dashboard_context(request, role, 'Contact Admin')
     context.update({
-        'tickets': tickets,
+        'tickets': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     })
     return render(request, 'support/ticket_list.html', context)
 
@@ -333,7 +336,7 @@ def admin_inbox(request):
             & Q(messages__read_at__isnull=True)
             & Q(messages__is_internal_note=False),
         ),
-    ).order_by('-urgent_flag', 'updated_at', '-pk')
+    ).order_by('-urgent_flag', '-updated_at', '-pk')
     if filter_form.is_valid():
         filters = filter_form.cleaned_data
         if filters['role']:
@@ -357,19 +360,17 @@ def admin_inbox(request):
         if filters['unread']:
             tickets = tickets.filter(unread_message_count__gt=0)
 
-    page_obj = Paginator(tickets, 25).get_page(request.GET.get('page'))
+    page_obj, filter_query = paginate_queryset(request, tickets)
     from accounts.views.dashboard_views import dashboard_context
 
     context = dashboard_context(request)
-    filter_query = request.GET.copy()
-    filter_query.pop('page', None)
     context.update({
         'page_title': 'Support Inbox',
         'communication_role': AccountProfile.ROLE_ADMIN,
         'filter_form': filter_form,
         'page_obj': page_obj,
         'category_labels': dict(ALL_CATEGORY_CHOICES),
-        'filter_query': filter_query.urlencode(),
+        'filter_query': filter_query,
     })
     return render(request, 'support/admin_inbox.html', context)
 

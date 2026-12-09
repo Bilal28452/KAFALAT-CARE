@@ -1,10 +1,11 @@
 from django.urls import reverse
 from django.db.models import Q
 from core.dashboard import badge, format_money
+from core.pagination import paginate_queryset
 from .models import StaffMember
 
 
-def staff_section(request=None):
+def staff_section(request):
     staff_members = StaffMember.objects.select_related('user__account_profile').all().order_by('-created_at')
 
     search_query = ''
@@ -30,8 +31,9 @@ def staff_section(request=None):
         if department_filter:
             staff_members = staff_members.filter(department__icontains=department_filter)
 
+    page_obj, filter_query = paginate_queryset(request, staff_members)
     rows = []
-    for staff in staff_members[:50]:
+    for staff in page_obj.object_list:
         if staff.user:
             user_name = staff.user.get_full_name() or staff.user.username
             user_status = 'Active' if staff.user.is_active else 'Inactive'
@@ -78,6 +80,8 @@ def staff_section(request=None):
         'empty_message': 'No staff records found.',
         'headings': ['ID', 'Name', 'Username', 'Position', 'Department', 'Shift', 'Salary', 'Joining Date', 'Experience', 'Qualification', 'Phone', 'Email', 'User Status', 'Employment Status'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'filters': {
             'search': search_query,
             'status': status_filter,

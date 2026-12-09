@@ -41,9 +41,11 @@
       <a href="/accounts/admin_login/" class="btn-nav-login">Login</a>
       <a href="/accounts/admin_signup/" class="btn-nav-signup">Get Started</a>
     </div>
-    <div class="hamburger" onclick="toggleMenu()">
-
-    </div>
+    <button type="button" class="hamburger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false" onclick="toggleMenu()">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
   </nav>
 
   <!-- ─── HERO ─── -->
@@ -479,7 +481,10 @@
 
     // Mobile menu
     function toggleMenu() {
-      document.getElementById('mobileMenu').classList.toggle('open');
+      const isOpen = document.getElementById('mobileMenu').classList.toggle('open');
+      const menuButton = document.querySelector('.hamburger');
+      menuButton.setAttribute('aria-expanded', String(isOpen));
+      menuButton.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
     }
   </script>
   {% include "core/_global_error_overlay.html" %}</body>

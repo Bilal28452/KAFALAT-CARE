@@ -185,6 +185,40 @@ class ChatbotBridgeTests(TestCase):
         post.assert_not_called()
 
     @patch("accounts.views.chatbot_views.requests.post")
+    def test_sponsor_dashboard_questions_use_sponsor_navigation_without_ai(self, post):
+        user = get_user_model().objects.create_user(
+            username="chat-sponsor-dashboard",
+            password="test-password",
+        )
+        AccountProfile.objects.create(user=user, role=AccountProfile.ROLE_SPONSOR)
+        with patch("accounts.signals.record_audit_log"):
+            self.client.force_login(user)
+
+        for message, expected in (
+            (
+                "Where can I find my dashboard?",
+                "In your sponsor sidebar, select Overview. That is your sponsor dashboard.",
+            ),
+            (
+                "dashboard open kesy kery",
+                "Apne Sponsor Portal ke sidebar mein Overview par click karein; yahi aapka sponsor dashboard hai.",
+            ),
+            (
+                "Sponsor dashboard kahan hai?",
+                "Apne Sponsor Portal ke sidebar mein Overview par click karein; yahi aapka sponsor dashboard hai.",
+            ),
+        ):
+            with self.subTest(message=message):
+                cache.clear()
+                result = self.post_message({"message": message, "role": "admin"})
+
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.json()["reply"], expected)
+                self.assertTrue(result.json()["local"])
+
+        post.assert_not_called()
+
+    @patch("accounts.views.chatbot_views.requests.post")
     def test_anonymous_requests_are_rejected_before_reaching_ai_service(self, post):
         result = self.post_message({"message": "How do I log in?"})
 

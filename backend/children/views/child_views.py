@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from children.health_analysis import (
     can_access_child_health,
     health_portal_context,
@@ -23,7 +24,7 @@ def child_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
     
-    children = Child.objects.all()
+    children = Child.objects.all().order_by('-created_at', '-pk')
     
     search_query = request.GET.get('search', '')
     if search_query:
@@ -42,9 +43,12 @@ def child_list(request):
         children = children.filter(health_status=health_filter)
     
     record_audit_log(request, 'VIEW', 'Children', details='Viewed children list')
+    page_obj, filter_query = paginate_queryset(request, children)
     
     context = {
-        'children': children,
+        'children': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'sponsor_filter': sponsor_filter,
         'health_filter': health_filter,
@@ -165,7 +169,8 @@ def child_health_timeline(request, pk):
     if not allowed:
         messages.error(request, 'This health timeline is only available to the administrator and assigned doctor or caretaker.')
         return redirect(health_portal_home_url(request.user))
-    health_records = child.health_records.order_by('last_checkup', 'pk')
+    health_records = child.health_records.order_by('-last_checkup', '-pk')
+    page_obj, filter_query = paginate_queryset(request, health_records)
     today = timezone.localdate()
 
     pending_followups = child.health_records.filter(follow_up_status='pending').count()
@@ -186,7 +191,9 @@ def child_health_timeline(request, pk):
 
     context = {
         'child': child,
-        'health_records': health_records,
+        'health_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'viewer_role': viewer_role,
         'can_view_detailed_health_records': viewer_role in {'admin', 'doctor'},
         'pending_followups': pending_followups,

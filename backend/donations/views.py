@@ -1,12 +1,12 @@
 from calendar import month_name
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import Count, Sum
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from accounts.views import dashboard_context, is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from payments.models import Payment
 from forecasting.django_adapter import get_forecast
 from .forecast_notifications import notify_admins_of_forecast
@@ -143,9 +143,7 @@ def donation_forecast(request):
         .annotate(donation_count=Count('pk'), amount=Sum('amount'))
         .order_by('-donated_at')
     )
-    page_obj = Paginator(daily_history, 25).get_page(request.GET.get('page'))
-    filter_params = request.GET.copy()
-    filter_params.pop('page', None)
+    page_obj, filter_query = paginate_queryset(request, daily_history)
 
     record_audit_log(
         request,
@@ -174,6 +172,6 @@ def donation_forecast(request):
         'months': [(number, month_name[number]) for number in range(1, 13)],
         'year_filter': str(year_value) if year_value else '',
         'month_filter': str(month_value) if month_value else '',
-        'filter_query': filter_params.urlencode(),
+        'filter_query': filter_query,
     })
     return render(request, 'donations/donation_forecast.html', context)

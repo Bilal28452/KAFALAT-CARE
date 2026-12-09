@@ -1,13 +1,19 @@
 from django.urls import reverse
 
 from core.dashboard import badge, format_money
+from core.pagination import paginate_queryset
 
 from .models import Sponsorship
 
 
-def sponsorships_section():
+def sponsorships_section(request):
     rows = []
-    for sponsorship in Sponsorship.objects.select_related('child')[:50]:
+    sponsorships = Sponsorship.objects.select_related('child').order_by(
+        '-created_at',
+        '-pk',
+    )
+    page_obj, filter_query = paginate_queryset(request, sponsorships)
+    for sponsorship in page_obj.object_list:
         rows.append({
             'view_url': reverse('sponsorship_detail', args=[sponsorship.pk]),
             'edit_url': reverse('sponsorship_update', args=[sponsorship.pk]),
@@ -39,6 +45,8 @@ def sponsorships_section():
         'empty_message': 'No sponsorships found. Add a sponsorship from the Sponsorships module.',
         'headings': ['Sponsor Name', 'Sponsor ID', 'CNIC', 'Phone', 'Email', 'Sponsored Child', 'Monthly Amount', 'Start Date', 'Payment Method', 'Last Payment', 'Next Payment', 'Status', 'AI Match Score'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 

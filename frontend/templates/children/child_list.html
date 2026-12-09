@@ -82,7 +82,7 @@
         <tbody>
           {% for child in children %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td><span class="badge-soft-info">{{ child.child_id }}</span></td>
             <td class="fw-bold">{{ child.full_name }}</td>
             <td>{{ child.age|default:"-" }}</td>
@@ -118,4 +118,5 @@
     </div>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 {% endblock %}

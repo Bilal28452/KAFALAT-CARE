@@ -12,6 +12,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.models import AccountProfile
 from children.models import Child, HealthRecord
 from meals.models import ChildAllergy, MealRecord, MealSchedule
@@ -272,7 +273,9 @@ def caretaker_dashboard(request):
             'meal_records',
             filter=Q(meal_records__date=today),
         ),
-    ).order_by('full_name')
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, children)
+    children = page_obj.object_list
 
     # Keep meal follow-up prompts internal to care staff. They are review cues,
     # not diagnoses and do not notify sponsors automatically.
@@ -345,10 +348,19 @@ def caretaker_dashboard(request):
                 'review_url': f"{reverse('caretaker_meal_log', args=[child.pk])}?date={review_date.isoformat()}",
             })
 
+    followup_page_obj, followup_filter_query = paginate_queryset(
+        request,
+        meal_follow_ups,
+        page_parameter='followups_page',
+    )
     context = caretaker_shell_context(request, staff_member, 'caretaker_dashboard')
     context.update({
         'children': children,
-        'meal_follow_ups': meal_follow_ups,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'followup_page_obj': followup_page_obj,
+        'followup_filter_query': followup_filter_query,
+        'meal_follow_ups': followup_page_obj.object_list,
         'meal_follow_up_start': follow_up_start,
         'meal_follow_up_end': today - timedelta(days=1),
         'child_count': assigned_children.distinct().count(),
@@ -381,7 +393,9 @@ def caretaker_children(request):
             'meal_records',
             filter=Q(meal_records__date=today),
         ),
-    ).order_by('full_name')
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, children)
+    children = page_obj.object_list
     allergies_by_child = {
         allergy.child_id: allergy
         for allergy in ChildAllergy.objects.filter(child__in=assigned_children)
@@ -400,7 +414,9 @@ def caretaker_children(request):
     context = caretaker_shell_context(request, staff_member, 'caretaker_children')
     context.update({
         'child_rows': child_rows,
-        'child_count': len(child_rows),
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'child_count': page_obj.paginator.count,
     })
     return render(request, 'staff_management/caretaker_children.html', context)
 
@@ -441,7 +457,9 @@ def caretaker_education_tracking(request):
                 attendances__status='absent',
             ),
         ),
-    ).order_by('full_name')
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, children)
+    children = page_obj.object_list
     child_rows = []
     for child in children:
         attendance_rate = (
@@ -460,6 +478,8 @@ def caretaker_education_tracking(request):
     context = caretaker_shell_context(request, staff_member, 'caretaker_education_tracking')
     context.update({
         'child_rows': child_rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'period_start': period_start,
         'today': today,
     })
@@ -476,15 +496,18 @@ def caretaker_health_tracking(request):
         staff_member,
         StaffCoverage.ROLE_CARETAKER,
     )
-    children = list(assigned_children.order_by('full_name'))
+    children_queryset = assigned_children.order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, children_queryset)
+    children = list(page_obj.object_list)
+    child_ids = [child.pk for child in children]
     latest_record_by_child = {}
     for record in HealthRecord.objects.filter(
-        child__in=assigned_children,
+        child_id__in=child_ids,
     ).select_related('child').order_by('child_id', '-last_checkup', '-pk'):
         latest_record_by_child.setdefault(record.child_id, record)
     allergy_by_child = {
         allergy.child_id: allergy
-        for allergy in ChildAllergy.objects.filter(child__in=assigned_children)
+        for allergy in ChildAllergy.objects.filter(child_id__in=child_ids)
     }
     child_rows = [
         {
@@ -496,7 +519,11 @@ def caretaker_health_tracking(request):
     ]
 
     context = caretaker_shell_context(request, staff_member, 'caretaker_health_tracking')
-    context.update({'child_rows': child_rows})
+    context.update({
+        'child_rows': child_rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+    })
     return render(request, 'staff_management/caretaker_health_tracking.html', context)
 
 
@@ -660,9 +687,16 @@ def caretaker_incidents(request):
 
     incidents = CareIncident.objects.filter(
         child__in=children_for_staff(staff_member, StaffCoverage.ROLE_CARETAKER),
-    ).select_related('child', 'reported_by', 'reviewed_by')
+    ).select_related('child', 'reported_by', 'reviewed_by').order_by(
+        '-created_at', '-pk',
+    )
+    page_obj, filter_query = paginate_queryset(request, incidents)
     context = caretaker_shell_context(request, staff_member, 'caretaker_incidents')
-    context.update({'incidents': incidents})
+    context.update({
+        'incidents': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+    })
     return render(request, 'staff_management/caretaker_incidents.html', context)
 
 

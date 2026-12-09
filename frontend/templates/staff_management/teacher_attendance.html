@@ -82,7 +82,7 @@
         <tbody>
           {% for student in students %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td>{{ student.record.child.child_id }}</td>
             <td>{{ student.record.child.full_name }}</td>
             <td>{{ student.record.get_grade_level_display|default:"Not set" }}</td>
@@ -113,4 +113,5 @@
     {% endif %}
   </form>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Student" %}
 {% endblock %}

@@ -146,7 +146,7 @@
         <tbody>
           {% for record in education_records %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td>{{ record.child.child_id }}</td>
             <td>
               <strong>{{ record.child.full_name }}</strong>
@@ -199,6 +199,7 @@
     </div>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Attendance record" %}
 
 <style>
   .progress {

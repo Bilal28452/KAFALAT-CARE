@@ -5,6 +5,7 @@ from django.db.models import Q
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from ..models import EducationResult
 from ..forms import EducationResultForm
 
@@ -15,7 +16,9 @@ def education_result_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    results = EducationResult.objects.select_related('child', 'course', 'teacher__user').all()
+    results = EducationResult.objects.select_related(
+        'child', 'course', 'teacher__user',
+    ).order_by('-created_at', '-pk')
     search_query = request.GET.get('search', '')
     if search_query:
         results = results.filter(
@@ -28,7 +31,13 @@ def education_result_list(request):
         )
 
     record_audit_log(request, 'VIEW', 'Education Results', details='Viewed education results list')
-    return render(request, 'children/education_result_list.html', {'results': results, 'search_query': search_query})
+    page_obj, filter_query = paginate_queryset(request, results)
+    return render(request, 'children/education_result_list.html', {
+        'results': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'search_query': search_query,
+    })
 
 
 @login_required(login_url='admin_login')

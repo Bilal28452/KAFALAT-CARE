@@ -22,6 +22,27 @@ def _staff_context(request):
     return None, "staff"
 
 
+def sponsor_dashboard_help_reply(role, message):
+    """Give sponsors deterministic guidance to their own dashboard."""
+    if role != AccountProfile.ROLE_SPONSOR:
+        return None
+
+    text = message.casefold()
+    if not re.search(r"\b(dashboard|home|overview|start page)\b", text):
+        return None
+
+    roman_urdu = bool(
+        re.search(
+            r"\b(kha|kahan|kaise|kaisay|kese|kesy|kesay|kya|dekho|dekhun|"
+            r"dekhna|meri|mere|mujhe|karun|karon|hai|hain|ka|ki|ke|ko)\b",
+            text,
+        )
+    )
+    if roman_urdu:
+        return "Apne Sponsor Portal ke sidebar mein Overview par click karein; yahi aapka sponsor dashboard hai."
+    return "In your sponsor sidebar, select Overview. That is your sponsor dashboard."
+
+
 def staff_portal_help_reply(request, message, fallback=False):
     """Answer common staff navigation questions without relying on Gemini."""
     _staff, staff_kind = _staff_context(request)

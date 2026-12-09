@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from staff_management.models import StaffMember
 
 
@@ -19,7 +20,7 @@ def teacher_list(request):
     # Filter staff members who are teachers
     teachers = StaffMember.objects.filter(
         position__icontains='Teacher'
-    ).select_related('user').order_by('staff_id')
+    ).select_related('user').order_by('-created_at', '-pk')
     
     search_query = request.GET.get('search', '')
     if search_query:
@@ -33,9 +34,12 @@ def teacher_list(request):
         )
     
     record_audit_log(request, 'VIEW', 'Teachers', details='Viewed teachers list')
+    page_obj, filter_query = paginate_queryset(request, teachers)
     
     context = {
-        'teachers': teachers,
+        'teachers': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'section': 'education'
     }

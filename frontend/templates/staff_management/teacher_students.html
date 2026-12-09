@@ -45,7 +45,7 @@
       <tbody>
         {% for record in education_records %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ record.child.child_id }}</td>
           <td>{{ record.child.full_name }}{% if record.child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ record.get_grade_level_display|default:"Not set" }}</td>
@@ -61,4 +61,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Student" %}
 {% endblock %}

@@ -45,7 +45,7 @@
         <tbody>
           {% for course in courses %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td><span class="badge-soft-info">{{ course.code }}</span></td>
             <td class="fw-bold">{{ course.title }}</td>
             <td>{{ course.description|default:"-"|truncatechars:100 }}</td>
@@ -75,4 +75,5 @@
     </div>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Course" %}
 {% endblock %}

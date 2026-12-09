@@ -54,6 +54,13 @@ class AccountNavigationTests(TestCase):
 
         self.assertContains(response, f'href="{reverse("admin_login")}?role=donor"')
 
+    def test_mobile_menu_button_opens_student_portal_navigation(self):
+        response = self.client.get(reverse('index'))
+
+        self.assertContains(response, 'aria-controls="mobileMenu"')
+        self.assertContains(response, 'class="mobile-student-link"')
+        self.assertContains(response, f'href="{reverse("child_portal_login")}" class="mobile-student-link"')
+
     def test_ai_tools_section_only_links_to_available_features(self):
         admin = get_user_model().objects.create_superuser(
             username='ai-tools-admin',

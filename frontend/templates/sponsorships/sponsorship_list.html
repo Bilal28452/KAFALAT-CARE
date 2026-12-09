@@ -58,7 +58,7 @@
 <section class="card border-0 shadow-sm">
   <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
     <h2 class="h5 mb-0">All Sponsorships</h2>
-    <span class="text-muted small">{{ sponsorships|length }} record{{ sponsorships|length|pluralize }}</span>
+    <span class="text-muted small">{{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }}</span>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -78,7 +78,7 @@
       <tbody>
         {% for sponsorship in sponsorships %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>
             <div class="fw-semibold">{{ sponsorship.sponsor_name }}</div>
             <div class="small text-muted">{{ sponsorship.email|default:"No email" }}</div>
@@ -111,4 +111,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Sponsorship" %}
 {% endblock %}

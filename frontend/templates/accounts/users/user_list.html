@@ -109,7 +109,7 @@
         <tbody>
           {% for user in page_obj %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td><strong>{{ user.username }}</strong></td>
             <td>{{ user.get_full_name|default:"-" }}</td>
             <td>{{ user.email|default:"-" }}</td>
@@ -168,21 +168,6 @@
   </div>
 </div>
 
-<!-- Pagination -->
-{% if page_obj.has_other_pages %}
-<nav class="mt-4">
-  <ul class="pagination justify-content-center">
-    {% if page_obj.has_previous %}
-      <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}">Previous</a></li>
-    {% endif %}
-    {% for num in page_obj.paginator.page_range %}
-      <li class="page-item {% if page_obj.number == num %}active{% endif %}"><a class="page-link" href="?page={{ num }}{% if search_query %}&search={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}">{{ num }}</a></li>
-    {% endfor %}
-    {% if page_obj.has_next %}
-      <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}">Next</a></li>
-    {% endif %}
-  </ul>
-</nav>
-{% endif %}
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="User" %}
 
 {% endblock %}

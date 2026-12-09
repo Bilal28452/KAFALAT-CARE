@@ -19,7 +19,7 @@
 </section>
 
 <div class="row g-3 mb-4">
-  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-primary"><i class="bi bi-receipt"></i></div><div class="stat-label">Salary records</div><div class="stat-value">{{ salaries|length }}</div></div></article></div>
+  <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-primary"><i class="bi bi-receipt"></i></div><div class="stat-label">Salary records</div><div class="stat-value">{{ total_salary_records }}</div></div></article></div>
   <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-emerald"><i class="bi bi-cash-coin"></i></div><div class="stat-label">Total paid, as recorded</div><div class="stat-value fs-5">PKR {{ total_paid|floatformat:2 }}</div></div></article></div>
   <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-warning"><i class="bi bi-hourglass"></i></div><div class="stat-label">Recorded balance due</div><div class="stat-value fs-5">PKR {{ total_balance_due|floatformat:2 }}</div></div></article></div>
   <div class="col-6 col-xl-3"><article class="card stat-card h-100 border-0"><div class="card-body p-0"><div class="stat-icon icon-info"><i class="bi bi-calendar2-check"></i></div><div class="stat-label">Latest period</div><div class="stat-value fs-5">{% if latest_salary %}{{ latest_salary.month|stringformat:"02d" }}/{{ latest_salary.year }}{% else %}—{% endif %}</div></div></article></div>
@@ -36,7 +36,7 @@
       <tbody>
         {% for salary in salaries %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
           <td>PKR {{ salary.base_salary|floatformat:2 }}</td>
           <td>Bonus: PKR {{ salary.attendance_bonus|floatformat:2 }}<div class="small text-muted">Overtime: PKR {{ salary.overtime_pay|floatformat:2 }}</div></td>
@@ -60,6 +60,7 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Salary record" %}
 
 {% else %}
 <section class="dashboard-header d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
@@ -85,7 +86,7 @@
       <tbody>
         {% for salary in salaries %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ salary.staff.user.get_full_name|default:salary.staff.user.username|default:salary.staff.staff_id }}<div class="small text-muted">{{ salary.staff.staff_id }}</div></td>
           <td>{{ salary.month|stringformat:"02d" }}/{{ salary.year }}</td>
           <td>PKR {{ salary.net_salary|floatformat:2 }}</td>
@@ -112,11 +113,13 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Salary record" %}
 
 {% if staff_without_salary and month_filter and year_filter %}
 <section class="dashboard-card border-0 mt-4"><div class="dashboard-card-header"><h2 class="dashboard-card-title">Staff without a salary record for {{ month_filter }}/{{ year_filter }}</h2></div><div class="dashboard-card-body">
   <ul class="list-unstyled mb-0">{% for staff in staff_without_salary %}<li class="mb-2"><a href="{% url 'staff_payroll_create' %}?staff={{ staff.pk }}&month={{ month_filter }}&year={{ year_filter }}"><i class="bi bi-plus-circle me-1"></i>{{ staff.user.get_full_name|default:staff.user.username }} ({{ staff.staff_id }})</a></li>{% endfor %}</ul>
 </div></section>
+{% include "core/_pagination.html" with page_obj=missing_salary_page_obj filter_query=missing_salary_filter_query pagination_label="Staff without salary" pagination_param="missing_salary_page" %}
 {% endif %}
 {% endif %}
 {% endblock %}

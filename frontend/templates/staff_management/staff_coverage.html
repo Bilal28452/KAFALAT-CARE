@@ -89,7 +89,7 @@
         {% for row in coverage_rows %}
         {% with coverage=row.coverage %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ coverage.child.full_name }} <span class="text-muted small">({{ coverage.child.child_id }})</span></td>
           <td>{{ coverage.get_role_display }}</td>
           <td>{{ coverage.absent_staff.user.get_full_name|default:coverage.absent_staff.staff_id }}</td>
@@ -129,4 +129,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Coverage record" %}
 {% endblock %}

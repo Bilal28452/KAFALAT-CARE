@@ -10,7 +10,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
@@ -23,6 +22,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.dashboard import record_audit_log
 from accounts.models import AccountProfile
+from core.pagination import paginate_queryset
 from accounts.views import is_admin_user
 from accounts.views.nav_views import get_dashboard_nav_items
 from donations.models import Donation
@@ -97,7 +97,7 @@ def _admin_payment_history(request, purpose):
         status_filter = ''
 
     payments = payments.order_by('-created_at', '-pk')
-    page_obj = Paginator(payments, 25).get_page(request.GET.get('page'))
+    page_obj, filter_query = paginate_queryset(request, payments)
     payment_history_label = 'Donations' if purpose == Payment.PURPOSE_DONATION else 'Sponsorships and Child Needs'
     payment_history_noun = 'donation' if purpose == Payment.PURPOSE_DONATION else 'sponsorship or child-needs contribution'
     history_url_name = (
@@ -128,6 +128,7 @@ def _admin_payment_history(request, purpose):
         'history_url_name': history_url_name,
         'payments': page_obj,
         'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'status_filter': status_filter,
         'status_choices': Payment.STATUS_CHOICES,

@@ -21,6 +21,7 @@ from accounts.chatbot_local import (
     child_portal_help_reply,
     role_capabilities_reply,
     sponsor_portal_help_reply,
+    sponsor_dashboard_help_reply,
     staff_portal_help_reply,
 )
 from accounts.chatbot_learning import build_quiz, learning_level, public_questions, subject_key
@@ -399,9 +400,9 @@ def chatbot_message(request):
             return JsonResponse({"error": "conversation_not_found"}, status=404)
 
     message_text = validated_payload['message']
-    local_reply = None
     role_specific_reply = (
         role_capabilities_reply(request, role, message_text)
+        or sponsor_dashboard_help_reply(role, message_text)
         or sponsor_portal_help_reply(request, message_text)
         or child_portal_help_reply(request, message_text)
     )

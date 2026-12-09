@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.views.auth_views import is_admin_user
 from sponsorships.notifications import notify_users
 
@@ -23,9 +24,12 @@ def admin_care_incidents(request):
         'reported_by__user',
         'reviewed_by__user',
     ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, incidents)
     context = {
         'page_title': 'Care Incident Alerts',
-        'incidents': incidents,
+        'incidents': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'open_incident_count': incidents.filter(status='open').count(),
         'incident_count': incidents.count(),
         'active_section': 'staff',

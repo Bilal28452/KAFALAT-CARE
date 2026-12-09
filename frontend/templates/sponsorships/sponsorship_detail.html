@@ -92,7 +92,7 @@
               <thead><tr><th>Sr. No.</th><th>Date</th><th>Purpose</th><th>Amount</th><th>Safepay Reference</th><th>Status</th></tr></thead>
               <tbody>
                 {% for payment in payment_transactions %}
-                <tr><td>{% row_serial forloop.counter %}</td><td>{{ payment.created_at }}</td><td>{% if payment.child_contribution_id %}{{ payment.child_contribution.title }}{% else %}Monthly sponsorship{% endif %}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
+                <tr><td>{% row_serial forloop.counter payment_page_obj %}</td><td>{{ payment.created_at }}</td><td>{% if payment.child_contribution_id %}{{ payment.child_contribution.title }}{% else %}Monthly sponsorship{% endif %}</td><td>PKR {{ payment.amount|floatformat:2 }}</td><td>{{ payment.tracker_token|default:"Checkout pending" }}</td><td>{{ payment.get_status_display }}</td></tr>
                 {% empty %}
                 <tr><td colspan="7" class="text-center text-muted py-3">No online payments have been recorded.</td></tr>
                 {% endfor %}
@@ -100,6 +100,7 @@
             </table>
           </div>
         </div>
+        {% include "core/_pagination.html" with page_obj=payment_page_obj filter_query=payment_filter_query pagination_label="Payment history" pagination_param="payments_page" %}
         <div class="card shadow-sm mt-3">
           <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0">One-time Child Needs Contributions</h5>
@@ -113,7 +114,7 @@
                 <tbody>
                   {% for contribution in child_needs_contributions %}
                   <tr>
-                    <td>{% row_serial forloop.counter %}</td>
+                    <td>{% row_serial forloop.counter contributions_page_obj %}</td>
                     <td>{{ contribution.title }}</td>
                     <td>{{ contribution.details }}</td>
                     <td class="text-nowrap">PKR {{ contribution.amount|floatformat:2 }}</td>
@@ -124,6 +125,7 @@
                 </tbody>
               </table>
             </div>
+            {% include "core/_pagination.html" with page_obj=contributions_page_obj filter_query=contributions_filter_query pagination_label="Contribution" pagination_param="contributions_page" %}
             {% else %}
             <p class="text-muted">No additional child-needs contributions have been requested or made.</p>
             {% endif %}

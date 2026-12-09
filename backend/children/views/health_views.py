@@ -1,7 +1,6 @@
 import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import Count, Max, Q
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
@@ -9,6 +8,7 @@ from django.urls import reverse
 
 from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from ..models import Child, HealthRecord
 from ..forms import HealthRecordForm
 from ..health_analysis import (
@@ -36,16 +36,14 @@ def health_pattern_child_list(request):
     children = children.annotate(
         health_record_count=Count('health_records'),
         latest_health_record=Max('health_records__last_checkup'),
-    ).order_by('full_name', 'child_id')
+    ).order_by('-created_at', '-pk')
     if search_query:
         children = children.filter(
             Q(full_name__icontains=search_query)
             | Q(child_id__icontains=search_query)
         )
 
-    page_obj = Paginator(children, 24).get_page(request.GET.get('page'))
-    filter_params = request.GET.copy()
-    filter_params.pop('page', None)
+    page_obj, filter_query = paginate_queryset(request, children)
     record_audit_log(
         request,
         'VIEW',
@@ -55,7 +53,7 @@ def health_pattern_child_list(request):
     context = {
         'page_obj': page_obj,
         'search_query': search_query,
-        'filter_query': filter_params.urlencode(),
+        'filter_query': filter_query,
         'viewer_role': viewer_role,
     }
     context.update(health_portal_context(request, viewer_role))

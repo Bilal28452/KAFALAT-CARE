@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.models import AccountProfile
 from accounts.views.auth_views import is_admin_user
 from sponsorships.care_contacts import notify_sponsors_of_caretaker_coverage
@@ -133,7 +134,9 @@ def staff_leaves(request):
         all_leaves = LeaveRequest.objects.filter(staff=staff_member)
         staff_members = StaffMember.objects.none()
 
-    leaves = list(leaves.order_by('-created_at'))
+    leaves = leaves.order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, leaves)
+    leaves = list(page_obj.object_list)
     if is_admin:
         for leave in leaves:
             leave.coverage_assignment_count = len(assignments_for_staff(
@@ -145,6 +148,8 @@ def staff_leaves(request):
     context = _leave_context(request, staff_member, 'staff_leaves')
     context.update({
         'leaves': leaves,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'status_filter': status_filter,
         'leave_type_filter': leave_type_filter,
         'staff_search': staff_search,
@@ -680,8 +685,11 @@ def staff_coverage(request):
     )
     if selected_leave_request_id.isdigit():
         coverages = coverages.filter(leave_request_id=int(selected_leave_request_id))
+    coverages = coverages.order_by('-created_at', '-pk')
+    open_coverage_count = coverages.filter(status=StaffCoverage.STATUS_OPEN).count()
+    page_obj, filter_query = paginate_queryset(request, coverages)
     coverage_rows = []
-    for coverage in coverages:
+    for coverage in page_obj.object_list:
         coverage_rows.append({
             'coverage': coverage,
             'cover_choices': eligible_cover_staff(
@@ -700,13 +708,12 @@ def staff_coverage(request):
         'active_nav_item': {'label': 'Staff Coverage'},
         'active_section': 'staff',
         'coverage_rows': coverage_rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'selected_leave_request_id': (
             int(selected_leave_request_id)
             if selected_leave_request_id.isdigit() else None
         ),
-        'open_coverage_count': sum(
-            row['coverage'].status == StaffCoverage.STATUS_OPEN
-            for row in coverage_rows
-        ),
+        'open_coverage_count': open_coverage_count,
     })
     return render(request, 'staff_management/staff_coverage.html', context)

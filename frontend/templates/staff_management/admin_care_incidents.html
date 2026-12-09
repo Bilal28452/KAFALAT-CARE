@@ -45,7 +45,7 @@
       <tbody>
         {% for incident in incidents %}
         <tr id="incident-{{ incident.pk }}">
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td><strong>{{ incident.child.full_name }}</strong><div class="small text-muted">{{ incident.child.child_id }}</div></td>
           <td><div>{{ incident.get_category_display }}</div><div class="small text-muted">{{ incident.description|truncatechars:90 }}</div></td>
           <td><span class="badge {% if incident.severity == 'urgent' %}bg-danger{% elif incident.severity == 'high' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">{{ incident.get_severity_display }}</span></td>
@@ -62,4 +62,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Incident" %}
 {% endblock %}

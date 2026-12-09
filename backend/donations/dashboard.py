@@ -5,19 +5,25 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.dashboard import badge, format_money
+from core.pagination import paginate_queryset
 from payments.models import Payment
 
 from .models import Donation
 
 
-def donations_section():
+def donations_section(request):
     rows = []
-    donations = Donation.objects.prefetch_related(Prefetch(
+    donations = Donation.objects.order_by(
+        '-donated_at',
+        '-created_at',
+        '-pk',
+    ).prefetch_related(Prefetch(
         'payment_transactions',
         queryset=Payment.objects.filter(status=Payment.STATUS_PAID).order_by('-paid_at', '-created_at'),
         to_attr='paid_receipt_payments',
-    ))[:50]
-    for donation in donations:
+    ))
+    page_obj, filter_query = paginate_queryset(request, donations)
+    for donation in page_obj.object_list:
         paid_payment = donation.paid_receipt_payments[0] if donation.paid_receipt_payments else None
         rows.append({
             'view_url': reverse('donation_detail', args=[donation.pk]),
@@ -50,6 +56,8 @@ def donations_section():
         'hide_edit': True,
         'hide_delete': True,
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 

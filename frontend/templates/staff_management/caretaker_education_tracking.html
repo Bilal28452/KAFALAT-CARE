@@ -31,7 +31,7 @@
       <tbody>
         {% for row in child_rows %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ row.child.full_name }} <span class="text-muted small">({{ row.child.child_id }})</span></td>
           <td>{% if row.education_record %}{{ row.education_record.get_grade_level_display|default:"Not set" }}{% else %}Not set{% endif %}</td>
           <td>{% if row.education_record %}{{ row.education_record.academic_year }}{% else %}—{% endif %}</td>
@@ -51,4 +51,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 {% endblock %}

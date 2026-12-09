@@ -65,7 +65,7 @@
                 <tbody>
                   {% for result in term_group.list %}
                   <tr>
-                    <td>{% row_serial forloop.counter %}</td>
+                    <td>{% row_serial forloop.counter page_obj %}</td>
                     <td><strong>{{ result.course.title }}</strong></td>
                     <td>{{ result.teacher.full_name|default:"-" }}</td>
                     <td class="{% if result.score >= 80 %}text-success fw-bold{% elif result.score >= 50 %}text-warning{% else %}text-danger fw-bold{% endif %}">
@@ -87,6 +87,7 @@
             </div>
           </div>
           {% endfor %}
+          {% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Education result" %}
 
           <!-- Overall Average -->
           <div class="alert alert-info mt-3">

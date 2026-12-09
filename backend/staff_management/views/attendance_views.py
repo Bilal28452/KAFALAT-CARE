@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.signing import BadSignature
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,6 +18,7 @@ from qrcode.image.svg import SvgPathImage
 
 from accounts.views.auth_views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from sponsorships.notifications import notify_users
 from ..access import get_active_staff_member
 from ..attendance_qr import create_staff_qr_token, load_staff_qr_token, staff_qr_name
@@ -99,9 +100,16 @@ def staff_attendance(request):
     except:
         date_obj = today
     
-    # Get staff members with filters
-    staff_members = StaffMember.objects.filter(employment_status='active')
-    
+    attendance_for_date = StaffAttendance.objects.filter(
+        staff_id=OuterRef('pk'),
+        date=date_obj,
+    )
+    staff_members = StaffMember.objects.filter(
+        employment_status='active',
+    ).annotate(
+        attendance_status=Subquery(attendance_for_date.values('status')[:1]),
+    ).order_by('-created_at', '-pk')
+
     if search_query:
         staff_members = staff_members.filter(
             Q(staff_id__icontains=search_query) |
@@ -112,67 +120,53 @@ def staff_attendance(request):
     
     if department_filter:
         staff_members = staff_members.filter(department__icontains=department_filter)
-    
-    # Get existing attendance for this date
-    attendance_dict = {}
-    for att in StaffAttendance.objects.filter(date=date_obj):
-        attendance_dict[att.staff_id] = att
-    
-    # Create staff_list with attendance data
-    staff_list = []
-    for staff in staff_members:
-        att = attendance_dict.get(staff.id)
-        staff_list.append({
-            'staff': staff,
-            'attendance': att,
-            'status': att.status if att else '',
-            'remarks': att.remarks if att else '',
-        })
-    
-    # Apply attendance status filter after getting records
     if status_filter:
         if status_filter == 'not_marked':
-            staff_list = [s for s in staff_list if not s['attendance']]
+            staff_members = staff_members.filter(attendance_status__isnull=True)
         else:
-            staff_list = [s for s in staff_list if s['status'] == status_filter]
-    
-    # Calculate summary counts
-    present_count = 0
-    absent_count = 0
-    late_count = 0
-    leave_count = 0
-    half_day_count = 0
-    
-    for item in staff_list:
-        if item['status'] == 'present':
-            present_count += 1
-        elif item['status'] == 'absent':
-            absent_count += 1
-        elif item['status'] == 'late':
-            late_count += 1
-        elif item['status'] == 'leave':
-            leave_count += 1
-        elif item['status'] == 'half_day':
-            half_day_count += 1
-    
-    total_staff = len(staff_list)
-    marked_count = present_count + absent_count + late_count + leave_count + half_day_count
+            staff_members = staff_members.filter(attendance_status=status_filter)
+
+    status_counts = {
+        row['attendance_status']: row['total']
+        for row in staff_members.values('attendance_status').annotate(total=Count('pk'))
+    }
+    total_staff = sum(status_counts.values())
+    present_count = status_counts.get('present', 0)
+    absent_count = status_counts.get('absent', 0)
+    late_count = status_counts.get('late', 0)
+    leave_count = status_counts.get('leave', 0)
+    half_day_count = status_counts.get('half_day', 0)
+    marked_count = total_staff - status_counts.get(None, 0)
+
+    page_obj, filter_query = paginate_queryset(request, staff_members)
+    page_staff = list(page_obj.object_list)
+    attendance_dict = {
+        attendance.staff_id: attendance
+        for attendance in StaffAttendance.objects.filter(
+            staff_id__in=[staff.pk for staff in page_staff],
+            date=date_obj,
+        )
+    }
+    staff_list = [
+        {
+            'staff': staff,
+            'attendance': attendance_dict.get(staff.pk),
+            'status': (
+                attendance_dict[staff.pk].status
+                if staff.pk in attendance_dict else ''
+            ),
+            'remarks': (
+                attendance_dict[staff.pk].remarks
+                if staff.pk in attendance_dict else ''
+            ),
+        }
+        for staff in page_staff
+    ]
     
     if request.method == 'POST':
-        # For POST, we need to save for ALL active staff, not just filtered
-        all_staff = StaffMember.objects.filter(employment_status='active')
-        if search_query:
-            all_staff = all_staff.filter(
-                Q(staff_id__icontains=search_query) |
-                Q(user__first_name__icontains=search_query) |
-                Q(user__last_name__icontains=search_query) |
-                Q(user__username__icontains=search_query)
-            )
-        if department_filter:
-            all_staff = all_staff.filter(department__icontains=department_filter)
-            
         unresolved_coverage_count = 0
-        for staff in all_staff:
+        for item in staff_list:
+            staff = item['staff']
             status = request.POST.get(f'status_{staff.pk}')
             if status:
                 previous_attendance = StaffAttendance.objects.filter(
@@ -206,7 +200,11 @@ def staff_attendance(request):
         else:
             messages.success(request, f'Attendance for {date_obj} saved successfully.')
         # Preserve filters after save
-        return redirect(f'{request.path}?date={selected_date}&search={search_query}&department={department_filter}&attendance_status={status_filter}')
+        return redirect(
+            f'{request.path}?date={selected_date}&search={search_query}'
+            f'&department={department_filter}&attendance_status={status_filter}'
+            f'&page={request.GET.get("page", 1)}'
+        )
     
     # Get unique departments for filter
     departments = StaffMember.objects.values_list('department', flat=True).distinct()
@@ -214,7 +212,9 @@ def staff_attendance(request):
     month_start = today.replace(day=1)
     
     context = {
-        'staff_list': staff_list,
+        'staff_list': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'unresolved_coverage_count': StaffCoverage.objects.filter(
             staff_attendance__date=date_obj,
             status=StaffCoverage.STATUS_OPEN,
@@ -251,8 +251,8 @@ def staff_my_attendance(request):
     week_start = today - timedelta(days=today.weekday())
     month_start = today.replace(day=1)
     attendance_page = Paginator(
-        StaffAttendance.objects.filter(staff=staff_member).order_by('-date'),
-        25,
+        StaffAttendance.objects.filter(staff=staff_member).order_by('-date', '-pk'),
+        50,
     ).get_page(request.GET.get('page'))
 
     weekly_counts = _attendance_status_counts(

@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
+
 from django.core import signing
 from django.db import transaction
 from django.db.models import Count, Q
@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.models import AccountProfile
 from accounts.views import is_admin_user
 from sponsorships.notifications import notify_users
@@ -151,7 +152,7 @@ def child_risk_scoring_list(request):
         return redirect(health_portal_home_url(request.user))
 
     search = request.GET.get('search', '').strip()[:100]
-    children = children.order_by('child_id')
+    children = children.order_by('-created_at', '-pk')
     if search:
         children = children.filter(
             Q(child_id__icontains=search)
@@ -170,8 +171,11 @@ def child_risk_scoring_list(request):
         'Child Risk Scoring',
         details='Viewed child risk assessment list',
     )
+    page_obj, filter_query = paginate_queryset(request, children)
     context = {
-        'children': children,
+        'children': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'search': search,
         'viewer_role': viewer_role,
         'pending_count': ChildRiskReview.objects.filter(
@@ -329,9 +333,8 @@ def child_risk_pending_reviews(request):
 
     reviews = ChildRiskReview.objects.filter(
         approval_status=ChildRiskReview.APPROVAL_STATUS_PENDING,
-    ).select_related('child', 'reviewer').order_by('created_at', 'pk')
-    paginator = Paginator(reviews, 25)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    ).select_related('child', 'reviewer').order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, reviews)
     record_audit_log(
         request,
         'VIEW',
@@ -340,7 +343,8 @@ def child_risk_pending_reviews(request):
     )
     return render(request, 'children/child_risk_pending_reviews.html', {
         'page_obj': page_obj,
-        'pending_count': paginator.count,
+        'filter_query': filter_query,
+        'pending_count': page_obj.paginator.count,
     })
 
 

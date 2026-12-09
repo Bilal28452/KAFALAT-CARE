@@ -4,12 +4,16 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import AccountProfile
-from accounts.views.sponsor_views import SponsorApplicationForm, add_calendar_month
+from accounts.views.sponsor_views import (
+    SponsorApplicationForm,
+    add_calendar_month,
+    sponsor_dashboard_context,
+)
 from children.models import Attendance, Child, EducationRecord, HealthRecord
 from meals.models import MealRecord
 from payments.models import Payment
@@ -17,7 +21,13 @@ from staff_management.models import LeaveRequest, StaffCoverage, StaffMember
 
 from .communication_context import communication_activity, communication_badges
 from .care_contacts import caretaker_contact_for_sponsorship
-from .models import Notification, Sponsorship, SponsorshipConversation, SponsorshipMessage
+from .models import (
+    ChildNeedsContribution,
+    Notification,
+    Sponsorship,
+    SponsorshipConversation,
+    SponsorshipMessage,
+)
 from .notifications import notify_users
 from .staff_assignment import (
     StaffAssignmentError,
@@ -833,6 +843,28 @@ class SponsorWorkflowTests(TestCase):
 
         inbox_response = self.client.get(reverse('sponsorship_message_inbox'))
         self.assertContains(inbox_response, '1 unread')
+
+    def test_additional_support_context_handles_paginated_contributions(self):
+        sponsorship = self.create_active_sponsorship()
+        ChildNeedsContribution.objects.create(
+            sponsorship=sponsorship,
+            source=ChildNeedsContribution.SOURCE_ADMIN_REQUEST,
+            title='School books',
+            details='Books for the new term.',
+            amount='250.00',
+            status=ChildNeedsContribution.STATUS_REQUESTED,
+        )
+        request = RequestFactory().get(
+            reverse('sponsor_dashboard'),
+            {'section': 'additional_support'},
+        )
+        request.user = self.sponsor
+
+        context = sponsor_dashboard_context(request)
+
+        self.assertEqual(context['active_section'], 'additional_support')
+        self.assertEqual(context['page_obj'].paginator.count, 1)
+        self.assertEqual(context['stats']['extra_contributions_waiting'], 1)
 
     def test_sponsor_tracking_pages_are_separate_and_only_show_their_matched_child(self):
         sponsorship = self.create_active_sponsorship()

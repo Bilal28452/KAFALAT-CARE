@@ -4,13 +4,15 @@ from calendar import month_name
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, F, Q, Sum, Value
+from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.dashboard import record_audit_log
 from accounts.views.auth_views import is_admin_user
+from core.pagination import paginate_queryset
 from sponsorships.notifications import notify_users
 
 from ..access import get_active_staff_member
@@ -77,32 +79,37 @@ def staff_payroll(request):
             messages.error(request, 'Only active staff accounts can view salary records.')
             return redirect('index')
 
-        salaries = list(
+        salaries = (
             SalaryRecord.objects.filter(staff=staff_member)
             .select_related('staff__user')
-            .order_by('-year', '-month')
+            .order_by('-year', '-month', '-pk')
         )
-        total_paid = sum(
-            (salary.amount_paid or Decimal('0.00') for salary in salaries),
-            Decimal('0.00'),
+        totals = salaries.aggregate(
+            total_paid=Sum('amount_paid'),
+            total_net_salary=Sum('net_salary'),
+            total_balance_due=Sum(
+                Greatest(F('net_salary') - F('amount_paid'), Value(Decimal('0.00'))),
+                filter=Q(amount_paid__isnull=False),
+            ),
+            unconfirmed_payment_count=Count(
+                'pk',
+                filter=Q(payment_status='partial', amount_paid__isnull=True),
+            ),
         )
-        known_balances = [
-            salary.remaining_balance
-            for salary in salaries
-            if salary.remaining_balance is not None
-        ]
-        latest_salary = salaries[0] if salaries else None
+        latest_salary = salaries.first()
+        total_salary_records = salaries.count()
+        page_obj, filter_query = paginate_queryset(request, salaries)
         context = staff_workspace_context(request, staff_member, 'staff_payroll')
         context.update({
-            'salaries': salaries,
+            'salaries': page_obj.object_list,
+            'page_obj': page_obj,
+            'filter_query': filter_query,
+            'total_salary_records': total_salary_records,
             'latest_salary': latest_salary,
-            'total_paid': total_paid,
-            'total_net_salary': sum((salary.net_salary for salary in salaries), Decimal('0.00')),
-            'total_balance_due': sum(known_balances, Decimal('0.00')),
-            'unconfirmed_payment_count': sum(
-                salary.payment_status == 'partial' and salary.amount_paid is None
-                for salary in salaries
-            ),
+            'total_paid': totals['total_paid'] or Decimal('0.00'),
+            'total_net_salary': totals['total_net_salary'] or Decimal('0.00'),
+            'total_balance_due': totals['total_balance_due'] or Decimal('0.00'),
+            'unconfirmed_payment_count': totals['unconfirmed_payment_count'],
         })
         return render(request, 'staff_management/staff_payroll.html', context)
 
@@ -137,10 +144,12 @@ def staff_payroll(request):
                 selected_staff.user.get_full_name() or selected_staff.user.username
                 if selected_staff.user_id else selected_staff.staff_id
             )
-            staff_salary_history = SalaryRecord.objects.filter(staff=selected_staff).order_by('-year', '-month')
+            staff_salary_history = SalaryRecord.objects.filter(staff=selected_staff).order_by(
+                '-year', '-month', '-pk',
+            )
             salaries = salaries.filter(staff=selected_staff)
 
-    staff_without_salary = []
+    staff_without_salary = StaffMember.objects.none()
     if month_filter_int and year_filter_int:
         staff_with_salary_ids = SalaryRecord.objects.filter(
             month=month_filter_int,
@@ -150,7 +159,18 @@ def staff_payroll(request):
             employment_status='active',
             user__is_active=True,
             user__account_profile__role='staff',
-        ).exclude(pk__in=staff_with_salary_ids).select_related('user')
+        ).exclude(pk__in=staff_with_salary_ids).select_related('user').order_by(
+            '-created_at', '-pk',
+        )
+    missing_salary_page_obj = None
+    missing_salary_filter_query = ''
+    if staff_without_salary.exists():
+        missing_salary_page_obj, missing_salary_filter_query = paginate_queryset(
+            request,
+            staff_without_salary,
+            page_parameter='missing_salary_page',
+        )
+        staff_without_salary = missing_salary_page_obj.object_list
 
     current_year = timezone.localdate().year
     known_years = list(
@@ -162,9 +182,15 @@ def staff_payroll(request):
     months = [(month, month_name[month]) for month in range(1, 13)]
 
     context = _admin_payroll_context(request)
+    salaries = salaries.order_by('-year', '-month', '-pk')
+    page_obj, filter_query = paginate_queryset(request, salaries)
     context.update({
-        'salaries': salaries.order_by('-year', '-month', 'staff__staff_id'),
+        'salaries': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'staff_without_salary': staff_without_salary,
+        'missing_salary_page_obj': missing_salary_page_obj,
+        'missing_salary_filter_query': missing_salary_filter_query,
         'month_filter': month_filter,
         'year_filter': year_filter,
         'staff_search': staff_search,

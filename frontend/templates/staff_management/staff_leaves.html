@@ -82,7 +82,7 @@
   <tbody>
     {% for leave in leaves %}
     <tr>
-      <td>{% row_serial forloop.counter %}</td>
+      <td>{% row_serial forloop.counter page_obj %}</td>
       {% if not is_staff_portal %}
       <td>{% if leave.status == 'pending' %}<input type="checkbox" form="bulkActionForm" name="leave_ids" value="{{ leave.pk }}" class="leave-checkbox" aria-label="Select request {{ leave.pk }}">{% endif %}</td>
       <td><strong>{{ leave.staff.user.get_full_name|default:leave.staff.user.username|default:leave.staff.staff_id }}</strong><div class="small text-muted">{{ leave.staff.staff_id }}</div></td>
@@ -125,4 +125,5 @@
   }
 </script>
 {% endif %}
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Leave request" %}
 {% endblock %}

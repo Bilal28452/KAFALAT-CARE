@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from accounts.cnic import normalize_cnic
 from accounts.forms import AdminLoginForm, AdminSignupForm
 from accounts.models import AccountProfile
@@ -185,7 +186,7 @@ def sponsor_dashboard_context(request):
             sponsorship_id=OuterRef('pk'),
             status=Payment.STATUS_PENDING,
         )),
-    ).select_related('child').order_by('-start_date', '-created_at')
+    ).select_related('child').order_by('-start_date', '-created_at', '-pk')
     active = sponsorships.filter(status='active')
     can_request_sponsorship = not sponsorships.filter(
         status__in=['pending', 'active', 'paused'],
@@ -199,6 +200,8 @@ def sponsor_dashboard_context(request):
         active_section = 'monthly_payments'
     if active_section not in {'overview', 'my_sponsorships', 'monthly_payments', 'additional_support', 'support'}:
         active_section = 'overview'
+    page_obj = None
+    filter_query = ''
 
     nav_items = [
         {'id': 'overview', 'label': 'Overview', 'icon': 'bi bi-speedometer2', 'url': '/accounts/sponsor/dashboard/?section=overview'},
@@ -244,7 +247,20 @@ def sponsor_dashboard_context(request):
         sponsorship__sponsor=request.user,
     ).select_related('sponsorship', 'sponsorship__child').prefetch_related(
         'payment_transactions',
-    ).order_by('-created_at')
+    ).order_by('-created_at', '-pk')
+    extra_contributions_waiting = child_needs_contributions.filter(
+        sponsorship__status='active',
+        status__in=[ChildNeedsContribution.STATUS_REQUESTED, ChildNeedsContribution.STATUS_PENDING],
+    ).count()
+    if active_section == 'my_sponsorships':
+        page_obj, filter_query = paginate_queryset(request, sponsorships)
+        sponsorships = page_obj.object_list
+    elif active_section == 'monthly_payments':
+        page_obj, filter_query = paginate_queryset(request, monthly_payment_transactions)
+        monthly_payment_transactions = page_obj.object_list
+    elif active_section == 'additional_support':
+        page_obj, filter_query = paginate_queryset(request, child_needs_contributions)
+        child_needs_contributions = page_obj.object_list
     paid_transactions = payment_transactions.filter(status=Payment.STATUS_PAID)
     paid_sponsorships = paid_transactions.filter(sponsorship__isnull=False).aggregate(
         total=Sum('amount'),
@@ -311,6 +327,8 @@ def sponsor_dashboard_context(request):
         'active_nav_item': active_nav_item,
         'nav_items': nav_items,
         'show_dashboard_nav': True,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'sponsorships': sponsorships,
         'active_sponsorships': active,
         'can_request_sponsorship': can_request_sponsorship,
@@ -334,10 +352,7 @@ def sponsor_dashboard_context(request):
             'monthly_installments_total': paid_sponsorships['total'] or 0,
             'extra_contributions_paid': paid_child_needs['count'],
             'extra_contributions_total': paid_child_needs['total'] or 0,
-            'extra_contributions_waiting': child_needs_contributions.filter(
-                sponsorship__status='active',
-                status__in=[ChildNeedsContribution.STATUS_REQUESTED, ChildNeedsContribution.STATUS_PENDING],
-            ).count(),
+            'extra_contributions_waiting': extra_contributions_waiting,
         },
     }
 
@@ -425,20 +440,41 @@ def _sponsor_tracking_page(request, child_id, tracking_section):
     })
 
     if tracking_section == 'health':
+        health_page, health_filter_query = paginate_queryset(
+            request,
+            child.health_records.order_by('-last_checkup', '-pk'),
+            page_parameter='health_page',
+        )
         context.update({
             'page_title': 'Health Tracking',
-            'latest_health': child.health_records.first(),
-            'health_records': child.health_records.all()[:30],
+            'latest_health': child.health_records.order_by('-last_checkup', '-pk').first(),
+            'health_records': health_page.object_list,
+            'health_page': health_page,
+            'health_filter_query': health_filter_query,
         })
     elif tracking_section == 'education':
+        result_page, result_filter_query = paginate_queryset(
+            request,
+            child.education_results.select_related(
+                'course',
+                'teacher',
+            ).order_by('-created_at', '-pk'),
+            page_parameter='results_page',
+        )
+        attendance_page, attendance_filter_query = paginate_queryset(
+            request,
+            child.attendances.order_by('-date', '-pk'),
+            page_parameter='attendance_page',
+        )
         context.update({
             'page_title': 'Education Tracking',
             'education': getattr(child, 'education_record', None),
-            'education_results': child.education_results.select_related(
-                'course',
-                'teacher',
-            ).order_by('-created_at')[:30],
-            'attendances': child.attendances.order_by('-date')[:30],
+            'education_results': result_page.object_list,
+            'results_page': result_page,
+            'results_filter_query': result_filter_query,
+            'attendances': attendance_page.object_list,
+            'attendance_page': attendance_page,
+            'attendance_filter_query': attendance_filter_query,
         })
     else:
         today = timezone.localdate()

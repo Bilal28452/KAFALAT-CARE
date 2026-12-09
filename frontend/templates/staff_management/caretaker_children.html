@@ -31,7 +31,7 @@
       <tbody>
         {% for row in child_rows %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ row.child.child_id }}</td>
           <td>{{ row.child.full_name }}{% if row.child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{% if row.allergy and row.allergy.allergies %}<span class="text-danger fw-semibold">{{ row.allergy.allergies }}</span>{% else %}—{% endif %}</td>
@@ -50,4 +50,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 {% endblock %}

@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from accounts.views import is_admin_user, resolve_redirect
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from ..models import EducationRecord, EducationResult
 from ..forms import EducationRecordForm
 
@@ -30,14 +31,17 @@ def education_record_list(request):
     if grade_filter:
         education_records = education_records.filter(grade_level=grade_filter)
 
-    education_records = education_records.order_by('child__full_name')
+    education_records = education_records.order_by('-created_at', '-pk')
     
     record_audit_log(request, 'VIEW', 'Education Records', details='Viewed education records list')
+    page_obj, filter_query = paginate_queryset(request, education_records)
     
     grade_levels = EducationRecord.GRADE_LEVEL_CHOICES
     
     context = {
-        'education_records': education_records,
+        'education_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'grade_levels': grade_levels,
         'grade_filter': grade_filter,
@@ -86,7 +90,10 @@ def education_record_detail(request, pk):
         return redirect('index')
     
     education_record = get_object_or_404(EducationRecord.objects.select_related('child', 'class_teacher'), pk=pk)
-    results = EducationResult.objects.filter(child=education_record.child).select_related('course', 'teacher')
+    results = EducationResult.objects.filter(
+        child=education_record.child,
+    ).select_related('course', 'teacher').order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, results)
     
     record_audit_log(
         request, 'VIEW', 'Education Records',
@@ -96,7 +103,9 @@ def education_record_detail(request, pk):
     
     context = {
         'education_record': education_record,
-        'results': results,
+        'results': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
     return render(request, 'children/education_record_detail.html', context)
 

@@ -1,8 +1,9 @@
-from django.db.models import Prefetch
+from django.db.models import Count, Max, Min, OuterRef, Prefetch, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
 from core.dashboard import badge, initials
+from core.pagination import paginate_queryset
 
 from .models import Child, EducationRecord, HealthRecord
 from sponsorships.models import Sponsorship
@@ -16,14 +17,16 @@ HEALTH_BADGES = {
 }
 
 
-def children_section():
+def children_section(request):
     rows = []
     active_sponsorships = Prefetch(
         'sponsorships',
         queryset=Sponsorship.objects.filter(status='active').order_by('pk'),
         to_attr='active_sponsorships',
     )
-    for child in Child.objects.all().prefetch_related(active_sponsorships)[:50]:
+    children = Child.objects.order_by('-created_at', '-pk').prefetch_related(active_sponsorships)
+    page_obj, filter_query = paginate_queryset(request, children)
+    for child in page_obj.object_list:
         sponsorship = child.active_sponsorships[0] if child.active_sponsorships else None
         photo_cell = ''
         if child.photo:
@@ -66,39 +69,55 @@ def children_section():
         'empty_message': 'No children records found. Add a child from the Children module.',
         'headings': ['ID', 'Photo', 'Full Name', 'Age', 'DOB', 'Gender', 'Health Status', 'Education Level', 'Sponsor Status', 'Sponsor Name', 'Admission Date', 'Emergency Contact'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 
-def health_section():
+def health_section(request):
     rows = []
     today = timezone.localdate()
 
-    children_with_records = Child.objects.filter(
-        health_records__isnull=False
-    ).distinct().prefetch_related('health_records')[:50]
+    latest_records = HealthRecord.objects.filter(
+        child_id=OuterRef('pk'),
+    ).order_by('-last_checkup', '-pk')
+    children_with_records = Child.objects.filter(health_records__isnull=False).annotate(
+        record_count=Count('health_records', distinct=True),
+        pending_followups=Count(
+            'health_records',
+            filter=Q(
+                health_records__follow_up_status='pending',
+                health_records__follow_up_due__isnull=False,
+            ),
+            distinct=True,
+        ),
+        overdue_followups=Count(
+            'health_records',
+            filter=Q(
+                health_records__follow_up_status='pending',
+                health_records__follow_up_due__lt=today,
+            ),
+            distinct=True,
+        ),
+        next_followup=Min(
+            'health_records__follow_up_due',
+            filter=Q(
+                health_records__follow_up_status='pending',
+                health_records__follow_up_due__gte=today,
+            ),
+        ),
+        latest_checkup=Max('health_records__last_checkup'),
+        latest_record_id=Subquery(latest_records.values('pk')[:1]),
+        latest_record_type=Subquery(latest_records.values('record_type')[:1]),
+        latest_doctor_name=Subquery(latest_records.values('doctor_name')[:1]),
+    ).order_by('-latest_checkup', '-pk')
+    page_obj, filter_query = paginate_queryset(request, children_with_records)
 
-    for child in children_with_records:
-        records = list(child.health_records.all())
-
-        if not records:
-            continue
-
-        latest_record = max(records, key=lambda r: r.last_checkup)
-
-        pending_followups = sum(
-            1 for r in records
-            if r.follow_up_status == 'pending' and r.follow_up_due
-        )
-        overdue_followups = sum(
-            1 for r in records
-            if r.follow_up_status == 'pending' and r.follow_up_due and r.follow_up_due < today
-        )
-
-        next_followup_dates = [
-            r.follow_up_due for r in records
-            if r.follow_up_status == 'pending' and r.follow_up_due and r.follow_up_due >= today
-        ]
-        next_followup = min(next_followup_dates) if next_followup_dates else None
+    record_type_labels = dict(HealthRecord.RECORD_TYPE_CHOICES)
+    for child in page_obj.object_list:
+        overdue_followups = child.overdue_followups
+        pending_followups = child.pending_followups
+        next_followup = child.next_followup
 
         status_badge = badge(child.get_health_status_display(), HEALTH_BADGES.get(child.health_status, 'success'))
 
@@ -110,7 +129,10 @@ def health_section():
             'followup': 'secondary',
             'lab': 'primary',
         }
-        latest_type_badge = badge(latest_record.get_record_type_display(), record_type_colors.get(latest_record.record_type, 'info'))
+        latest_type_badge = badge(
+            record_type_labels.get(child.latest_record_type, child.latest_record_type),
+            record_type_colors.get(child.latest_record_type, 'info'),
+        )
 
         followup_status = ''
         if overdue_followups > 0:
@@ -122,17 +144,17 @@ def health_section():
 
         rows.append({
             'view_url': reverse('child_health_timeline', args=[child.pk]),
-            'edit_url': reverse('health_record_update', args=[latest_record.pk]),
-            'delete_url': reverse('health_record_delete', args=[latest_record.pk]),
-            'delete_label': f'{child.full_name} - {latest_record.get_record_type_display()} on {latest_record.last_checkup}',
+            'edit_url': reverse('health_record_update', args=[child.latest_record_id]),
+            'delete_url': reverse('health_record_delete', args=[child.latest_record_id]),
+            'delete_label': f'{child.full_name} - {record_type_labels.get(child.latest_record_type, child.latest_record_type)} on {child.latest_checkup}',
             'cells': [
                 child.child_id,
                 child.full_name,
                 child.age,
-                f'<span title="{latest_record.last_checkup}">{latest_record.last_checkup.strftime("%b %d, %Y")}</span>',
+                f'<span title="{child.latest_checkup}">{child.latest_checkup.strftime("%b %d, %Y")}</span>',
                 latest_type_badge,
-                latest_record.doctor_name or '-',
-                f'<span class="badge bg-primary">{len(records)}</span>',
+                child.latest_doctor_name or '-',
+                f'<span class="badge bg-primary">{child.record_count}</span>',
                 f'<span class="badge bg-secondary">{pending_followups}</span>',
                 next_followup.strftime('%b %d') if next_followup else '-',
                 status_badge,
@@ -149,12 +171,19 @@ def health_section():
         'empty_message': 'No health records found. Add a health record from the Health module.',
         'headings': ['Child ID', 'Name', 'Age', 'Latest Checkup', 'Type', 'Doctor', 'Total Records', 'Pending Follow-ups', 'Next Follow-up', 'Health Status', 'Follow-up Status'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 
-def education_section():
+def education_section(request):
     rows = []
-    for record in EducationRecord.objects.select_related('child', 'class_teacher__user')[:50]:
+    records = EducationRecord.objects.select_related(
+        'child',
+        'class_teacher__user',
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, records)
+    for record in page_obj.object_list:
         attendance_kind = 'danger' if record.attendance_percent < 75 else 'success'
 
         # Get teacher name
@@ -189,6 +218,8 @@ def education_section():
         'empty_message': 'No education records found.',
         'headings': ['Child', 'Grade Level', 'Roll Number', 'Class Teacher', 'Attendance', 'Academic Year', 'Actions'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 

@@ -150,15 +150,15 @@ def get_dashboard_management_section(request, section_id):
     if section_id == 'children':
         from children.dashboard import children_section
 
-        return children_section()
+        return children_section(request)
     if section_id == 'health':
         from children.dashboard import health_section
 
-        return health_section()
+        return health_section(request)
     if section_id == 'education':
         from children.dashboard import education_section
 
-        return education_section()
+        return education_section(request)
     if section_id == 'staff':
         from staff_management.dashboard import staff_section
 
@@ -166,15 +166,15 @@ def get_dashboard_management_section(request, section_id):
     if section_id == 'sponsorships':
         from sponsorships.dashboard import sponsorships_section
 
-        return sponsorships_section()
+        return sponsorships_section(request)
     if section_id == 'donations':
         from donations.dashboard import donations_section
 
-        return donations_section()
+        return donations_section(request)
     if section_id == 'users':
         from ..dashboard import users_section
 
-        return users_section()
+        return users_section(request)
     if section_id == 'audit':
         from ..dashboard import audit_section
 

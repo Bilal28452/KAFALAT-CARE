@@ -48,7 +48,7 @@
       <tbody>
         {% for record in health_records %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ record.last_checkup|date:"M d, Y" }}</td>
           <td>{{ record.get_record_type_display }}</td>
           <td>{{ record.get_priority_level_display }}</td>
@@ -78,4 +78,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Health record" %}
 {% endblock %}

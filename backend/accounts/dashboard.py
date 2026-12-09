@@ -10,15 +10,17 @@ from django.utils.dateparse import parse_date
 from django.utils.html import format_html
 
 from core.dashboard import badge
+from core.pagination import PAGE_SIZE, paginate_queryset
 from staff_management.models import StaffMember
 
 from .models import AccountProfile, AuditLog
 
 
-def users_section():
+def users_section(request):
     rows = []
-    profiles = AccountProfile.objects.select_related('user').order_by('-created_at')[:50]
-    for profile in profiles:
+    profiles = AccountProfile.objects.select_related('user').order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, profiles)
+    for profile in page_obj.object_list:
         user = profile.user
         rows.append({
             'view_url': reverse('admin:auth_user_change', args=[user.pk]),
@@ -54,15 +56,18 @@ def users_section():
         'empty_message': 'No user profiles found.',
         'headings': ['Username', 'Full Name', 'Email', 'Role', 'Phone', 'Status', 'Last Login', 'CNIC', 'Created At'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 
-def staff_section():
+def staff_section(request):
     """Staff section for admin dashboard"""
-    staff_members = StaffMember.objects.all().order_by('-created_at')[:50]
+    staff_members = StaffMember.objects.all().order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, staff_members)
 
     rows = []
-    for staff in staff_members:
+    for staff in page_obj.object_list:
         # Status badge
         if staff.status == 'active':
             status_badge = badge('Active', 'success')
@@ -95,6 +100,8 @@ def staff_section():
         'empty_message': 'No staff members found.',
         'headings': ['Staff ID', 'Full Name', 'Position', 'Department', 'Shift', 'Salary', 'Phone', 'Status'],
         'rows': rows,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     }
 
 
@@ -192,7 +199,7 @@ def audit_section(request=None):
     current_user_id = getattr(getattr(request, 'user', None), 'pk', None)
     query_params = request.GET if request else {}
     logs, period, filter_error = audit_log_queryset(query_params)
-    paginator = Paginator(logs, 100)
+    paginator = Paginator(logs, PAGE_SIZE)
     page_obj = paginator.get_page(query_params.get('page', 1))
 
     filter_params = {'section': 'audit', 'period': period}

@@ -3,9 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
 from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Q
-from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 
+from core.pagination import paginate_queryset
 from ..cnic import CNIC_REQUIRED_ROLES, normalize_cnic
 from .auth_views import is_admin_user
 from ..models import AccountProfile
@@ -25,7 +25,7 @@ def user_list(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
 
-    users = User.objects.select_related('account_profile').all().order_by('-date_joined')
+    users = User.objects.select_related('account_profile').all().order_by('-date_joined', '-pk')
 
     search_query = request.GET.get('search', '')
     if search_query:
@@ -48,13 +48,12 @@ def user_list(request):
     elif status_filter == 'inactive':
         users = users.filter(is_active=False)
 
-    paginator = Paginator(users, 10)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+    page_obj, filter_query = paginate_queryset(request, users)
     roles = AccountProfile.objects.values_list('role', flat=True).distinct()
 
     context = {
         'page_obj': page_obj,
+        'filter_query': filter_query,
         'search_query': search_query,
         'role_filter': role_filter,
         'status_filter': status_filter,

@@ -143,7 +143,7 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
           <div>
             <h5 class="card-title mb-1">Timeline</h5>
-            <p class="text-muted mb-0">Follow the medical history from the earliest checkup to the latest action.</p>
+            <p class="text-muted mb-0">The newest health records appear first; use Next to view older history.</p>
           </div>
           {% if upcoming_followups %}
           <div class="text-end">
@@ -158,7 +158,7 @@
           {% for record in health_records %}
           <div class="timeline-item d-flex gap-3 py-4 border-bottom">
             <div class="timeline-marker d-flex flex-column align-items-center text-center text-muted" style="width:110px; min-width:110px;">
-              <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter %}</span>
+              <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter page_obj %}</span>
 
               <span class="d-block fw-semibold">{{ record.last_checkup|date:'M d' }}</span>
               <small>{{ record.last_checkup|date:'Y' }}</small>
@@ -212,7 +212,7 @@
           <div class="list-group-item px-0">
             <div class="d-flex justify-content-between gap-3">
               <div>
-                <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter %}</span>
+                <span class="badge bg-light text-dark border mb-1"># {% row_serial forloop.counter page_obj %}</span>
 
                 <strong>{{ record.get_record_type_display }}</strong>
                 <div class="small text-muted">Checkup: {{ record.last_checkup|date:'M d, Y' }}</div>
@@ -295,6 +295,7 @@
     </div>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Health record" %}
 
 <style>
 .timeline-item {

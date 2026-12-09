@@ -79,7 +79,7 @@
       <tbody>
         {% for item in meal_follow_ups %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter followup_page_obj %}</td>
           <td>{{ item.child.full_name }} <span class="text-muted small">({{ item.child.child_id }})</span></td>
           <td>
             {% if item.refused_count >= 2 %}<span class="badge bg-warning text-dark me-1">{{ item.refused_count }} refused meals</span>{% endif %}
@@ -94,6 +94,7 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=followup_page_obj filter_query=followup_filter_query pagination_label="Meal follow-up" pagination_param="followups_page" %}
 
 <section class="dashboard-card border-0">
   <div class="dashboard-card-header">
@@ -108,7 +109,7 @@
       <tbody>
         {% for child in children %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ child.child_id }}</td>
           <td>{{ child.full_name }}{% if child.pk in temporary_coverage_child_ids %} <span class="badge bg-info text-dark">Temporary coverage</span>{% endif %}</td>
           <td>{{ child.today_meal_count }}</td>
@@ -125,6 +126,7 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 
 <section class="dashboard-card border-0 mt-4">
   <div class="dashboard-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">

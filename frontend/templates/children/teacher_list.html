@@ -41,7 +41,7 @@
         <tbody>
           {% for teacher in teachers %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td><strong>{{ teacher.staff_id }}</strong></td>
             <td>{{ teacher.user.get_full_name|default:teacher.user.username }}</td>
             <td>{{ teacher.position }}</td>
@@ -80,4 +80,5 @@
     </div>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Teacher" %}
 {% endblock %}

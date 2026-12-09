@@ -63,7 +63,7 @@
         <tbody>
           {% for child in children %}
           <tr>
-            <td>{% row_serial forloop.counter %}</td>
+            <td>{% row_serial forloop.counter page_obj %}</td>
             <td>{{ child.child_id }}</td>
             <td>{{ child.full_name }}</td>
             <td class="text-end">
@@ -79,4 +79,5 @@
     </div>
   </div>
 </div>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 {% endblock %}

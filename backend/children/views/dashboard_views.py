@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from accounts.views import is_admin_user
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from staff_management.models import StaffMember
 from ..models import Attendance, Child, EducationRecord, Course, EducationResult
 from ..education_progress import analyze_education_progress
@@ -257,6 +258,11 @@ def education_progress_monitoring(request):
             **analysis,
         })
 
+    student_rows.sort(
+        key=lambda row: (row['child'].created_at, row['child'].pk),
+        reverse=True,
+    )
+    page_obj, filter_query = paginate_queryset(request, student_rows)
     record_audit_log(
         request,
         'VIEW',
@@ -264,7 +270,9 @@ def education_progress_monitoring(request):
         details='Viewed evidence-based education progress findings',
     )
     return render(request, 'children/education_progress_monitoring.html', {
-        'student_rows': student_rows,
+        'student_rows': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'student_filter': student_filter,
         'student_count': len(student_rows),
         'students_with_findings': students_with_findings,
@@ -294,7 +302,9 @@ def education_attendance(request):
         messages.error(request, 'Access denied.')
         return redirect('index')
     
-    education_records = EducationRecord.objects.select_related('child').all()
+    education_records = EducationRecord.objects.select_related('child').order_by(
+        '-created_at', '-pk',
+    )
     
     date_from = request.GET.get('date_from')
     date_to = request.GET.get('date_to')
@@ -366,6 +376,13 @@ def education_attendance(request):
     
     if request.GET.get('download') == 'excel':
         return generate_attendance_report_excel(request, context)
+
+    page_obj, filter_query = paginate_queryset(request, education_records)
+    context.update({
+        'education_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+    })
     
     return render(request, 'children/education_attendance.html', context)
 
@@ -382,13 +399,13 @@ def child_attendance_history(request, child_id):
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
     status_filter = request.GET.get('status', '').strip()
-    per_page_options = (10, 30, 50, 100)
+    per_page_options = (10, 30, 50)
     try:
-        per_page = int(request.GET.get('per_page', 30))
+        per_page = int(request.GET.get('per_page', 50))
     except (TypeError, ValueError):
-        per_page = 30
+        per_page = 50
     if per_page not in per_page_options:
-        per_page = 30
+        per_page = 50
 
     date_from_obj = None
     date_to_obj = None

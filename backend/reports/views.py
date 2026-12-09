@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -8,6 +7,7 @@ from django.utils import timezone
 from accounts import dashboard as accounts_dashboard
 from accounts.views.auth_views import is_admin_user
 from accounts.views.dashboard_views import dashboard_context
+from core.pagination import paginate_queryset
 
 from .catalog import REPORTS_BY_SLUG
 from .exports import EXPORTERS
@@ -65,7 +65,7 @@ def report_detail(request, report_slug):
     elif form.is_valid():
         report_data = build_report(definition, form.cleaned_data)
     if report_data:
-        page_obj = Paginator(report_data.rows, 25).get_page(request.GET.get('page'))
+        page_obj, _ = paginate_queryset(request, report_data.rows)
     accounts_dashboard.record_audit_log(
         request,
         action='VIEW',

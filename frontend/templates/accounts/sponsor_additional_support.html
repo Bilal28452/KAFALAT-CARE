@@ -79,4 +79,5 @@
     {% endfor %}
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Contribution" %}
 {% endblock %}

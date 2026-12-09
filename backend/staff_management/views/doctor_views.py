@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.dashboard import record_audit_log
+from core.pagination import paginate_queryset
 from sponsorships.notifications import notify_users
 from children.forms import DoctorHealthRecordForm
 from children.health_analysis import analyze_and_notify_if_serious
@@ -133,7 +134,8 @@ def doctor_dashboard(request):
     ).select_related('child').order_by('follow_up_due', 'child__full_name')[:6]
     patients = assigned_children.annotate(
         health_record_count=Count('health_records'),
-    ).order_by('full_name')
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, patients)
 
     context = doctor_shell_context(request, staff_member, 'doctor_dashboard')
     context.update({
@@ -152,7 +154,9 @@ def doctor_dashboard(request):
         ).count(),
         'open_incidents': open_incidents,
         'upcoming_followups': upcoming_followups,
-        'patients': patients,
+        'patients': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     })
     return render(request, 'staff_management/doctor_dashboard.html', context)
 
@@ -165,12 +169,15 @@ def doctor_patients(request):
 
     patients = _doctor_children(staff_member).annotate(
         health_record_count=Count('health_records'),
-    ).order_by('full_name')
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, patients)
 
     context = doctor_shell_context(request, staff_member, 'doctor_patients')
     context.update({
-        'patients': patients,
-        'patient_count': patients.count(),
+        'patients': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'patient_count': page_obj.paginator.count,
     })
     return render(request, 'staff_management/doctor_patients.html', context)
 
@@ -186,10 +193,13 @@ def doctor_patient_detail(request, pk):
         pk=pk,
     )
     health_records = patient.health_records.order_by('-last_checkup', '-pk')
+    page_obj, filter_query = paginate_queryset(request, health_records)
     context = doctor_shell_context(request, staff_member, 'doctor_patient_detail')
     context.update({
         'patient': patient,
-        'health_records': health_records,
+        'health_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
     })
     return render(request, 'staff_management/doctor_patient_detail.html', context)
 
@@ -205,10 +215,13 @@ def doctor_incidents(request):
         'reported_by',
         'reviewed_by',
         'assigned_doctor__user',
-    )
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, incidents)
     context = doctor_shell_context(request, staff_member, 'doctor_incidents')
     context.update({
-        'incidents': incidents,
+        'incidents': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'open_incident_count': incidents.filter(status='open').count(),
     })
     return render(request, 'staff_management/doctor_incidents.html', context)

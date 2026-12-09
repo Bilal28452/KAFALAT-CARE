@@ -31,7 +31,7 @@
       <tbody>
         {% for row in child_rows %}
         <tr>
-          <td>{% row_serial forloop.counter %}</td>
+          <td>{% row_serial forloop.counter page_obj %}</td>
           <td>{{ row.child.full_name }} <span class="text-muted small">({{ row.child.child_id }})</span></td>
           <td><span class="badge bg-light text-dark border">{{ row.child.get_health_status_display }}</span></td>
           <td>{% if row.allergy and row.allergy.allergies %}<span class="text-danger fw-semibold">{{ row.allergy.allergies }}</span>{% elif row.latest_record and row.latest_record.allergies %}<span class="text-danger fw-semibold">{{ row.latest_record.allergies }}</span>{% else %}—{% endif %}</td>
@@ -52,4 +52,5 @@
     </table>
   </div>
 </section>
+{% include "core/_pagination.html" with page_obj=page_obj filter_query=filter_query pagination_label="Child" %}
 {% endblock %}

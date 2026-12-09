@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from core.pagination import paginate_queryset
 from children.models import Attendance, EducationRecord, EducationResult
 from ..coverage import (
     coverage_child_ids_for_staff,
@@ -128,12 +129,17 @@ def teacher_students(request):
         messages.error(request, 'Only active teacher accounts can access this page.')
         return redirect('index')
 
-    education_records = education_records_for_teacher(staff_member).order_by('child__full_name')
+    education_records = education_records_for_teacher(staff_member).order_by(
+        '-created_at', '-pk',
+    )
+    page_obj, filter_query = paginate_queryset(request, education_records)
 
     context = teacher_shell_context(request, staff_member, 'teacher_students')
     context.update({
-        'education_records': education_records,
-        'student_count': education_records.count(),
+        'education_records': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'student_count': page_obj.paginator.count,
     })
     return render(request, 'staff_management/teacher_students.html', context)
 
@@ -152,10 +158,12 @@ def teacher_attendance(request):
         messages.error(request, 'Choose a valid attendance date that is not in the future.')
         selected_date = today
 
-    education_records = list(
-        education_records_for_teacher(staff_member, selected_date)
-        .order_by('child__full_name')
-    )
+    education_records = education_records_for_teacher(
+        staff_member,
+        selected_date,
+    ).order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, education_records)
+    education_records = list(page_obj.object_list)
 
     attendance_by_child = {
         attendance.child_id: attendance
@@ -190,7 +198,10 @@ def teacher_attendance(request):
 
             attendance_date = form.cleaned_data['date']
             messages.success(request, 'Attendance saved successfully.')
-            return redirect(f"{reverse('teacher_attendance')}?date={attendance_date.isoformat()}")
+            return redirect(
+                f"{reverse('teacher_attendance')}?date={attendance_date.isoformat()}"
+                f"&page={page_obj.number}"
+            )
 
     students = [
         {
@@ -206,7 +217,9 @@ def teacher_attendance(request):
         'selected_date': selected_date,
         'today': today,
         'students': students,
-        'student_count': len(education_records),
+        'student_count': page_obj.paginator.count,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
         'present_count': sum(item.status == 'present' for item in attendance_by_child.values()),
         'absent_count': sum(item.status == 'absent' for item in attendance_by_child.values()),
         'late_count': sum(item.status == 'late' for item in attendance_by_child.values()),
@@ -225,11 +238,14 @@ def teacher_results(request):
     results = EducationResult.objects.filter(
         teacher=staff_member,
         child_id__in=education_records_for_teacher(staff_member).values('child_id'),
-    ).select_related('child', 'course').order_by('-created_at')
+    ).select_related('child', 'course').order_by('-created_at', '-pk')
+    page_obj, filter_query = paginate_queryset(request, results)
     context = teacher_shell_context(request, staff_member, 'teacher_results')
     context.update({
-        'results': results,
-        'result_count': results.count(),
+        'results': page_obj.object_list,
+        'page_obj': page_obj,
+        'filter_query': filter_query,
+        'result_count': page_obj.paginator.count,
     })
     return render(request, 'staff_management/teacher_results.html', context)
 
