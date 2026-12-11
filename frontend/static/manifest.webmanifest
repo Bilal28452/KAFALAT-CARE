@@ -1,0 +1,18 @@
+{
+  "name": "KafalatCare",
+  "short_name": "KafalatCare",
+  "description": "KafalatCare orphanage, sponsorship and care management",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#0d6b52",
+  "icons": [
+    {
+      "src": "/static/images/KC.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

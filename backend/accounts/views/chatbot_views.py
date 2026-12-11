@@ -14,7 +14,16 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import AccountProfile, ChatConversation, ChatMessage, LearningQuizAttempt
-from accounts.chatbot_records import is_record_lookup, local_record_reply
+from accounts.chatbot_records import (
+    is_record_lookup,
+    local_record_reply,
+    own_child_portal_reply,
+    _authorized_admin_summary_reply,
+    _authorized_staff_reply,
+    _role_and_staff_kind,
+    own_sponsor_reply,
+    own_donor_reply,
+)
 from accounts.chatbot_finance import donation_summary_pdf
 from accounts.chatbot_local import (
     offline_portal_reply,
@@ -23,6 +32,8 @@ from accounts.chatbot_local import (
     sponsor_portal_help_reply,
     sponsor_dashboard_help_reply,
     staff_portal_help_reply,
+    public_organization_reply,
+    role_functionality_reply,
 )
 from accounts.chatbot_learning import build_quiz, learning_level, public_questions, subject_key
 from children.models import Child, EducationResult
@@ -336,12 +347,6 @@ def chatbot_learning(request):
 @csrf_protect
 @never_cache
 def chatbot_message(request):
-    if not request.user.is_authenticated:
-        return JsonResponse(
-            {"error": "authentication_required", "message": "Sign in to use the assistant."},
-            status=401,
-        )
-
     content_length = request.META.get("CONTENT_LENGTH")
     try:
         content_length = int(content_length or 0)
@@ -390,7 +395,7 @@ def chatbot_message(request):
 
     role = _role_for_request(request)
     conversation = None
-    if validated_payload['conversation_id'] is not None:
+    if request.user.is_authenticated and validated_payload['conversation_id'] is not None:
         conversation = _owned_conversation(
             request,
             validated_payload['conversation_id'],
@@ -400,8 +405,24 @@ def chatbot_message(request):
             return JsonResponse({"error": "conversation_not_found"}, status=404)
 
     message_text = validated_payload['message']
-    role_specific_reply = (
-        role_capabilities_reply(request, role, message_text)
+    local_reply = None
+    public_reply = public_organization_reply(message_text) if role == PUBLIC_ROLE else None
+    admin_reply = (
+        _authorized_admin_summary_reply(request, message_text)
+        if role == AccountProfile.ROLE_ADMIN else None
+    )
+    staff_reply = (
+        _authorized_staff_reply(request, _role_and_staff_kind(request)[1], message_text)
+        if role == AccountProfile.ROLE_STAFF else None
+    )
+    role_specific_reply = public_reply or (
+        admin_reply
+        or staff_reply
+        or own_sponsor_reply(request, message_text)
+        or own_donor_reply(request, message_text)
+        or own_child_portal_reply(request, message_text)
+        or role_functionality_reply(request, role, message_text)
+        or role_capabilities_reply(request, role, message_text)
         or sponsor_dashboard_help_reply(role, message_text)
         or sponsor_portal_help_reply(request, message_text)
         or child_portal_help_reply(request, message_text)
@@ -417,7 +438,7 @@ def chatbot_message(request):
     if local_reply is None and not api_key:
         local_reply = offline_portal_reply(request, role, message_text)
 
-    if conversation is None:
+    if request.user.is_authenticated and conversation is None:
         conversation = ChatConversation.objects.create(
             user=request.user,
             role=role,
@@ -425,6 +446,8 @@ def chatbot_message(request):
         )
 
     if local_reply is not None:
+        if not request.user.is_authenticated:
+            return JsonResponse({"reply": local_reply, "local": True})
         _append_chat_message(
             conversation,
             ChatMessage.ROLE_USER,
@@ -443,23 +466,26 @@ def chatbot_message(request):
             "conversation_id": conversation.pk,
         })
 
-    provider_history = list(
-        conversation.messages.filter(is_local=False)
-        .order_by('-created_at', '-pk')[:MAX_HISTORY_MESSAGES]
-    )
-    provider_history.reverse()
-    provider_history = [
-        {
-            'role': item.role,
-            'content': item.content[:MAX_HISTORY_ITEM_LENGTH],
-        }
-        for item in provider_history
-    ]
-    user_message = _append_chat_message(
-        conversation,
-        ChatMessage.ROLE_USER,
-        message_text,
-    )
+    provider_history = []
+    user_message = None
+    if request.user.is_authenticated:
+        provider_history = list(
+            conversation.messages.filter(is_local=False)
+            .order_by('-created_at', '-pk')[:MAX_HISTORY_MESSAGES]
+        )
+        provider_history.reverse()
+        provider_history = [
+            {
+                'role': item.role,
+                'content': item.content[:MAX_HISTORY_ITEM_LENGTH],
+            }
+            for item in provider_history
+        ]
+        user_message = _append_chat_message(
+            conversation,
+            ChatMessage.ROLE_USER,
+            message_text,
+        )
     ai_payload = {
         'role': role,
         'message': message_text,
@@ -467,6 +493,8 @@ def chatbot_message(request):
     }
 
     def save_local_fallback(reply):
+        if not request.user.is_authenticated:
+            return JsonResponse({'reply': reply, 'local': True})
         user_message.is_local = True
         user_message.save(update_fields=['is_local'])
         _append_chat_message(
@@ -513,6 +541,8 @@ def chatbot_message(request):
         return save_local_fallback(offline_portal_reply(request, role, message_text))
 
     reply = reply.strip()
+    if not request.user.is_authenticated:
+        return JsonResponse({"reply": reply})
     _append_chat_message(conversation, ChatMessage.ROLE_ASSISTANT, reply)
     return JsonResponse({
         "reply": reply,

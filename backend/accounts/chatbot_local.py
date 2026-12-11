@@ -4,6 +4,143 @@ import re
 from accounts.models import AccountProfile
 
 
+ROLE_FUNCTIONALITY = {
+    "admin": (
+        "Admin portal capabilities: manage the Overview dashboard and organization-wide statistics; add, edit, view and manage child profiles and sponsorship information; "
+        "review health and education workflows, education records, courses, teachers, attendance, results, class overview and progress monitoring; "
+        "manage staff profiles, attendance, salary and payroll, leave requests, staff coverage and care incident alerts; manage meal schedules, daily logs and reports; "
+        "manage sponsorship requests and assignments, donations and payment history, support tickets, reports and AI tools, user accounts and audit logs; "
+        "view profiles and change account password. The chatbot explains these functions but cannot create records or approve actions."
+    ),
+    "staff": (
+        "Staff access is position-based. Teachers can view My Dashboard and My Students, record or review attendance, create/update student results, review My Salary, submit and follow Leave Requests, use Contact Admin and view their employee card. "
+        "Doctors can view My Dashboard and My Patients, review assigned health records and care incidents, record/update allowed health information, review My Salary, submit Leave Requests and contact administration. "
+        "Caretakers can view My Dashboard and My Children, track assigned children's education and health, manage daily care and meal logs, create or review incident reports and care messages, review My Salary and Leave Requests, and contact administration. "
+        "These actions are limited to assigned work and active staff permissions."
+    ),
+    "sponsor": (
+        "Sponsor portal capabilities: view Overview; submit or track a sponsorship request; review sponsorship status and one sponsorship at a time; make monthly due payments and one-time Additional Support contributions; "
+        "view assigned-child Health Tracking, Education Tracking, Meal Tracking and Child Reports after the required first payment is verified; message the assigned care team/caretaker; review Profile and Change Password; submit and follow support tickets through Contact Admin; and logout. "
+        "Private child values and personal transactions are only shown inside authorized portal pages, not by chat."
+    ),
+    "donor": (
+        "Donor portal capabilities: view Overview and impact information; make a general donation and choose allocation; review My Donations and receipts after payment confirmation; view personal profile and change password; submit/follow support tickets through Contact Admin; and logout. "
+        "Private child and care information is not available to a donor account."
+    ),
+    "child": (
+        "Child/Student portal capabilities: view Dashboard; use My Class, My Results and My Attendance for education; use Health Summary and Check-up History for personal health information; use Meal History and Dietary Notes; "
+        "view My Profile and Change Password; use learning quizzes and progress; view notifications/messages available to the student account; and logout. "
+        "The chatbot may explain these functions but should not reveal actual private records here."
+    ),
+}
+
+
+def role_functionality_reply(request, role, message):
+    """Describe all capabilities available to the current role without exposing records or performing actions."""
+    text = message.casefold()
+    capability_request = bool(re.search(
+        r"\b(functionality|functionalities|capabilit\w*|feature\w*|responsibilities|duties|"
+        r"what are (all|my)|what.*my.*role|which.*functions?|"
+        r"kya.*kar.*sakta|kya.*kaam|tamam.*kaam|pur(a|e).*kaam|role|position)\b",
+        text,
+    ))
+    if not capability_request:
+        return None
+    named_role_request = bool(re.search(
+        r"\b(admin|teacher|doctor|caretaker|staff|sponsor|donor|student|child|"
+        r"bach(a|ay|on)|ustad)\b",
+        text,
+    ))
+    if named_role_request:
+        return None
+
+    return ROLE_FUNCTIONALITY.get(role)
+
+
+def public_organization_reply(message):
+    """Return only aggregate, visitor-safe information about the organization."""
+    text = message.casefold()
+    roman_urdu = bool(re.search(
+        r"\b(kya|kya|kam|kaam|bata|batao|bataye|batayen|mujhe|ma|kahan|kis|kaun|kitna|kitni|farq|"
+        r"donation|donor|sponsor|portal|login|signup|register|audit)\b",
+        text,
+    ))
+
+    if re.search(r"\b(minimum|min|kam.?se.?kam|kitna|how much|donat)\b", text):
+        if re.search(r"\bdonation|donat|dana|dena|amount\b", text):
+            if roman_urdu:
+                return "Online donation ke liye minimum amount PKR 100 hai. Aam/general donation dene ke liye home page par “Make a Donation” ya login section mein Donor Portal chunein, phir register/login karke donation form bharen. Exact allocation aur payment status account ke authorized donor portal mein milega."
+            return "The minimum online donation amount is PKR 100. To make a general donation, choose “Make a Donation” or open the Donor Portal from the home page, then register or sign in and complete the donation form. Allocation and payment status are available after sign-in in the donor portal."
+
+    if re.search(r"\b(donation|donate|donor|dana|dena|chaho|karna|make a donation)\b", text):
+        if not re.search(r"\bfark|farq|difference|vs\b", text):
+            if roman_urdu:
+                return "Aam/general donation dene ke liye home page par “Make a Donation” ya Donor Portal chunein. Naya account banane ke liye Donor registration use karein; existing donor login karein aur donation form bharkar secure payment poora karein. Online minimum donation PKR 100 hai. Private child allocation aur payment history login ke baad apne authorized Donor Portal mein milegi."
+            return "To make a general donation, choose “Make a Donation” or open the Donor Portal on the home page. Create a donor account or sign in, complete the donation form, and continue to secure payment. The minimum online donation is PKR 100. Private child allocations and payment history are available only after sign-in in your authorized Donor Portal."
+
+    if re.search(r"\b(portals?|dashboard|portals kitn|kitny portal|kitne portal|login section)\b", text):
+        if roman_urdu:
+            return "KafalatCare ke dedicated login portals hain: Admin, Staff, Sponsor, Donor aur Child/Student. Public visitor ke liye dashboard nahi hota; pehle apni registration ya login ke mutabiq relevant portal chunein."
+        return "KafalatCare has dedicated login portals for Admin, Staff, Sponsor, Donor, and Child/Student roles. Visitors do not have a private dashboard; choose the role that matches your account or registration purpose."
+
+    if re.search(r"\b(donor|donner|sponsor|sponsorship|donation)\b", text) and re.search(
+        r"\b(farq|difference|kya kar|what can|how|kar sakta|karta|dana|dena|donat)\b",
+        text,
+    ):
+        if re.search(r"\bfark|farq|difference|vs\b", text):
+            if roman_urdu:
+                return "Donor aam/general donation deta hai aur apni donation history, receipts aur impact dekh sakta hai. Sponsor ek/assigned bachy ki sponsorship aur monthly/extra support karta hai; sponsorship ke approved active hone aur payment verify hone ke baad sponsor ko available progress pages milte hain."
+            return "A donor makes a general donation and can review donation history, available receipts, and impact. A sponsor supports an assigned child through sponsorship and monthly/additional support; after approval and payment verification, available child progress pages become accessible."
+        if re.search(r"\bdonor|donner\b", text):
+            if roman_urdu:
+                return "Donor portal aam donation, apni donation history, available receipts aur impact summary ke liye hota hai. Donor login ya signup karke donation aur account information manage kar sakta hai. Bachon ki private health, education ya personal records donor ko chat mein nahi milti."
+            return "The Donor Portal is for making general donations and reviewing the donor’s own donation history, available receipts, and impact summary. Donors can register or sign in to manage these features. Private child health, education, and personal records are not shown to visitors or in this public chat."
+        if roman_urdu:
+            return "Sponsor portal ek active sponsorship, monthly payments ya Additional Support, aur approved/available child progress pages ke liye hota hai. Request shuru karne ke liye sponsor signup karein; final approval aur payment verification ke baad relevant access activate hota hai."
+        return "The Sponsor Portal is for an active sponsorship, monthly payments or Additional Support, and approved child progress pages. Start by choosing Sponsor a Child, then complete registration and the sponsorship request."
+
+    if re.search(r"\b(audit|logs?|private|personal|health|education|child details|bacha)\b", text):
+        if roman_urdu:
+            return "Audit logs, child health/education, personal records aur account-specific details private organization information hain. Ye public chatbot mein available nahi hoti. Aise data ko login kiye hue authorized role aur portal ke approved section mein dekhna hota hai."
+        return "Audit logs, child health and education records, personal information, and account-specific details are private. They are not available in this public chatbot. Signed-in users can access only the sections permitted by their approved role."
+
+    if re.search(r"\b(dashboard|where.*find.*dashboard|dashboard kahan)\b", text):
+        if roman_urdu:
+            return "Public page par private dashboard available nahi hai. Apne role ke mutabiq login karke Admin, Staff, Sponsor, Donor ya Child dashboard kholen; login ke baad wahi portal assistant role-specific guidance dega."
+        return "This public page has no private dashboard. Sign in using the portal that matches your role—Admin, Staff, Sponsor, Donor, or Child—and open the dashboard shown in that workspace."
+
+    public_terms = re.search(
+        r"\b(organization|organisation|orphans?|children|bach|monthly|kharcha|akhrajat|"
+        r"expenses?|budget|donation|support|sponsor|work|kaam|karta|karte|karti|"
+        r"kafalatcare|about|information|maloomat|estimate|estimate)\b",
+        text,
+    )
+    if not public_terms:
+        return None
+
+    from django.db.models import Sum
+    from children.models import Child
+
+    child_count = Child.objects.count()
+    support_total = Child.objects.aggregate(total=Sum("monthly_support_need"))["total"] or 0
+    monthly_estimate = int(support_total)
+    if re.search(r"[\u0600-\u06ff]", text):
+        return (
+            f"KafalatCare بچوں کی دیکھ بھال، تعلیم، صحت، غذائی ضروریات، سپانسر شپ اور "
+            f"منتظمی خدمات کے لیے ایک ڈیجیٹل یتیم خانہ/بچوں کی نگہداشت مینجمنٹ پلیٹ فارم ہے۔ "
+            f"موجودہ ریکارڈ کے مطابق {child_count} بچے درج ہیں اور محفوظ ماہانہ سپورٹ کی ضروریات "
+            f"تقریباً PKR {monthly_estimate:,} کا تخمینہ دیتی ہیں۔ یہ صرف recorded child support estimate ہے؛ "
+            "عملی ملازمین، املاک اور دیگر انتظامی اخراجات شامل نہیں، اس لیے حتمی ماہانہ بجٹ نہیں۔"
+        )
+    return (
+        f"KafalatCare is a digital orphanage and child-care management platform for health, "
+        f"education, meals, sponsorships, donations, and staff operations. "
+        f"Our current records include {child_count} children, and the estimated monthly child-support "
+        f"need is approximately PKR {monthly_estimate:,}. This is an estimate from saved support needs; "
+        "staff salaries, facilities, utilities, and other operating costs may increase the actual budget."
+    )
+
+
 def _staff_context(request):
     if not request.user.is_authenticated:
         return None, None
@@ -61,6 +198,8 @@ def staff_portal_help_reply(request, message, fallback=False):
 
     def response(english, roman):
         return roman if roman_urdu else english
+
+
 
     if re.search(r"\b(hello|hi|salam|assalam|help|assistant|chatbot|can you help|what can you do)\b", text):
         return response(
@@ -206,6 +345,56 @@ def child_portal_help_reply(request, message):
 
     def response(english, roman):
         return roman if roman_urdu else english
+
+    if re.search(r"\b(ma|i am|i'm|main)\b.{0,20}\b(student|bacha|bachi|child|pupil)\b", text):
+        return response(
+            "Yes, this account is identified as a Child/Student Portal account. You can use Dashboard, Education, Health, Meals, My Profile, Change Password, and learning quizzes.",
+            "Haan, ye account Child/Student Portal account hai. Aap Dashboard, Education, Health, Meals, My Profile, Change Password aur learning quizzes use kar sakte hain.",
+        )
+
+    if re.search(r"^(h|hi|hii|hellow|hello|hey|salam|assalam|aoa)[.!?]*$", text):
+        return response(
+            "Hello! I can help with Dashboard, Education, Health, Meals, your own result pages, or school subject questions.",
+            "Assalam-o-Alaikum! Main Dashboard, Education, Health, Meals, apni result pages, ya school subject ke sawal mein madad kar sakta hoon.",
+        )
+
+    if re.search(r"\b(teacher|ustad|ustaad|sir|ma'am|mam)\b.*\b(name|kon|kaun|hai|ha|ka)\b|\b(name|kon|kaun)\b.*\b(teacher|ustad|ustaad|sir)\b", text):
+        from children.models import Child
+        child = Child.objects.select_related("education_record", "education_record__class_teacher__user").filter(portal_user=request.user).first()
+        record = getattr(child, "education_record", None) if child else None
+        teacher = record.class_teacher if record else None
+        if teacher:
+            name = teacher.full_name
+            return response(
+                f"Your assigned class teacher is {name}. You can open Education, then My Class, to review your class information.",
+                f"Aapke assigned class teacher ka naam {name} hai. Apni class ki maloomat ke liye Education mein My Class kholen.",
+            )
+        return response(
+            "No class teacher is currently assigned to your education record. You can open Education, then My Class, or contact administration.",
+            "Abhi aapke education record mein koi class teacher assigned nahi hai. Education mein My Class kholen ya administration se rabta karein.",
+        )
+
+    if re.search(r"\b(doctor|physician|medical doctor)\b.*\b(name|kon|kaun|hai|ha|ka)\b|\b(name|kon|kaun)\b.*\b(doctor|physician)\b", text):
+        from children.models import Child
+        child = Child.objects.select_related("primary_doctor__user").prefetch_related("doctors__user").filter(portal_user=request.user).first()
+        doctors = []
+        if child:
+            if child.primary_doctor:
+                doctors.append(child.primary_doctor)
+            doctors.extend(child.doctors.exclude(pk__in=[item.pk for item in doctors]).all())
+        names = [doctor.full_name for doctor in doctors if doctor.full_name]
+        if names:
+            if len(names) == 1:
+                result = f"Your assigned doctor is {names[0]}."
+                roman = f"Aapke assigned doctor ka naam {names[0]} hai."
+            else:
+                result = "Your assigned doctors are " + ", ".join(names) + "."
+                roman = "Aapke assigned doctors hain " + ", ".join(names) + "."
+            return response(result, roman)
+        return response(
+            "No doctor is currently assigned to your child account. Open Health to review your health summary or contact administration.",
+            "Abhi aapke child account ke liye koi doctor assigned nahi hai. Health mein Health Summary kholen ya administration se rabta karein.",
+        )
 
     if re.search(r"\b(dashboard|home|overview|start page)\b", text):
         return response(

@@ -1,5 +1,5 @@
 {% load static %}
-<div class="kc-chatbot" id="kc-chatbot" data-chat-url="{% url 'chatbot_message' %}" data-summarize-url="{% url 'chatbot_document_summary' %}" data-conversations-url="{% url 'chatbot_conversations' %}" data-learning-url="{% url 'chatbot_learning' %}" data-is-student="{% if user.is_authenticated and user.account_profile.role == 'child' %}true{% else %}false{% endif %}" data-can-summarize="{% if user.is_authenticated %}true{% else %}false{% endif %}">
+<div class="kc-chatbot" id="kc-chatbot" data-chat-url="{% url 'chatbot_message' %}" data-summarize-url="{% url 'chatbot_document_summary' %}" data-conversations-url="{% url 'chatbot_conversations' %}" data-learning-url="{% url 'chatbot_learning' %}" data-is-authenticated="{% if user.is_authenticated %}true{% else %}false{% endif %}" data-is-student="{% if user.is_authenticated and user.account_profile.role == 'child' %}true{% else %}false{% endif %}" data-can-summarize="{% if user.is_authenticated %}true{% else %}false{% endif %}">
   <section class="kc-chatbot__panel" id="kc-chatbot-panel" role="dialog" aria-labelledby="kc-chatbot-title" aria-hidden="true" hidden>
     <header class="kc-chatbot__header">
       <div class="kc-chatbot__brand">
@@ -39,8 +39,14 @@
       </div>
 
       <div class="kc-chatbot__suggestions" aria-label="Suggested messages">
+        {% if user.is_authenticated %}
         <button type="button" class="kc-chatbot__suggestion">Where can I find my dashboard?</button>
         <button type="button" class="kc-chatbot__suggestion">How do I get help?</button>
+        {% else %}
+        <button type="button" class="kc-chatbot__suggestion">What does KafalatCare do?</button>
+        <button type="button" class="kc-chatbot__suggestion">How many portals are available?</button>
+        <button type="button" class="kc-chatbot__suggestion">How can I make a donation?</button>
+        {% endif %}
       </div>
       {% if user.is_authenticated and user.account_profile.role == 'child' %}
       <div class="kc-chatbot__learning-tools" aria-label="Learning tools">

@@ -38,7 +38,7 @@ def notify_users(recipients, title, body, url='', *, send_email=True):
                 portal_role,
             )
             continue
-        Notification.objects.create(
+        notification = Notification.objects.create(
             recipient=recipient,
             title=title,
             body=body,
@@ -51,3 +51,5 @@ def notify_users(recipients, title, body, url='', *, send_email=True):
             lambda recipient_id=recipient.pk, recipient_email=recipient.email:
                 _send_notification_email(recipient_id, recipient_email, title, body)
         )
+
+

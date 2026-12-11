@@ -5,6 +5,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <meta name="theme-color" content="#0d6b52">
   <title>{% block title %}KafalatCare{% endblock %}</title>
   <link rel="shortcut icon" href="{% static 'images/KC.png' %}" type="image/x-icon">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,9 +21,7 @@
   <link href="{% static 'css/admin_dashboard.css' %}" rel="stylesheet">
   <link href="{% static 'css/dark-theme.css' %}" rel="stylesheet">
   <link href="{% static 'css/password-visibility.css' %}" rel="stylesheet">
-  {% if user.is_authenticated %}
   <link href="{% static 'chatbot/chatbot.css' %}?v=learning-1" rel="stylesheet">
-  {% endif %}
   <link href="{% static 'css/global-error-modal.css' %}" rel="stylesheet">
   <script src="{% static 'js/global-error-modal.js' %}" defer></script>
   {% block extra_css %}{% endblock %}
@@ -78,9 +78,7 @@
 
   {% include "core/_global_error_overlay.html" %}
 
-  {% if user.is_authenticated %}
-    {% include "chatbot/widget.html" %}
-  {% endif %}
+  {% include "chatbot/widget.html" %}
 
   <script src="{% static 'js/jquery-3.6.0.min.js' %}"></script>
   <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
@@ -89,8 +87,9 @@
   <script src="{% static 'js/script.js' %}"></script>
   <script src="{% static 'js/password-visibility.js' %}"></script>
   <script src="{% static 'js/dark-theme.js' %}"></script>
-  {% if user.is_authenticated %}
   <script src="{% static 'chatbot/chatbot.js' %}?v=learning-1"></script>
+  {% if user.is_authenticated %}
+  <script src="{% static 'js/web-push.js' %}?v=1" defer></script>
   {% endif %}
   <script>
 // Keep sidebar submenu open based on current URL

@@ -7,6 +7,7 @@
   </div>
   <div class="topbar-actions">
     <a class="btn btn-outline-success btn-sm" href="{% url 'notification_list' %}" aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}"><i class="bi bi-bell"></i><span class="d-none d-md-inline ms-1">Notifications</span>{% if unread_notification_count %}<span class="badge rounded-pill bg-danger ms-1">{{ unread_notification_count }}</span>{% endif %}</a>
+    {% include "accounts/dashboard/_push_controls.html" %}
     <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" title="Toggle Dark Mode"><i class="bi bi-moon-fill"></i></button>
     <div class="dropdown">
       <div class="user-chip dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="cursor:pointer;">

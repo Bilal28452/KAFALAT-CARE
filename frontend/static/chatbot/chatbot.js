@@ -31,6 +31,7 @@
     const summarizeEndpoint = root.dataset.summarizeUrl;
     const conversationsEndpoint = root.dataset.conversationsUrl;
     const learningEndpoint = root.dataset.learningUrl;
+    const isAuthenticated = root.dataset.isAuthenticated === 'true';
     const isStudent = root.dataset.isStudent === 'true';
     const canSummarize = root.dataset.canSummarize === 'true';
     const csrfToken = form.querySelector('[name="csrfmiddlewaretoken"]').value;
@@ -316,6 +317,10 @@
     }
 
     function loadConversations() {
+      if (!isAuthenticated) {
+        historyPanel.hidden = true;
+        return Promise.resolve([]);
+      }
       return fetch(conversationsEndpoint, { credentials: 'same-origin' })
         .then(parseResponse)
         .then(function (data) {
@@ -325,6 +330,7 @@
     }
 
     function loadMostRecentConversation() {
+      if (!isAuthenticated) return Promise.resolve([]);
       loadConversations()
         .then(function (items) {
           if (!items.length) return;

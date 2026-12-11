@@ -52,6 +52,12 @@ DEFAULT_FROM_EMAIL = (
     or EMAIL_HOST_USER
     or 'KafalatCare <noreply@kafalatcare.local>'
 )
+WEB_PUSH_VAPID_PUBLIC_KEY = os.getenv('WEB_PUSH_VAPID_PUBLIC_KEY', '').strip()
+WEB_PUSH_VAPID_PRIVATE_KEY = os.getenv('WEB_PUSH_VAPID_PRIVATE_KEY', '').strip()
+WEB_PUSH_VAPID_SUBJECT = os.getenv(
+    'WEB_PUSH_VAPID_SUBJECT', 'mailto:admin@kafalatcare.local'
+).strip()
+WEB_PUSH_ENABLED = bool(WEB_PUSH_VAPID_PUBLIC_KEY and WEB_PUSH_VAPID_PRIVATE_KEY)
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND') or (
     'django.core.mail.backends.smtp.EmailBackend'
     if EMAIL_HOST and EMAIL_HOST_USER and EMAIL_HOST_PASSWORD

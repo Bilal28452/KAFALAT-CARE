@@ -205,3 +205,25 @@ class Notification(models.Model):
 
     def __str__(self):
         return f'{self.title} for {self.recipient}'
+
+
+class WebPushSubscription(models.Model):
+    """A browser push endpoint owned by one signed-in account."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='web_push_subscriptions',
+    )
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    user_agent = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-pk']
+
+    def __str__(self):
+        return f'Web push subscription for user {self.user_id}'

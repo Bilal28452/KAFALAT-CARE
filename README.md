@@ -90,6 +90,32 @@ python -m ai_service.run
 Django is available at `http://127.0.0.1:8000/`. The AI health check is
 `http://127.0.0.1:5000/health`.
 
+## Local browser push notifications
+
+Install project dependencies, then generate a local VAPID keypair once:
+
+```powershell
+python backend\manage.py generate_web_push_keys
+python backend\manage.py migrate
+```
+
+The command stores the private key in the ignored `.secrets/` directory and adds
+the public settings to the ignored root `.env`. Restart Django after generating
+the keys. Each signed-in user can choose **Enable push notifications** in the
+top bar and allow the browser prompt; the Notifications page also has a **Send
+test** button. The subscription is attached to that account and device, so a
+new notification can be delivered while the account is signed out. Tapping it
+opens the protected notification page and asks the user to sign in. Lock-screen
+text is generic and does not expose child, health, or payment details.
+
+Push requires a browser with Web Push support and a secure origin. `localhost`
+works for a browser on the same computer. For a phone connecting to this
+computer over Wi-Fi, use an HTTPS development tunnel or a certificate trusted
+by the phone; plain `http://<computer-ip>` is not sufficient. Browser push
+services must be reachable over the internet even though KafalatCare itself is
+running locally. iPhone users need to add the site to the Home Screen before
+enabling web push.
+
 ## Recreate local demo data
 
 After migrations, a classmate can create the same synthetic development data in

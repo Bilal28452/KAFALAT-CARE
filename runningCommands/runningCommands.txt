@@ -3,7 +3,7 @@ Open **three PowerShell windows**. Run these commands in order; keep each window
 **1. Django** — from the project folder:
 
 ```powershell
-cd E:\KafalatCare
+cd G:\university\semester 8\ai-service\ai-service
 .\.venv\Scripts\python.exe backend\manage.py migrate
 .\.venv\Scripts\python.exe backend\manage.py runserver 127.0.0.1:8000
 ```
@@ -11,14 +11,39 @@ cd E:\KafalatCare
 **2. AI service** — in a second window:
 
 ```powershell
-cd E:\KafalatCare
+cd G:\university\semester 8\ai-service\ai-service
 .\.venv\Scripts\python.exe -m ai_service.run
 ```
 
 **3. ngrok** — in a third window, for Safepay webhook testing:
 
 ```powershell
+ngrok http 8000
 ngrok http http://localhost:8000 --url https://lake-unworried-nanometer.ngrok-free.dev
 ```
 
-Then open the app at [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Your ngrok auth token is already configured, so you don’t need to add it each time.
+One-time ngrok setup:
+
+1. Open <https://dashboard.ngrok.com/get-started/your-authtoken>.
+2. Sign in or create an ngrok account.
+3. Copy the Authtoken shown on that page.
+4. Run `ngrok config add-authtoken YOUR_AUTHTOKEN`.
+5. Run the ngrok command above.
+
+If you need a new random public URL, run `ngrok http 8000` and open the Forwarding HTTPS URL from ngrok.
+The currently active public URL is <https://juice-hardening-dumpling.ngrok-free.dev/>.
+
+django run
+cd "G:\university\semester 8\ai-service\ai-service"
+python backend\manage.py runserver 127.0.0.1:8000
+
+ai services run
+cd "G:\university\semester 8\ai-service\ai-service"
+python -m ai_service.run
+
+ngrok run
+cd "G:\university\semester 8\ai-service\ai-service"
+ngrok http 8000
+
+Open the active ngrok HTTPS Forwarding URL shown in the ngrok terminal or at
+http://127.0.0.1:4040/. The URL can change each time ngrok restarts.
